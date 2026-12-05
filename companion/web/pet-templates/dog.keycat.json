@@ -1,0 +1,67 @@
+{
+  "type": "keycat-cat",
+  "version": 1,
+  "cat": {
+    "name": "英国可卡犬",
+    "colors": {
+      "fur": "#b97a45",
+      "light": "#f9e6c6",
+      "stripe": "#7f5841",
+      "point": "#764631",
+      "inner": "#764631",
+      "nose": "#47352e",
+      "paw": "#f9e6c6",
+      "pad": "#cf9e90",
+      "eyeL": "#875f38",
+      "eyeR": "#875f38",
+      "rim": "#f0ede3"
+    },
+    "marks": {
+      "stripes": false,
+      "spots": false,
+      "van": false,
+      "muzzle": false,
+      "bib": true,
+      "tuxedo": false,
+      "socks": false,
+      "calico": false,
+      "points": false,
+      "inner": true,
+      "face": true,
+      "cheek": false,
+      "shaded": false,
+      "long": false,
+      "tufts": false
+    },
+    "shape": {
+      "head": 1,
+      "girth": 1.02,
+      "ears": 1,
+      "eyes": 0.92,
+      "tail": 1
+    },
+    "species": "dog",
+    "parts": [
+      {
+        "anchor": "head",
+        "geometry": "sphere",
+        "color": "#eac261",
+        "position": [
+          -0.19,
+          0.41,
+          0.025
+        ],
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

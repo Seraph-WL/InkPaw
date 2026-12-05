@@ -1,0 +1,333 @@
+// Original desk props. The product portraits are rendered from the same geometry.
+'use strict';
+(() => {
+  const V = (x,y,z) => new THREE.Vector3(x,y,z);
+  const group = () => new THREE.Group();
+  function part(parent, geometry, color, x=0, y=0, z=0) {
+    const normal=geometry.attributes.normal, tones=new Float32Array(normal.count*3);
+    const tint=new THREE.Color(color);
+    for(let i=0;i<normal.count;i++){
+      const shade=.82+.18*(normal.getY(i)*.75-normal.getX(i)*.4+normal.getZ(i)*.38);
+      tones[i*3]=tint.r*shade; tones[i*3+1]=tint.g*shade; tones[i*3+2]=tint.b*shade;
+    }
+    geometry.setAttribute('color',new THREE.BufferAttribute(tones,3));
+    const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
+    mesh.position.set(x,y,z);parent.add(mesh);return mesh;
+  }
+  function oval(g,c,x,y,z,a,b,d){
+    const m=part(g,new THREE.SphereGeometry(1,18,12),c,x,y,z);m.scale.set(a,b,d);return m;
+  }
+  function disk(g,c,y,rt,rb,h,x=0,z=0){
+    return part(g,new THREE.CylinderGeometry(rt,rb,h,36),c,x,y,z);
+  }
+  function line(g,c,points,r=.02){
+    const curve=new THREE.CatmullRomCurve3(points.map(v=>V(...v)));
+    return part(g,new THREE.TubeGeometry(curve,Math.max(8,points.length*3),r,7,false),c);
+  }
+  function plate(g,c,coords,z=.0,depth=.035){
+    const s=new THREE.Shape();
+    for (const [i,[x,y]] of coords.entries()) { if(i===0)s.moveTo(x,y);else s.lineTo(x,y); }
+    s.closePath();
+    return part(g,new THREE.ExtrudeGeometry(s,{depth,bevelEnabled:false}),c,0,0,z);
+  }
+  function ring(g,c,x,y,z,r,t){
+    const m=part(g,new THREE.TorusGeometry(r,t,8,48),c,x,y,z);m.rotation.x=Math.PI/2;return m;
+  }
+  function fishBiscuit(g,x,y,z,turn){
+    const f=group();g.add(f);f.position.set(x,y,z);f.rotation.set(-Math.PI/2,0,turn);f.scale.setScalar(.37);
+    plate(f,'#d99a49',[[-.24,0],[-.42,.19],[-.42,-.19],[-.24,-.05]],0,.075);
+    oval(f,'#eab363',0,0,.04,.32,.18,.095);
+    oval(f,'#68442c',.16,.05,.115,.029,.029,.016);
+  }
+  function kibble(g) {
+    disk(g,'#2b675d',.09,.54,.48,.15);disk(g,'#7bb9a5',.17,.53,.54,.09);
+    ring(g,'#e1ead2',0,.23,0,.48,.05);disk(g,'#825333',.226,.47,.47,.025);
+    for(let i=0;i<8;i++){
+      const a=i*2.39996,r=.12+.22*(i%3)/2;
+      fishBiscuit(g,Math.cos(a)*r,.285+i%2*.021,Math.sin(a)*r,a);
+    }
+    for(let i=-2;i<=2;i++)oval(g,'#f1d184',i*.135,.12,Math.sqrt(.53**2-(i*.135)**2),.024,.035,.011);
+  }
+  function chickenKibble(g){
+    disk(g,'#795044',.09,.46,.50,.13);
+    disk(g,'#c3754e',.165,.49,.46,.12);
+    ring(g,'#f5ce9a',0,.23,0,.46,.04);
+    disk(g,'#895330',.221,.43,.42,.035);
+    for(let i=0;i<15;i++){
+      const a=i*2.39996,r=.095*Math.sqrt(i);
+      const nugget=oval(g,i%3===0?'#f2c47e':'#dfa05c',r*Math.cos(a),.264+.018*(i%2),r*Math.sin(a),.089,.063,.071);
+      nugget.rotation.y=a;
+    }
+    const tag=group();g.add(tag);tag.position.set(0,.145,.48);
+    oval(tag,'#ffdda4',0,0,.01,.10,.029,.012);
+    for(const side of [-1,1])for(const y of [-.021,.021])
+      oval(tag,'#ffdda4',side*.084,y,.01,.032,.027,.012);
+  }
+  function tennisBall(g){
+    const ball=group();g.add(ball);ball.name='feltBall';ball.position.y=.40;
+    ball.rotation.z=-.42;
+    oval(ball,'#a3c74a',0,0,0,.395,.395,.395);
+    // One continuous inset seam curves around opposite faces of the ball.
+    const seam=[];
+    for(let i=0;i<96;i++){
+      const a=2*Math.PI*i/96,lat=.64*Math.cos(2*a),r=.395*Math.cos(lat);
+      seam.push(V(r*Math.cos(a),.395*Math.sin(lat),r*Math.sin(a)));
+    }
+    const loop=new THREE.CatmullRomCurve3(seam,true);
+    part(ball,new THREE.TubeGeometry(loop,96,.017,6,true),'#fff2bc');
+  }
+  function mousse(g){
+    disk(g,'#5e716e',.07,.43,.4,.11);disk(g,'#e77f64',.22,.43,.43,.25);
+    disk(g,'#f7d49c',.23,.435,.435,.115);ring(g,'#9aada7',0,.354,0,.401,.04);
+    disk(g,'#c06a50',.349,.396,.396,.025);
+    const lid=disk(g,'#c7d6cd',.54,.389,.389,.025,0,-.24);lid.rotation.x=-.87;
+    const pull=part(lid,new THREE.TorusGeometry(.11,.027,7,28),'#627971',0,.03,-.10);pull.rotation.x=Math.PI/2;
+    for(let i=0;i<3;i++){
+      const x=-.18+i*.17,z=i===1?.12:0;
+      const dollop=oval(g,'#f9a88c',x,.37,z,.143,.103,.16);dollop.rotation.z=-.21;
+      line(g,'#ffe3ba',[[x-.07,.45,z+.05],[x,.46,z+.025],[x+.075,.441,z]],.013);
+    }
+    const badge=group();g.add(badge);badge.position.set(0,.232,.431);badge.scale.setScalar(.45);
+    oval(badge,'#357665',0,0,0,.19,.096,.021);plate(badge,'#357665',[[-.14,0],[-.27,.09],[-.27,-.09]],0,.015);
+  }
+  function teaser(g) {
+    line(g,'#815037',[[-.49,.07,.13],[-.28,.46,.06],[.04,1.06,-.02]],.036);
+    line(g,'#e8ad62',[[-.49,.07,.13],[-.43,.20,.10],[-.32,.4,.07]],.066);
+    line(g,'#718071',[[.04,1.06,-.02],[.39,1.22,-.01],[.58,1.04,.01],[.54,.80,.06]],.015);
+    for(const [i,c] of ['#efa56e','#75b7a0','#d87e7d'].entries()){
+      const f=group();g.add(f);f.position.set(.54,.80,.06);f.rotation.z=(i-1)*.5;f.rotation.y=(i-1)*.35;
+      plate(f,c,[[0,0],[-.11,-.11],[-.13,-.29],[-.09,-.24],[-.08,-.34],[.015,-.49],[.084,-.36],[.11,-.19],[.075,-.10]],0,.022);
+      line(f,'#f8d3a7',[[0,-.015,.028],[-.012,-.19,.028],[.013,-.40,.028]],.009);
+    }
+    oval(g,'#e7bc62',.54,.81,.085,.067,.074,.059);
+  }
+  function yarn(g){
+    const ball=group();g.add(ball);ball.position.set(-.10,.39,0);ball.rotation.z=-.42;
+    oval(ball,'#6b9ea9',0,0,0,.41,.4,.405);
+    for(let i=-3;i<=3;i++){
+      const y=i*.093,rad=Math.sqrt(.404**2-y*y);
+      ring(ball,i%2?'#8fc6ca':'#568c99',0,y,0,rad,.022);
+    }
+    for(let i=-2;i<=2;i++){
+      const points=[];
+      for(let j=0;j<=16;j++){
+        const a=-1.16+j*2.30/16, y=i*.067+Math.sin(a)*.23;
+        const r=Math.sqrt(.416**2-y**2);
+        points.push([Math.sin(a)*r,y,Math.cos(a)*r]);
+      }
+      line(ball,'#aad7d1',points,.017);
+    }
+    line(g,'#75adb5',[[.17,.27,.25],[.31,.055,.33],[.43,.022,.41],[.65,.028,.34],[.64,.035,.18],[.52,.04,.19]],.025);
+  }
+  function moss(g){
+    disk(g,'#8e5a3c',.055,.39,.36,.10);disk(g,'#d9ac77',.124,.39,.392,.052);
+    oval(g,'#699566',0,.16,0,.34,.12,.31);
+    for(let i=0;i<6;i++){
+      const a=i*2.399,r=.10+i%3*.034,x=Math.cos(a)*r,z=Math.sin(a)*r,h=.27+i%3*.065;
+      line(g,'#426a4b',[[x,.18,z],[x+.01,.32,z],[x-.023,h+.07,z]],.016);
+      for(const side of [-1,1]){
+        const leaf=oval(g,side>0?'#86b773':'#5d9970',x+side*.047,h,z,.043,.112,.052);
+        leaf.rotation.z=-side*.53;
+      }
+    }
+    const glass=oval(g,'#c3eee6',0,.39,0,.35,.37,.35);glass.material.transparent=true;glass.material.opacity=.16;glass.material.depthWrite=false;
+    line(g,'#c2e5db',[[-.27,.27,.17],[-.29,.42,.13],[-.232,.57,.16]],.02);
+    ring(g,'#9ebbb1',0,.165,0,.34,.018);disk(g,'#966344',.762,.092,.085,.072);
+  }
+  function lamp(g){
+    disk(g,'#8b5b44',.055,.38,.32,.10);disk(g,'#c69761',.118,.36,.38,.05);
+    line(g,'#b49053',[[-.16,.14,0],[-.16,.38,0],[-.16,.57,0]],.039);
+    const s=new THREE.Shape();s.moveTo(.28,.96);
+    s.bezierCurveTo(-.34,1.20,-.58,.55,-.26,.36);s.bezierCurveTo(-.03,.18,.26,.28,.38,.50);
+    s.bezierCurveTo(.04,.35,-.16,.59,-.10,.79);s.bezierCurveTo(-.05,.91,.11,.97,.28,.96);
+    part(g,new THREE.ExtrudeGeometry(s,{depth:.12,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.018,bevelThickness:.018}),'#f5d282');
+    line(g,'#c39f65',[[.14,.47,.06],[.145,.61,.06],[.15,.71,.06]],.009);
+    const coords=[];for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,r=i%2?.048:.103;coords.push([.15+Math.cos(a)*r,.70+Math.sin(a)*r]);}
+    plate(g,'#ffdf93',coords,.05);
+  }
+  // Garments sit in the chest's moving spine frame. Their front panel curves around the torso.
+  function garment(g,sailor) {
+    const panel=group();g.add(panel);
+    const navy='#456783',ivory='#f7e9ba',green='#779e75',gold='#f3c56c';
+    if(sailor){
+      plate(panel,navy,[[-.43,.25],[-.24,.31],[0,.16],[.24,.31],[.43,.25],[.39,-.16],[.29,-.32],[-.29,-.32],[-.39,-.16]]);
+      plate(panel,'#f4edcf',[[-.43,.27],[-.24,.33],[0,.185],[.24,.33],[.43,.27],[.32,.00],[0,-.13],[-.32,0]],.038);
+      line(panel,navy,[[-.395,.244,.079],[-.292,.044,.079],[0,-.077,.079],[.292,.044,.079],[.395,.244,.079]],.014);
+      plate(panel,'#ca6b55',[[-.055,-.068],[-.087,-.21],[-.012,-.17],[.049,-.26],[.091,-.22],[.05,-.073]],.079);
+      oval(panel,'#db8163',0,-.066,.105,.063,.050,.029);
+    }else{
+      for(const s of [-1,1])line(panel,ivory,[[s*.115,.15,0],[s*.25,.285,-.006],[s*.30,.32,-.126]],.038);
+      plate(panel,green,[[-.205,.20],[.205,.20],[.245,.02],[.39,-.09],[.38,-.29],[.30,-.36],[-.30,-.36],[-.38,-.29],[-.39,-.09],[-.245,.02]]);
+      line(panel,ivory,[[-.37,-.23,.053],[-.25,-.285,.053],[0,-.296,.053],[.25,-.285,.053],[.37,-.23,.053]],.012);
+      plate(panel,'#e1ae61',[[-.15,-.015],[.15,-.015],[.14,-.155],[0,-.20],[-.14,-.155]],.049);
+      line(panel,ivory,[[0,-.16,.094],[.007,-.091,.094],[.043,.00,.094]],.009);
+      for(let i=0;i<3;i++){
+        const y=-.12+i*.042;
+        for(const side of [-1,1])oval(panel,gold,side*.029+.006*i,y,.106,.013,.034,.012).rotation.z=-side*.55;
+      }
+    }
+    // Curve flat-sewn panels to meet the sides of the body without clipping through the chest.
+    for(const m of panel.children){
+      m.updateMatrix(); const pos=m.geometry.attributes.position,p=V();
+      for(let i=0;i<pos.count;i++){p.fromBufferAttribute(pos,i).applyMatrix4(m.matrix);p.z-=p.x*p.x*.98+p.y*.23;pos.setXYZ(i,p.x,p.y,p.z);}
+      m.position.set(0,0,0);m.scale.set(1,1,1);m.rotation.set(0,0,0);pos.needsUpdate=true;m.geometry.computeBoundingSphere();
+    }
+  }
+  const builders={chickenKibble,tennisBall,kibble,mousse,teaser,yarn,moss,lamp,apron:g=>garment(g,false),sailor:g=>garment(g,true)};
+  function model(id) {
+    if(!Object.hasOwn(builders,id))return null;
+    const g=group();g.name='shop-'+id;builders[id](g);
+    if(id==='apron'||id==='sailor')g.traverse(mesh=>{
+      if(!mesh.material)return;
+      mesh.material.transparent=true;mesh.material.depthTest=false;mesh.material.depthWrite=false;
+      mesh.renderOrder=9.45;
+    });
+    return g;
+  }
+  const cache=new Map();
+  function instance(id){
+    if(!cache.has(id)){
+      const item=model(id);
+      if(['teaser','yarn','tennisBall'].includes(id))item.traverse(mesh=>{
+        if(!mesh.material)return;
+        // Match the inked character layers: the handle passes in front of the
+        // breast and the working forepaw closes over the feather or ball.
+        mesh.material.transparent=true;mesh.material.depthWrite=false;mesh.material.depthTest=false;mesh.renderOrder=9.46;
+      });
+      cache.set(id,item);
+    }
+    return cache.get(id);
+  }
+  const outfitAnchor=group(),deskAnchor=group(),useAnchor=group();
+  K.scene.add(outfitAnchor,deskAnchor,useAnchor);
+  deskAnchor.position.set(1.19,.023,-.32);deskAnchor.rotation.y=-.12;deskAnchor.scale.setScalar(.64);
+  let outfit='',decor='',active='',start=null;
+  const frame={p:V(),S:V(),T:V(),F:V()},matrix=new THREE.Matrix4(),chest=V(0,.76,.586),dogChest=V(0,.88,.53);
+  function replace(anchor,id){
+    for(const child of [...anchor.children])anchor.remove(child);
+    if(id)anchor.add(instance(id));
+    anchor.visible=Boolean(id);
+  }
+  // Reserve separate patches of desk for permanent objects. Pick again only
+  // when the character, layout, viewport, or occupied patches change.
+  const bounds=new THREE.Box3(),pixel=V(),ray=new THREE.Raycaster(),desk=new THREE.Plane(V(0,1,0));
+  const trial=V(),winner=V(),hits=[],ndc=new THREE.Vector2();
+  let placedDecor,placedCharm,placedLayout,placedBoard,placedPet,placedCup,placedRest,placedWidth,placedHeight;
+  function rectOf(node){
+    bounds.setFromObject(node);
+    const rect={l:Infinity,r:-Infinity,t:Infinity,b:-Infinity};
+    for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])for(const z of [bounds.min.z,bounds.max.z]){
+      pixel.set(x,y,z).project(K.camera);
+      rect.l=Math.min(rect.l,pixel.x);rect.r=Math.max(rect.r,pixel.x);
+      rect.t=Math.min(rect.t,-pixel.y);rect.b=Math.max(rect.b,-pixel.y);
+    }
+    return rect;
+  }
+  function overlap(a,b,gap=.025){
+    return Math.max(0,Math.min(a.r,b.r+gap)-Math.max(a.l,b.l-gap))*
+      Math.max(0,Math.min(a.b,b.b+gap)-Math.max(a.t,b.t-gap));
+  }
+  function arrange(){
+    const charm=K.deskOrnament.model,board=K.keyboard;
+    if(!decor&&!charm){placedDecor=placedCharm=null;return;}
+    const pet=K.cat.art.mesh,rest=K.cat.lying.amount>.96,cup=K.cup.group.visible?K.cup.model:null;
+    if(decor===placedDecor && charm===placedCharm && board.layout===placedLayout && board.group.visible===placedBoard &&
+       pet===placedPet && cup===placedCup && rest===placedRest && innerWidth===placedWidth && innerHeight===placedHeight)return;
+    placedDecor=decor;placedCharm=charm;placedLayout=board.layout;placedBoard=board.group.visible;
+    placedPet=pet;placedCup=cup;placedRest=rest;placedWidth=innerWidth;placedHeight=innerHeight;
+    const keyboard=rectOf(board.hitMeshes[0]),avoid=board.group.visible?[keyboard]:[];
+    if(K.cup.group.visible)avoid.push(rectOf(K.cup.model));
+    const left=K.clamp(keyboard.l,-.83,-.30),right=K.clamp(keyboard.r-.11,.36,.84);
+    const floor=keyboard.t,spots=[
+      [right-.02,floor-.15],[left+.13,floor-.16],[right-.20,floor-.11],[left+.29,floor-.14],
+      [Math.min(.90,right+.09),floor-.065],[left-.09,floor-.15],[right-.17,floor-.32],[right+.02,floor-.34]
+    ];
+    desk.constant=-board.group.position.y-.004;
+    const parts=(K.cat.art.hitMeshes||K.cat.dragMeshes).filter(m=>m.visible&&m.material?.visible);
+    for(const [item,order] of [[decor?deskAnchor:null,[0,1,2,3,6,7]],[charm?.parent,[4,5,0,1,6,3,7]]]){
+      if(!item)continue;
+      let best=Infinity;
+      for(const i of order){
+        const [x,y]=spots[i];ray.setFromCamera(ndc.set(x,-y),K.camera);
+        if(!ray.ray.intersectPlane(desk,trial))continue;
+        item.position.copy(trial);item.updateWorldMatrix(true,true);
+        const r=rectOf(item);
+        let score=10*(Math.max(0,-.98-r.l)+Math.max(0,r.r-.98)+Math.max(0,-.98-r.t)+Math.max(0,r.b-.98));
+        for(const taken of avoid)score+=40*overlap(r,taken,.045);
+        for(const u of [.12,.5,.88])for(const v of [.12,.55,.90]){
+          ray.setFromCamera(ndc.set(r.l+(r.r-r.l)*u,-(r.t+(r.b-r.t)*v)),K.camera);
+          hits.length=0;ray.intersectObjects(parts,false,hits);if(hits.length)score+=.16;
+        }
+        if(score<best){best=score;winner.copy(trial);}
+        if(score===0)break;
+      }
+      if(best<Infinity)item.position.copy(winner);
+      item.updateWorldMatrix(true,true);avoid.push(rectOf(item));
+    }
+  }
+  function fitWear(){
+    arrange();
+    if(outfit){
+      outfitAnchor.children[0].visible=true;
+      if(K.cat.art.fitGarment(outfitAnchor))return;
+      K.cat.frameAt(.76,frame);
+      K.cat.attach(chest,outfitAnchor.position);
+      // The spaniel's head is painted on the moving sculpt. Dress the exposed
+      // breast underneath its ears; the bib starts just below the throat.
+      if(K.cat.species==='dog'){
+        K.cat.frameAt(.85,frame);K.cat.attach(dogChest,outfitAnchor.position);
+        outfitAnchor.scale.copy(K.cat.body.scale).multiplyScalar(.80);
+      }else outfitAnchor.scale.copy(K.cat.body.scale);
+      outfitAnchor.quaternion.setFromRotationMatrix(matrix.makeBasis(frame.S,frame.T,frame.F));
+    }
+  }
+  const base=V(),focus=V(),swat=V(),localContact=V(),lever=V();
+  let playing=false,watching=false;
+  function clearUse(){
+    if(!active)return;
+    active='';start=null;playing=watching=false;replace(useAnchor,'');
+  }
+  function step(t){
+    if(!active)return;
+    if(start===null){
+      if(K.cat.lying.amount>.06){useAnchor.visible=false;return;}
+      start=t;useAnchor.visible=true;
+      if(!K.cat.art.playPad('R',base)){
+        const arm=K.cat.arms[1];
+        K.cat.attach(arm.shoulderLocal,base);base.x+=.09;base.z=.40;
+      }
+    }
+    const age=Math.max(0,t-start);
+    if(age>4.2){clearUse();return;}
+    const teaser=active==='teaser',toy=teaser||active==='yarn'||active==='tennisBall';
+    const size=teaser?.57:toy?.38:.39;
+    const fade=K.smooth(0,.24,age)*(1-K.smooth(3.84,4.2,age));
+    useAnchor.scale.setScalar(Math.max(.001,size*fade));
+    if(!toy){
+      K.cat.art.mouthPosition(focus)||K.cat.head.getWorldPosition(focus);
+      focus.y=K.keyboard.group.position.y+.012;focus.z=Math.min(focus.z+.14,.43);
+      useAnchor.position.copy(focus);useAnchor.rotation.set(0,-.15,0);return;
+    }
+    // The free paw watches, bats, then withdraws. The ball rolls away only
+    // after contact; the wand suspends its feathers beside the same paw.
+    const beat=(age%1.53)/1.53;
+    const bat=K.smooth(.14,.39,beat)*(1-K.smooth(.56,.83,beat))*fade;
+    const recoil=K.smooth(.49,.72,beat)*(1-K.smooth(.74,1.,beat));
+    const bob=Math.sin(age*3.2);
+    focus.set(base.x+.32+(teaser?.07*bob+.20*(1-bat):.13*recoil),
+      K.keyboard.group.position.y+(teaser?.35+.085*bob+.14*(1-bat):size*.77),Math.min(base.z+.12,.40));
+    useAnchor.rotation.set(0,teaser?Math.PI+.12:0,teaser?-.38+.19*bob:0);
+    localContact.set(teaser?.54:active==='yarn'?-.10:0,teaser?.51:.77,teaser?.06:0);
+    lever.copy(localContact).multiplyScalar(useAnchor.scale.x).applyQuaternion(useAnchor.quaternion);
+    useAnchor.position.copy(focus).sub(lever);
+    if(active==='tennisBall')useAnchor.children[0].getObjectByName('feltBall').rotation.z=-.42-recoil*1.10;
+    swat.lerpVectors(base,focus,bat);swat.y+=.12*Math.sin(Math.PI*bat);
+    playing=true;watching=true;
+  }
+  K.shopItems={model,step,fitWear,outfitAnchor,
+    clearUse,get gaze(){return watching?focus:null;},get swat(){return playing?swat:null;},
+    wear(id){const next=['apron','sailor'].includes(id)?id:'';if(next!==outfit){outfit=next;replace(outfitAnchor,next);}},
+    decor(id){const next=['moss','lamp'].includes(id)?id:'';if(next!==decor){decor=next;replace(deskAnchor,next);}},
+    use(id){if(!['kibble','mousse','teaser','yarn','chickenKibble','tennisBall'].includes(id))return;playing=watching=false;active=id;start=null;replace(useAnchor,id);},
+  };
+})();

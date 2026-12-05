@@ -1,0 +1,47 @@
+{
+  "type": "keycat-cat",
+  "version": 1,
+  "cat": {
+    "name": "墨爪",
+    "colors": {
+      "fur": "#222229",
+      "light": "#fff9ed",
+      "stripe": "#16161b",
+      "patchA": "#ee9c4f",
+      "patchB": "#3a302b",
+      "point": "#5a3f31",
+      "inner": "#88757c",
+      "nose": "#282126",
+      "paw": "#fff9ed",
+      "pad": "#f19aa6",
+      "eyeL": "#bdba61",
+      "eyeR": "#bdba61",
+      "rim": "#f8f4e9"
+    },
+    "marks": {
+      "stripes": false,
+      "spots": false,
+      "van": false,
+      "muzzle": true,
+      "bib": true,
+      "tuxedo": true,
+      "socks": true,
+      "calico": false,
+      "points": false,
+      "inner": true,
+      "face": true,
+      "cheek": false,
+      "shaded": false,
+      "long": false,
+      "tufts": false
+    },
+    "shape": {
+      "head": 1,
+      "girth": 1,
+      "ears": 0.77,
+      "eyes": 1,
+      "tail": 1
+    },
+    "inkpawPattern": "inkpaw"
+  }
+}

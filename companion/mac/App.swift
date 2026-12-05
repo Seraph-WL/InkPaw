@@ -1,0 +1,483 @@
+import AppKit
+import GameController
+import WebKit
+
+let designSize = CGSize(width: 360, height: 368)
+
+enum FullscreenDisplays {
+    // AppKit coordinates throughout. Window Server lists visible windows from front to back.
+    static func isCovered(_ screen: CGRect, windows: [CGRect], safeTop: CGFloat = 0) -> Bool {
+        let center = CGPoint(x: screen.midX, y: screen.midY)
+        guard let front = windows.first(where: { $0.contains(center) }) else { return false }
+        let content = CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: screen.height - safeTop)
+        return front.insetBy(dx: -1, dy: -1).contains(content)
+    }
+
+    static func screenIndex(for panel: CGRect, on screens: [CGRect]) -> Int? {
+        var best: Int?, largest: CGFloat = 0
+        for (index, screen) in screens.enumerated() {
+            let part = panel.intersection(screen)
+            guard !part.isEmpty else { continue }
+            let area = part.width * part.height
+            if area > largest { best = index; largest = area }
+        }
+        return best
+    }
+
+    @MainActor static func hiddenCats(_ cats: [CatPanel]) -> Set<Int> {
+        let screens = NSScreen.screens
+        guard let primary = screens.first,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return [] }
+        let windows: [CGRect] = list.compactMap { info in
+            guard info[kCGWindowLayer as String] as? Int == 0,
+                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let bounds = info[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
+            return CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
+        }
+        let presentation = NSApp.currentSystemPresentationOptions.contains(.fullScreen)
+        let covered = screens.map { isCovered($0.frame, windows: windows, safeTop: presentation ? $0.safeAreaInsets.top : 0) }
+        let frames = screens.map(\.frame)
+        return Set(cats.compactMap { cat in
+            guard !cat.dragging, let screen = screenIndex(for: cat.panel.frame, on: frames), covered[screen] else { return nil }
+            return cat.index
+        })
+    }
+}
+
+@dynamicMemberLookup
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    let defaults: UserDefaults
+    private let keys = DesktopPreferences()
+    lazy var settings = SettingsWindow(app: self)
+    lazy var stats = StatsWindow(app: self)
+    private lazy var input = DesktopInput(host: self)
+
+    var cats = [CatPanel]()
+    var main: CatPanel { cats[0] }
+    var panel: NSPanel { main.panel }
+    var statusItem: NSStatusItem?
+    var manuallyHidden = false
+    var fullscreenHiddenCats: Set<Int> = []
+    var altHeld = false
+    var passesClicks: Bool { clickThrough && !altHeld }
+    var pomodoro = false
+    var keyboardAllowed = true
+    var statusReports = true
+
+    private var ticks: Timer?
+    private var reportTimer: Timer?
+    private var previousPointer: CGPoint?
+    private var nextKeyCheck: TimeInterval = 0
+    var lastVisibilityCheck = Date.distantPast
+    private var nextCapture: TimeInterval = 0
+    var obs: OBSServer?
+    var obsError = ""
+    private var shopOwned: [String] = []
+    private var shopDecor = ""
+    private let companionCoats = ["inkpaw","orange","ragdoll","lihua","golden","calico","siamese","grey","shaded","maine"]
+    lazy var deskControllerEnabled = defaults.dictionary(forKey: "deskKit")?["controller"] as? String == "gamepad"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        super.init()
+    }
+
+    subscript<T>(dynamicMember member: KeyPath<DesktopPreferences, DesktopSetting<T>>) -> T {
+        get {
+            let setting = keys[keyPath: member]
+            return defaults.object(forKey: setting.name) as? T ?? setting.initial
+        }
+        set { defaults.set(newValue, forKey: keys[keyPath: member].name) }
+    }
+
+    var scale: CGFloat {
+        get { CGFloat(defaults.object(forKey: "catScale") as? Double ?? 0.9) }
+        set { defaults.set(Double(newValue), forKey: "catScale") }
+    }
+
+    private func readCoat(at key: String, initial: String) -> String {
+        switch defaults.string(forKey: key) {
+        case nil, "bluewhale": return initial
+        case let stored?: return stored
+        }
+    }
+
+    var coat: String {
+        get { readCoat(at: "coat", initial: "inkpaw") }
+        set { defaults.set(newValue, forKey: "coat") }
+    }
+    var coat2: String {
+        get { readCoat(at: "cat2.coat", initial: "orange") }
+        set { defaults.set(newValue, forKey: "cat2.coat") }
+    }
+    var pattern: String {
+        get { defaults.string(forKey: "pattern." + coat) ?? "auto" }
+        set { defaults.set(newValue, forKey: "pattern." + coat) }
+    }
+    var clickThrough: Bool {
+        get { defaults.bool(forKey: "clickThrough") }
+        set {
+            defaults.set(newValue, forKey: "clickThrough")
+            cats.forEach { $0.updateMouseTarget() }
+        }
+    }
+    var catCount: Int {
+        let saved = defaults.object(forKey: "catCount") as? Int ?? (self.secondCat ? 2 : 1)
+        return min(companionCoats.count, max(1, saved))
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if defaults.object(forKey: "catScale") == nil, let width = defaults.object(forKey: "width") as? Double {
+            scale = min(1.7, max(0.5, width / designSize.width))
+        }
+        if defaults.object(forKey: "clickThrough") == nil, let through = defaults.object(forKey: "through") as? Bool {
+            clickThrough = through
+        }
+        NSApp.setActivationPolicy(.accessory)
+        cats = [CatPanel(app: self, index: 0)]
+        applyScale(scale, keepOrigin: false)
+        if catCount > 1 { setCatCount(catCount) } else { refreshFullscreenVisibility(force: true) }
+        if let memory = defaults.data(forKey: "memory"),
+           let stored = try? JSONSerialization.jsonObject(with: memory) as? [String: Any] { syncShopOptions(stored) }
+        if defaults.bool(forKey: "obsEnabled") { setOBS(true) }
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem = item
+        item.button?.target = self
+        item.button?.action = #selector(openFromStatus(_:))
+        item.button?.sendAction(on: [.rightMouseUp, .leftMouseUp])
+        item.button?.toolTip = InkLanguage.text("墨爪 · 点开养猫设置，右键打开菜单", defaults: defaults)
+        installMouseMonitors()
+        startKeyboardTap()
+        updateStatusTitle()
+
+        let poll = Timer(timeInterval: 1 / 30.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        ticks = poll
+        RunLoop.main.add(poll, forMode: .common)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        ticks?.invalidate()
+        reportTimer?.invalidate()
+        input.stop()
+        obs?.stop()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        settings.show()
+        return true
+    }
+
+    @objc func openFromStatus(_ sender: NSStatusBarButton) {
+        guard let event = NSApp.currentEvent, event.type == .rightMouseUp || event.modifierFlags.contains(.control) else {
+            settings.show()
+            return
+        }
+        showMenu(event, in: sender)
+    }
+
+    func setSecondCat(_ enabled: Bool) { setCatCount(enabled ? max(2, catCount) : 1) }
+
+    func setCatCount(_ requested: Int) {
+        let count = max(1, min(requested, companionCoats.count))
+        defaults.set(count, forKey: "catCount")
+        self.secondCat = count > 1
+        if count < cats.count {
+            for removed in cats[count...] {
+                removed.panel.orderOut(nil)
+                removed.webView.stopLoading()
+                removed.webView.configuration.userContentController.removeScriptMessageHandler(forName: "cat")
+            }
+            cats.removeLast(cats.count - count)
+        }
+        let screens = NSScreen.screens.map(\.visibleFrame)
+        while cats.count < count {
+            let pet = CatPanel(app: self, index: cats.count)
+            cats.append(pet)
+            let size = pet.isMain ? CGSize(width: designSize.width * scale, height: designSize.height * scale) : panel.frame.size
+            let fallback = pet.isMain ? defaultOrigin(for: size) : rowOrigin(for: pet, size: size)
+            var frame = CGRect(origin: savedOrigin(for: pet) ?? fallback, size: size)
+            frame.origin = PanelPlacement.origin(for: frame, in: screens)
+            pet.panel.setFrame(frame, display: true)
+        }
+        for pet in cats { pet.lastFriend = nil }
+        js("cat.friend(null)")
+        refreshFullscreenVisibility(force: true)
+        pushOptions()
+    }
+
+    func friend(of pet: CatPanel) -> CatPanel? {
+        guard cats.count >= 2, cats.indices.contains(pet.index) else { return nil }
+        let offset = pet.index.isMultiple(of: 2) && pet.index + 1 < cats.count ? 1 : -1
+        return cats[pet.index + offset]
+    }
+
+    func pageLoaded(_ pet: CatPanel) {
+        if pet.isMain { pet.js("cat.memory(" + memoryJSON + ")") }
+        pet.lastFriend = nil
+        pushOptions(to: pet)
+        updateVisibility(loaded: pet)
+        if pet.isMain && statusReports {
+            reportTimer?.invalidate()
+            let timer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reportStatus() }
+            }
+            timer.fireDate = Date(timeIntervalSinceNow: 2)
+            RunLoop.main.add(timer, forMode: .common)
+            reportTimer = timer
+        }
+    }
+
+    var memoryJSON: String {
+        defaults.data(forKey: "memory").flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+    }
+
+    private func appFolder(in location: FileManager.SearchPathDirectory) throws -> URL {
+        let files = FileManager.default
+        let parent = try files.url(for: location, in: .userDomainMask, appropriateFor: nil, create: true)
+        let folder = parent.appendingPathComponent("墨爪键盘猫", isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    func log(_ message: String) {
+        guard let file = try? appFolder(in: .applicationSupportDirectory).appendingPathComponent("log.txt") else { return }
+        let bytes = Data("\(Date()) \(message)\n".utf8)
+        do {
+            if !FileManager.default.fileExists(atPath: file.path) { try bytes.write(to: file, options: .withoutOverwriting); return }
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: bytes)
+        } catch { return }
+    }
+
+    func saveToPictures(name: String, base64: String) {
+        let leaf = name.components(separatedBy: CharacterSet(charactersIn: "/:")).joined(separator: "-")
+        guard !leaf.hasPrefix("."), ["gif", "png"].contains((leaf as NSString).pathExtension.lowercased()),
+              let bytes = Data(base64Encoded: base64) else { return }
+        do {
+            let file = try appFolder(in: .picturesDirectory).appendingPathComponent(leaf)
+            try bytes.write(to: file, options: .atomic)
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+            log("Saved picture \(leaf)")
+        } catch { log("Could not save picture: \(error.localizedDescription)") }
+    }
+
+    func reportStatus() {
+        guard statusReports, let pet = cats.first else { return }
+        pet.js("cat.state.ticks=0")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak pet] in
+            guard let self, let pet else { return }
+            pet.webView.evaluateJavaScript("cat.state.ticks") { count, _ in
+                guard let dest = try? self.appFolder(in: .applicationSupportDirectory).appendingPathComponent("status.txt") else { return }
+                let keyboard = self.keyboardAllowed ? "active" : "waiting for permission"
+                let access = CGPreflightListenEventAccess() ? "granted" : "missing"
+                let fps = (count as? NSNumber)?.stringValue ?? "?"
+                let status = "\(Date()) keyboard=\(keyboard) inputMonitoring=\(access) keyEvents=\(self.input.eventCount) fps=\(fps)\n"
+                try? status.write(to: dest, atomically: true, encoding: .utf8)
+            }
+        }
+    }
+
+    func updateStatusTitle() {
+        let label = keyboardAllowed ? "键盘互动已连接" : "等待系统允许键盘互动"
+        statusItem?.button?.title = keyboardAllowed ? "🐈‍⬛" : "🐈‍⬛⚠️"
+        statusItem?.button?.setAccessibilityValue(InkLanguage.text(label, defaults: defaults))
+        settings.refresh()
+    }
+
+    func explainPermission() {
+        func label(_ value: String) -> String { InkLanguage.text(value, defaults: defaults) }
+        let dialog = NSAlert()
+        dialog.messageText = label("墨爪键盘猫 需要「输入监控」权限才能跟着你敲键盘")
+        let guidance = label("在输入监控里允许这份「墨爪键盘猫」，即可让猫响应其他应用的物理按键。")
+        dialog.informativeText = [Bundle.main.inkPawVersion, Bundle.main.bundlePath, "", guidance].joined(separator: "\n")
+        dialog.addButton(withTitle: label("打开系统设置"))
+        dialog.addButton(withTitle: label("稍后"))
+        NSApp.activate(ignoringOtherApps: true)
+        if dialog.runModal() == .alertFirstButtonReturn { openPrivacy() }
+    }
+
+    func setOBS(_ enabled: Bool) {
+        obsError = ""
+        if !enabled {
+            obs?.stop()
+            obs = nil
+        } else if obs == nil {
+            do {
+                let port = UInt16(clamping: defaults.integer(forKey: "obsPort"))
+                let server = try OBSServer(port: port, token: defaults.string(forKey: "obsToken"))
+                defaults.set(server.token, forKey: "obsToken")
+                defaults.set(Int(server.port), forKey: "obsPort")
+                obs = server
+            } catch { obsError = "无法启动本机直播源：" + error.localizedDescription }
+        }
+        defaults.set(obs != nil, forKey: "obsEnabled")
+        settings.refresh()
+    }
+
+    private func syncShopOptions(_ memory: [String: Any]) {
+        let wardrobe = memory["wardrobe"] as? [String: Any] ?? [:]
+        let selected = wardrobe["decor"] as? String ?? ""
+        let decoration = ["lamp","moss"].contains(selected) ? selected : ""
+        let inventory = wardrobe["owned"] as? [String] ?? []
+        if (decoration, inventory) == (shopDecor, shopOwned) { return }
+        (shopDecor, shopOwned) = (decoration, inventory)
+        cats.dropFirst().forEach { pushOptions(to: $0) }
+    }
+
+    func options(for pet: CatPanel) -> [String: Any] {
+        var values: [String: Any] = [
+            "board": self.keyboardColor, "cable": self.mouseCable, "cup": self.cup, "style": self.style, "opacity": self.opacity,
+            "privacy": self.privacy, "through": clickThrough, "tune": self.tune, "alwaysOnTop": self.alwaysOnTop,
+            "sound": self.sound, "eye": self.eyeColor, "shine": self.eyeShine, "festival": self.festival, "collar": self.collar,
+            "blush": self.blush, "whiskers": self.whiskers, "gloves": self.gloves, "wardrobeOwned": shopOwned,
+            "shopDecor": shopDecor, "systemLanguage": InkLanguage.system, "language": InkLanguage.setting(defaults)
+        ]
+        let theme: [String: String] = ["wardrobe":"auto", "hair":"auto", "keySound":"off"]
+        for (key, initial) in theme { values[key] = defaults.string(forKey: key) ?? initial }
+        for key in ["powerSave", "laowuPair", "hideFullscreen"] { values[key] = defaults.bool(forKey: key) }
+        for key in ["deskKit", "custom", "deskColors"] { values[key] = defaults.dictionary(forKey: key) ?? [:] }
+        values["keyVolume"] = defaults.object(forKey: "keyVolume") as? Double ?? 0.35
+        values["hoverOpacity"] = defaults.object(forKey: "hoverOpacity") as? Double ?? 0.45
+        values["coat"] = pet.isMain ? coat : (pet.index == 1 ? coat2 : companionCoats[pet.index])
+        values["pattern"] = pet.isMain ? pattern : "auto"
+        values["role"] = self.secondCat && self.pairMode == "split" ? (pet.isMain ? "keys" : "mouse") : "both"
+        values["groupSize"] = cats.count
+        values["persist"] = pet.isMain
+        values["pomodoro"] = pet.isMain && pomodoro
+        values["sleepAfter"] = self.sleepAfter > 0 ? self.sleepAfter : 1_000_000_000
+        return values
+    }
+
+    func js(_ script: String) { cats.forEach { $0.js(script) } }
+
+    func pushOptions() {
+        cats.forEach { pushOptions(to: $0) }
+        settings.refresh()
+    }
+
+    func pushOptions(to pet: CatPanel) {
+        guard pet.pageReady else { return }
+        pet.webView.callAsyncJavaScript("cat.options(prefs)", arguments: ["prefs": options(for: pet)],
+                                        in: nil, in: .page, completionHandler: nil)
+    }
+
+    func catMessage(_ pet: CatPanel, _ event: [String: Any]) {
+        if let region = event["hit"] as? String {
+            pet.hit = region
+            pet.updateMouseTarget()
+            refreshCursor(pet)
+        } else if pet.isMain, let frame = event["obsFrame"] as? String {
+            if obs?.hasRecentClient == true { _ = obs?.publish(dataURL: frame) }
+        } else if pet.isMain, let preview = event["catPreview"] as? [String: Any] {
+            settings.receive("showCatPreview", preview)
+        } else if pet.isMain, let shop = event["shopState"] as? [String: Any] {
+            settings.receive("showWardrobe", shop)
+        } else if pet.isMain, let profile = event["catFile"] as? [String: Any] {
+            settings.saveCatFile(profile)
+        } else if pet.isMain, let exported = event["profileMemory"] as? [String: Any] {
+            settings.view?.callAsyncJavaScript("finishProfileExport(data)", arguments: ["data": exported],
+                                               in: nil, in: .page, completionHandler: nil)
+        } else if pet.isMain, let memory = event["memory"] as? [String: Any] {
+            guard let data = try? JSONSerialization.data(withJSONObject: memory) else { return }
+            defaults.set(data, forKey: "memory")
+            syncShopOptions(memory)
+            stats.memoryChanged()
+        } else if let image = event["saveFile"] as? [String: Any],
+                  let filename = image["name"] as? String, let bytes = image["base64"] as? String {
+            saveToPictures(name: filename, base64: bytes)
+        } else if let photo = event["portrait"] as? String {
+            stats.showPortrait(photo)
+        } else if let action = event["friend"] as? String, ["swat", "blink"].contains(action) {
+            friend(of: pet)?.js("cat.friendEvent('\(action)')")
+        }
+    }
+
+    func refreshCursor(_ pet: CatPanel) {
+        if pet.panel.isVisible && pet.hit != "none" && !passesClicks {
+            let cursor: NSCursor = pet.dragging ? .closedHand : .openHand
+            cursor.set()
+        }
+    }
+
+    func pet(_ panel: CatPanel, down: Bool, x: CGFloat) {
+        panel.js("cat.pet(\(down),\(Int(x)))")
+    }
+
+    func refreshFullscreenVisibility(force: Bool = false) {
+        let hidden: Set<Int> = defaults.bool(forKey: "hideFullscreen") ? FullscreenDisplays.hiddenCats(cats) : []
+        guard force || fullscreenHiddenCats != hidden else { return }
+        fullscreenHiddenCats = hidden
+        updateVisibility()
+    }
+
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        recoverPanelPositions(in: NSScreen.screens.map(\.visibleFrame))
+        refreshFullscreenVisibility(force: true)
+    }
+
+    func tick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        input.reconcileMouseButtons(NSEvent.pressedMouseButtons)
+        if now >= nextKeyCheck {
+            nextKeyCheck = now + 0.5
+            input.pollKeyboard(at: now)
+        }
+        settings.samplePartnerTyping()
+        let streaming = obs?.hasRecentClient == true
+        if streaming && now >= nextCapture {
+            nextCapture = now + 0.1
+            cats.first?.js("cat.captureOBS()")
+        }
+        if Date().timeIntervalSince(lastVisibilityCheck) >= 0.5 {
+            lastVisibilityCheck = Date()
+            refreshFullscreenVisibility()
+        }
+        let option = NSEvent.modifierFlags.contains(.option)
+        if option != altHeld {
+            altHeld = option
+            cats.forEach { $0.updateMouseTarget() }
+        }
+        let recipients = cats.filter { (!manuallyHidden && !fullscreenHiddenCats.contains($0.index)) || (streaming && $0.isMain) }
+        guard !recipients.isEmpty else { previousPointer = nil; return }
+        if deskControllerEnabled || self.tune["gamepadOn"] as? Bool == true { input.sampleController(at: now) }
+        let pointer = NSEvent.mouseLocation
+        let delta = previousPointer.map { CGPoint(x: pointer.x - $0.x, y: $0.y - pointer.y) } ?? .zero
+        previousPointer = pointer
+        for pet in recipients { updatePointer(for: pet, position: pointer, change: delta) }
+    }
+
+    private func updatePointer(for pet: CatPanel, position: CGPoint, change: CGPoint) {
+        var commands = [String]()
+        let cursor = pet.pagePoint(screen: position)
+        if cursor != pet.lastCursor {
+            pet.lastCursor = cursor
+            commands.append("cat.cursor(\(Int(cursor.x)),\(Int(cursor.y)))")
+        }
+        if change != .zero { commands.append("cat.mouseMove(\(change.x),\(change.y))") }
+        if let neighbor = friend(of: pet) {
+            let projected = pet.pagePoint(screen: neighbor.headOnScreen)
+            let difference = pet.lastFriend.map { abs($0.x - projected.x) + abs($0.y - projected.y) } ?? .infinity
+            if difference > 2 {
+                pet.lastFriend = projected
+                commands.append("cat.friend(\(Int(projected.x)),\(Int(projected.y)))")
+            }
+        }
+        if !commands.isEmpty { pet.js(commands.joined(separator: ";")) }
+        if !pet.dragging { refreshCursor(pet) }
+    }
+
+    func installMouseMonitors() { input.watchMouse() }
+    func reconcileMouseButtons(_ pressed: Int) { input.reconcileMouseButtons(pressed) }
+    func handleKey(_ keyCode: Int, down: Bool, capturedMs: Int64? = nil) {
+        input.key(keyCode, pressed: down, milliseconds: capturedMs)
+    }
+    func startKeyboardTap() { input.beginKeyboard() }
+}

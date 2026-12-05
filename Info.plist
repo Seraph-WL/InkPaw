@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>墨爪键盘猫</string>
+<key>CFBundleDisplayName</key><string>墨爪键盘猫</string>
+<key>CFBundleExecutable</key><string>InkPaw</string>
+<key>CFBundleIdentifier</key><string>local.inkpaw.desktop</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.9.0</string>
+<key>CFBundleVersion</key><string>43</string>
+<key>InkPawDisplayVersion</key><string>0.9.0-dev.43</string>
+<key>CFBundleIconFile</key><string>InkPaw</string>
+<key>LSUIElement</key><true/>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>在您创建或加入好友邀请后，墨爪在局域网内传输加密的猫咪动作。</string>
+<key>NSInputMonitoringUsageDescription</key><string>墨爪使用即时物理键位，让猫爪拍到对应的键帽。键位不会保存。</string>
+</dict></plist>

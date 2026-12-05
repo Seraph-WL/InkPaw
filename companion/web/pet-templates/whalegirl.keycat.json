@@ -1,0 +1,46 @@
+{
+  "type": "keycat-cat",
+  "version": 1,
+  "cat": {
+    "name": "蓝色大肥鱼",
+    "colors": {
+      "fur": "#678ccb",
+      "light": "#f0f5fa",
+      "stripe": "#4891ca",
+      "point": "#395ea4",
+      "inner": "#f7bfc2",
+      "nose": "#375d80",
+      "paw": "#559bd7",
+      "eyeL": "#589ada",
+      "eyeR": "#589ada",
+      "rim": "#d6eef7"
+    },
+    "marks": {
+      "stripes": false,
+      "spots": false,
+      "van": false,
+      "muzzle": false,
+      "bib": true,
+      "tuxedo": false,
+      "socks": false,
+      "calico": false,
+      "points": false,
+      "inner": true,
+      "face": true,
+      "cheek": false,
+      "shaded": false,
+      "long": false,
+      "tufts": false
+    },
+    "shape": {
+      "head": 1,
+      "girth": 1.09,
+      "ears": 1,
+      "eyes": 0.8,
+      "tail": 1.18
+    },
+    "species": "whalegirl",
+    "silhouette": "deepseekChan",
+    "parts": []
+  }
+}

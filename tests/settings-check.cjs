@@ -1,0 +1,131 @@
+// Exercise the settings form and the same scene renderer used by both desktop hosts.
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', name)).href;
+
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROME_PATH, args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});
+  try {
+    const context = await browser.newContext({locale:"zh-CN",viewport:{width:1080,height:720},colorScheme:'light'});
+    const external = [], errors = [];
+    await context.route(/^https?:/, r => {external.push(r.request().url()); return r.abort();});
+    const scene = await context.newPage(), settings = await context.newPage();
+    for(const page of [scene,settings])page.on('pageerror', e=>errors.push(e.message));
+    await scene.addInitScript(()=>{window.webkit={messageHandlers:{cat:{postMessage(m){
+      if(m.catFile)window.exported=m.catFile;
+      if(m.catPreview)window.preview=m.catPreview;
+    }}}};});
+    await settings.addInitScript(()=>{window.webkit={messageHandlers:{settings:{postMessage(m){
+      if(m.export)window.exported=JSON.parse(m.export);
+      if(m.careAction)(window.actions??=[]).push(m.careAction);
+    }}}};});
+    await scene.goto(file('index.html')+'?dev&nopointer');
+    await scene.waitForFunction(()=>!!window.cat);
+    await settings.goto(file('settings.html'));
+    await settings.evaluate(()=>{
+      const prefs={coat:'inkpaw',catCount:1,coat2:'orange',scale:1,opacity:1,hoverOpacity:.45,keySound:'off',keyVolume:.35,cup:true,cable:true,board:'cream',sleepAfter:60,style:'2d',hair:'auto',wardrobe:'auto',eye:'auto',collar:'none',isMac:true,keyboardAccess:true,tune:{}};
+      window.initCare(prefs);
+    });
+    const stage=settings.frameLocator('#scene-mount iframe');
+    await stage.locator('canvas').waitFor();
+    if(process.env.SETTINGS_SCREENSHOT){
+      await settings.waitForTimeout(1000);
+      await settings.screenshot({path:process.env.SETTINGS_SCREENSHOT});
+    }
+    assert(await settings.locator('#desk-preview [data-preview-action=pet]').isVisible());
+    const bounds=await settings.locator('#desk-preview').boundingBox();
+    assert(bounds.x>650 && bounds.width>=260);
+    await settings.locator('#quick-scale').fill('1.35');
+    await settings.locator('#quick-scale').dispatchEvent('change');
+    await settings.locator('#quick-through').check();
+    assert.deepEqual(await settings.evaluate(()=>[care.scale,care.through]),[1.35,true]);
+    await settings.locator('[data-tab=桌面]').click();
+    assert.equal(await settings.locator('[data-field=scale] input').inputValue(),'1.35');
+    assert(await settings.locator('[data-field=through] input').isChecked());
+    await settings.locator('[data-care=resetPosition]').click();
+    await settings.locator('[data-tab=习性]').click();await settings.locator('[data-care=pomodoro]').click();
+    await settings.locator('[data-tab=相册]').click();await settings.locator('[data-care=gif]').click();await settings.locator('[data-care=stats]').click();
+    assert.deepEqual(await settings.evaluate(()=>actions),['resetPosition','pomodoro','gif','stats']);
+    await settings.setViewportSize({width:420,height:360});
+    await settings.emulateMedia({colorScheme:'dark'});
+    for (const tab of ['猫咪','衣柜','桌面','习性','相册','系统']){
+      const nav=settings.locator('[data-tab="'+tab+'"]');await nav.click();
+      assert(await nav.isVisible());
+      assert(await settings.evaluate(()=>document.documentElement.scrollWidth<=innerWidth && document.querySelector('#settings-main').scrollWidth<=document.querySelector('#settings-main').clientWidth+1),'narrow layout overflow: '+tab);
+    }
+    assert.equal(await settings.locator('#scene-mount iframe').count(),0);
+    await settings.locator('#preview-toggle').click();await stage.locator('canvas').waitFor();
+    await settings.locator('#preview-toggle').click();
+    await settings.emulateMedia({colorScheme:'light'});
+    await settings.setViewportSize({width:1080,height:720});await settings.locator('[data-tab=猫咪]').click();
+    await settings.locator('#search').fill('布偶');
+    await settings.locator('#search-results button').click();
+    assert.equal(await settings.locator('.pet-grid button:focus').textContent(),'布偶猫');
+    await scene.evaluate(()=>{cat.freeze();cat.options({coat:'inkpaw'});cat.step(.15);cat.exportCat('墨爪');});
+    const original=await scene.evaluate(()=>exported);
+    assert.equal(original.cat.inkpawPattern,'inkpaw');
+    assert.equal(original.cat.marks.tuxedo,true);
+    await settings.getByRole('button',{name:'相册与迁移'}).click();
+    const upload=()=>settings.locator('#profileFile').setInputFiles({name:'墨爪.keycat.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
+    await upload();
+    await settings.waitForFunction(()=>care.catShelf?.length===1);
+    await upload();
+    await settings.waitForFunction(()=>document.querySelector('#profileFile').value==='');
+    assert.equal(await settings.evaluate(()=>care.catShelf.length),1);
+    await settings.getByRole('button',{name:'猫咪',exact:true}).click();
+    await settings.locator('#cat-name').fill('小墨');
+    await settings.locator('#cat-name').press('Tab');
+    await settings.locator('#body-girth').fill('1.16');
+    await settings.locator('#body-girth').dispatchEvent('change');
+    const sample=await settings.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=8;const ctx=c.getContext('2d');ctx.fillStyle='#654321';ctx.fillRect(0,0,8,8);return c.toDataURL().split(',')[1];});
+    await settings.locator('#cat-photo-file').setInputFiles({name:'swatch.png',mimeType:'image/png',buffer:Buffer.from(sample,'base64')});
+    await settings.locator('#photo-swatch').selectOption('fur');
+    await settings.locator('#photo-sample').click();
+    await settings.locator('#save-cat').click();
+    const custom=await settings.evaluate(()=>care.custom);
+    assert.equal(custom.fur,'#654321');
+    assert.equal(custom.definition.shape.girth,1.16);
+    assert.equal(custom.definition.inkpawPattern,'inkpaw');
+    await scene.evaluate(custom=>{cat.options({coat:'custom',custom});cat.preview(2);cat.exportCat('小墨')},custom);
+    const preview=await scene.evaluate(()=>window.preview), copy=await scene.evaluate(()=>exported);
+    assert(preview.image.startsWith('data:image/png;base64,') && preview.image.length>1500);
+    assert.equal(copy.cat.colors.fur,'#654321');assert.equal(copy.cat.name,'小墨');
+    assert.deepEqual(copy.cat.shape,custom.definition.shape);
+    assert.equal(copy.cat.inkpawPattern,'inkpaw');
+    await settings.getByRole('button',{name:'桌面与声音'}).click();
+    await settings.evaluate(()=>applyPrefs({board:'custom',deskColors:{top:'#fedcba',cup:'#ab4581'},keySound:'bubble'}));
+    await settings.getByRole('button',{name:'系统与直播'}).click();
+    await settings.getByRole('button',{name:'习性与提醒'}).click();
+    const initial=await settings.evaluate(()=>({...values}));
+    await settings.locator('#presets button').filter({hasText:'暴躁'}).click();
+    assert.notDeepEqual(await settings.evaluate(()=>({...values})),initial);
+    await settings.locator('#undo-preset').click();
+    assert.deepEqual(await settings.evaluate(()=>({...values})),initial);
+    await settings.locator('#search').fill('小鼠标移动灵敏度');
+    await settings.locator('#search-results button').click();
+    assert(await settings.locator('#habit-mouseGain').isVisible());
+    await settings.locator('#habit-mouseGain').fill('125');
+    const sensitivity=settings.locator('.row').filter({has:settings.locator('#habit-mouseGain')});
+    await sensitivity.getByRole('button',{name:'恢复默认'}).click();
+    assert.equal(await settings.locator('#habit-mouseGain').inputValue(),'65');
+    await settings.getByRole('button',{name:'系统与直播'}).click();
+    await settings.locator('#record-shortcut').click();await settings.keyboard.press('Control+Shift+J');
+    await settings.getByRole('button',{name:'相册与迁移'}).click();
+    await settings.locator('#withLife').uncheck();
+    await settings.locator('#export').click();
+    const saved=await settings.evaluate(()=>window.exported);
+    assert.deepEqual(saved.settings.deskColors,{top:'#fedcba',cup:'#ab4581'});assert.equal(saved.settings.keySound,'bubble');
+    assert.equal(saved.settings.hideShortcut.code,'KeyJ');assert.equal(saved.settings.hideShortcut.ctrl,true);
+    assert.equal(saved.settings.catShelf.length,2);assert.equal(saved.settings.custom.definition.inkpawPattern,'inkpaw');
+    assert(!('obs' in saved.settings));assert(!('keyboardAccess' in saved.settings));
+    await settings.reload();assert(await settings.locator('#export').isVisible());
+    const stats=await context.newPage();
+    await stats.goto(file('stats.html'));
+    const earned=await stats.evaluate(()=>{const date=dayKey(new Date());return summary({bond:0,days:{[date]:{keys:4,fishFlags:3}},wardrobe:{totalKeys:301}}).fish;});
+    assert.equal(earned,4);
+    assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
+    console.log('通过选猫搜索、花纹往返、私有照片取色、体型与头像渲染、收藏去重、快捷键录制、整套配置迁移和设置页恢复。外部请求为零。');
+  } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

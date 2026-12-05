@@ -1,0 +1,8 @@
+[req]
+distinguished_name=dn
+x509_extensions=code_signing
+[dn]
+[code_signing]
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=critical,codeSigning

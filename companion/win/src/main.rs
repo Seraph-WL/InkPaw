@@ -1,0 +1,1648 @@
+//! InkPaw desktop pet windows, settings, and the WebView2 scene bridge.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod autostart;
+mod obs;
+mod partner;
+mod partner_lan;
+mod elevate;
+mod display_placement;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod hook;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod input_events;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod keymap;
+mod store;
+mod tray_menu;
+mod language;
+mod pet_file;
+
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc;
+use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use tauri::image::Image;
+use tauri::menu::Menu;
+use tauri::tray::TrayIconBuilder;
+use tauri::webview::PageLoadEvent;
+use tauri::{
+    AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, RunEvent, Webview, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Wry,
+};
+
+use autostart::Mode;
+use hook::{Button, Input};
+use store::Store;
+
+const DESIGN: (f64, f64) = (360.0, 368.0); // mac/App.swift designSize at scale 1
+const PANEL: &str = "panel";
+const CAT_LABELS: [&str;10] = [PANEL,"panel2","panel3","panel4","panel5","panel6","panel7","panel8","panel9","panel10"];
+const COHORT: [&str;10] = ["inkpaw","orange","ragdoll","lihua","golden","calico","siamese","grey","shaded","maine"];
+fn cat_index(label:&str)->usize {CAT_LABELS.iter().position(|&l|l==label).unwrap_or(0)}
+fn friend_index(index:usize,length:usize)->usize {
+    let sibling=index^1;
+    if sibling<length{sibling}else{index.saturating_sub(1)}
+}
+fn cat_count(app:&AppHandle)->usize{
+    let h=host(app);
+    h.store.get("catCount").and_then(Value::as_u64).map(|n|n.clamp(1,10) as usize).unwrap_or(if h.settings().second_cat{2}else{1})
+}
+const SETTINGS: &str = "settings";
+const STATS: &str = "stats";
+const BROWSER_ARGS: &str = "--disable-background-networking --disable-component-update --disable-sync --no-first-run --disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required";
+const TRAY: &str = "tray";
+const DEV: bool = cfg!(debug_assertions);
+const IDENTIFIER: &str = "local.inkpaw.desktop";
+
+const BRIDGE: &str = r#"(() => {
+  const messageHandlers = Object.create(null);
+  for (const channel of ["settings", "stats", "cat"]) {
+    messageHandlers[channel] = { postMessage(message) {
+      void window.__TAURI_INTERNALS__.invoke("host_message", {channel, message}).catch(() => {});
+    } };
+  }
+  window.webkit = {messageHandlers};
+  document.addEventListener("contextmenu", event => event.preventDefault());
+})();"#;
+
+struct Drag {
+    cursor: (f64, f64),
+    origin: (i32, i32),
+    label: &'static str,
+    last: (i32, i32),
+}
+
+#[derive(Default)]
+struct Cat {
+    last_friend: Option<(i32,i32)>,
+    last_cursor: Option<(i32,i32)>,
+    hit: Hit,
+    page_ready: bool,
+    answered: bool,
+}
+
+#[derive(Default, Clone, Copy, Eq, PartialEq)]
+enum Hit { #[default] None, Pet, Desk }
+
+impl Hit {
+    fn from_page(value: &str) -> Self {
+        match value { "none" => Self::None, "pet" => Self::Pet, _ => Self::Desk }
+    }
+}
+
+struct Host {
+    store: Store,
+    partner_typing: Option<(Instant, bool)>,
+    partner_room: Option<partner_lan::Room>,
+    pending_settings_size: Option<(Instant, LogicalSize<f64>)>,
+    pending_settings_close: Option<(Instant, u64)>,
+    obs:Option<obs::ObsServer>,
+    obs_error:String,
+    last_obs:Instant,
+    hook_ready: bool,
+    status_sample: Option<(Instant,bool)>,
+    cats: HashMap<&'static str, Cat>,
+    petting: Option<&'static str>,
+    drag: Option<Drag>,
+    last_pointer: Option<(f64, f64)>,
+    key_events: u64,
+    alt_held: bool,
+    manually_hidden: bool,
+    fullscreen_hidden: HashSet<&'static str>,
+    last_visibility: Instant,
+    last_pad_poll: Instant,
+    last_pad: Option<u32>,
+    mouse_held_since: [Option<Instant>; 3],
+    held: HashMap<u32,(u16, Option<&'static str>, Instant)>,
+    autostart: Mode,
+    pomodoro: bool,
+    page_failed: bool,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all="camelCase")]
+struct Settings {
+    coat: String, pattern: String, style: String,
+    eye: String, shine: String, blush: bool, whiskers: bool,
+    gloves: String, collar: String,
+    #[serde(rename="board")] keyboard_color: String,
+    #[serde(rename="cable")] mouse_cable: bool,
+    festival: bool, cup: bool, sound: bool,
+    tune: Value, sleep_after: f64, privacy: bool, opacity: f64,
+    #[serde(rename="through")] click_through: bool,
+    #[serde(skip)] scale: f64,
+    #[serde(skip)] coat2: String,
+    #[serde(skip)] pair_mode: String,
+    #[serde(skip)] second_cat: bool,
+    #[serde(skip)] run_as_admin: bool,
+}
+
+impl Host {
+    fn scale(&self) -> f64 {
+        match self.store.get("catScale").and_then(Value::as_f64) {
+            Some(v) if v.is_finite() && v > 0.3 => v,
+            _ => 0.9,
+        }
+    }
+
+    fn settings(&self) -> Settings {
+        let prefs = &self.store;
+        let text = |key, default: &str| prefs.get(key).and_then(Value::as_str).unwrap_or(default).to_owned();
+        let flag = |key, default| prefs.get(key).and_then(Value::as_bool).unwrap_or(default);
+        let number = |key, default| prefs.get(key).and_then(Value::as_f64).unwrap_or(default);
+        let pet = |key, default: &str| match prefs.get(key).and_then(Value::as_str) {
+            Some(id) if id != "bluewhale" => id.to_owned(),
+            _ => default.to_owned()
+        };
+        let coat = pet("coat", "inkpaw");
+        let pattern = prefs.get(&format!("pattern.{coat}")).and_then(Value::as_str).unwrap_or("auto").to_owned();
+        let opacity = number("opacity",1.);
+        Settings {
+            coat, pattern, coat2: pet("cat2.coat","orange"), pair_mode: text("pairMode","play"),
+            style: text("style","2d"), eye: text("eyeColor","auto"), shine: text("eyeShine","classic"),
+            blush: flag("blush",false), whiskers: flag("whiskers",true), gloves: text("gloves","auto"),
+            collar: text("collar","none"), keyboard_color: text("keyboardColor","cream"), mouse_cable: flag("mouseCable",true),
+            festival: flag("festival",true), cup: flag("cup",true), sound: flag("sound",false),
+            tune: prefs.get("tune").filter(|v| v.is_object()).cloned().unwrap_or_else(||json!({})),
+            sleep_after: number("sleepAfter",60.), privacy: flag("privacy",false),
+            opacity: if (0.3..=1.0).contains(&opacity) { opacity } else { 1. },
+            click_through: flag("clickThrough",false), scale: self.scale(),
+            second_cat: flag("secondCat",false), run_as_admin: flag("runAsAdmin",false),
+        }
+    }
+}
+
+fn host(app: &AppHandle) -> MutexGuard<'_,Host> {
+    let state = app.state::<Mutex<Host>>();
+    state.inner().lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn panel(app: &AppHandle) -> Option<WebviewWindow> { app.get_webview_window(PANEL) }
+
+fn panels(app: &AppHandle) -> Vec<(&'static str, WebviewWindow)> {
+    let mut windows = app.webview_windows();
+    let mut pets = Vec::with_capacity(windows.len());
+    for id in CAT_LABELS {
+        if let Some(view)=windows.remove(id) { pets.push((id,view)); }
+    }
+    pets
+}
+
+fn cat_label(id: &str) -> Option<&'static str> {
+    CAT_LABELS.get(CAT_LABELS.iter().position(|name| name == &id)?).copied()
+}
+
+fn prefix(label: &str) -> &'static str {
+    ["","cat2.","cat3.","cat4.","cat5.","cat6.","cat7.","cat8.","cat9.","cat10."][cat_index(label)]
+}
+
+static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+fn timestamp() -> String {
+    let now = time::OffsetDateTime::now_utc();
+    let stamp = now.replace_nanosecond(0).unwrap_or(now);
+    stamp.format(&time::format_description::well_known::Rfc3339).unwrap_or_default()
+}
+
+fn log(message: &str) {
+    let Some(folder) = DATA_DIR.get() else { return; };
+    if fs::create_dir_all(&folder).is_err() { return; }
+    let current = folder.join("log.txt");
+    if current.metadata().is_ok_and(|entry| entry.len() >= 1024 * 1024) {
+        let _ = fs::rename(&current, folder.join("log.old.txt"));
+    }
+    if let Ok(mut output) = OpenOptions::new().append(true).create(true).open(current) {
+        let _ = writeln!(output, "{} {message}", timestamp());
+    }
+}
+
+// MARK: Page
+
+fn js(app: &AppHandle, script: &str) {
+    let ready: Vec<_> = host(app).cats.iter().filter_map(|(id, pet)| pet.page_ready.then_some(*id)).collect();
+    for label in ready { eval_window(app, label, script); }
+}
+
+fn eval_window(app: &AppHandle, label: &str, script: &str) {
+    if let Some(view) = app.get_webview_window(label) { let _ = view.eval(script); }
+}
+
+fn js_to(app: &AppHandle, label: &str, script: &str) {
+    let ready = host(app).cats.get(label).is_some_and(|pet| pet.page_ready);
+    if ready { eval_window(app, label, script); }
+}
+
+fn shop_decor(memory: Option<&Value>) -> &str {
+    memory.and_then(|m| m.pointer("/wardrobe/decor")).and_then(Value::as_str)
+        .filter(|v| matches!(*v, "moss" | "lamp")).unwrap_or("")
+}
+
+fn options(app: &AppHandle, label: &str) -> Value {
+    // Language and group size also read Host. Resolve them before taking the snapshot lock.
+    let group = cat_count(app);
+    let language = language::selected(app);
+    let state = host(app);
+    let prefs = &state.store;
+    let s = state.settings();
+    let primary = label == PANEL;
+    let mut out = serde_json::to_value(&s).expect("serializable desktop settings");
+    let index = cat_index(label);
+    if !primary {
+        out["coat"] = json!(if index == 1 { s.coat2.as_str() } else { COHORT[index] });
+        out["pattern"] = json!("auto");
+    }
+    out["language"] = json!(language);
+    out["systemLanguage"] = json!(language::system());
+    out["persist"] = json!(primary);
+    out["groupSize"] = json!(group);
+    out["role"] = json!(if s.second_cat && s.pair_mode == "split" { if primary {"keys"} else {"mouse"} } else {"both"});
+    out["pomodoro"] = json!(primary && state.pomodoro);
+    if s.sleep_after <= 0. { out["sleepAfter"] = json!(1e9); }
+    for (key, default) in [
+        ("deskKit",json!({})), ("deskColors",json!({})), ("alwaysOnTop",json!(true)),
+        ("wardrobe",json!("auto")), ("custom",json!({})), ("hideFullscreen",json!(false)),
+        ("laowuPair",json!(false)), ("powerSave",json!(false)), ("keySound",json!("off")),
+        ("hair",json!("auto")), ("keyVolume",json!(0.35)), ("hoverOpacity",json!(0.45))
+    ] { out[key] = prefs.get(key).cloned().unwrap_or(default); }
+    let memory = prefs.get("memory");
+    out["shopDecor"] = json!(shop_decor(memory));
+    out["wardrobeOwned"] = memory.and_then(|v| v.pointer("/wardrobe/owned")).cloned().unwrap_or_else(||json!([]));
+    out
+}
+
+fn push_options(app: &AppHandle) {
+    let ids: Vec<_> = host(app).cats.keys().copied().collect();
+    for id in ids { push_options_to(app,id); }
+    refresh_settings(app);
+}
+
+fn push_options_to(app: &AppHandle, label: &str) {
+    let value = options(app,label);
+    js_to(app,label,&format!("cat.options({value})"));
+}
+
+fn memory(app: &AppHandle) -> Value {
+    match host(app).store.get("memory") {
+        Some(v @ Value::Object(_)) => v.clone(),
+        _ => Value::Null
+    }
+}
+
+fn on_page_ready(app: &AppHandle, label: &'static str) {
+    let fresh = {
+        let mut state = host(app);
+        let pet = state.cats.entry(label).or_default();
+        pet.last_cursor = None;
+        pet.last_friend = None;
+        !std::mem::replace(&mut pet.page_ready,true)
+    };
+    if label == PANEL {
+        let data = memory(app);
+        js_to(app, label, &format!("cat.memory({data})"));
+        if fresh { host(app).status_sample = Some((Instant::now()+Duration::from_secs(2),false)); }
+    }
+    push_options_to(app,label);
+    apply_visibility(app,Some(label));
+}
+
+fn window_size(scale: f64) -> LogicalSize<f64> {
+    LogicalSize::from((f64::round(scale * DESIGN.0), f64::round(scale * DESIGN.1)))
+}
+
+fn monitor_rect(monitor: &Monitor) -> display_placement::Rect {
+    let area = monitor.work_area();
+    display_placement::Rect { x: area.position.x as f64, y: area.position.y as f64,
+                              w: area.size.width as f64, h: area.size.height as f64 }
+}
+
+fn reachable_origin(position: PhysicalPosition<i32>, size: PhysicalSize<u32>, areas: &[display_placement::Rect]) -> PhysicalPosition<i32> {
+    let frame = display_placement::Rect { x:position.x as f64, y:position.y as f64, w:size.width as f64, h:size.height as f64 };
+    let (x,y) = display_placement::origin(frame, areas);
+    PhysicalPosition::new(x,y)
+}
+
+fn saved_origin(app: &AppHandle, label: &str, logical: LogicalSize<f64>) -> Option<PhysicalPosition<i32>> {
+    let state = host(app);
+    let coordinate = |axis: &str| state.store.get(&format!("{}{axis}", prefix(label))).and_then(Value::as_f64);
+    let (x,y) = (coordinate("originX")?, coordinate("originY")?);
+    drop(state);
+    let pos = PhysicalPosition::new(x as i32, y as i32);
+    let monitors = app.available_monitors().unwrap_or_default();
+    let areas: Vec<_> = monitors.iter().map(monitor_rect).collect();
+    let approximate = display_placement::Rect { x, y, w: logical.width, h: logical.height };
+    let dpi = display_placement::best_screen(approximate, &areas).map(|i| monitors[i].scale_factor()).unwrap_or(1.);
+    Some(reachable_origin(pos, logical.to_physical(dpi), &areas))
+}
+
+fn default_origin(app: &AppHandle, label: &str, size: LogicalSize<f64>, target: Option<&Monitor>) -> PhysicalPosition<i32> {
+    let fallback = if target.is_none() && label != PANEL {
+        panel(app).and_then(|p| p.current_monitor().ok().flatten())
+    } else { None };
+    let primary = || app.primary_monitor().ok().flatten();
+    let fallback = if target.is_none() { fallback.or_else(primary) } else { None };
+    let Some(monitor) = target.or(fallback.as_ref()) else { return PhysicalPosition::new(0, 0) };
+    let area = monitor.work_area();
+    let factor = monitor.scale_factor();
+    let pixels = size.to_physical::<u32>(factor);
+    let main_x = area.position.x + area.size.width.saturating_sub(pixels.width + (20. * factor).round() as u32) as i32;
+    let main_y = area.position.y + area.size.height.saturating_sub(pixels.height) as i32;
+    if label != PANEL {
+        let anchor = if target.is_some() { Some(PhysicalPosition::new(main_x, main_y)) }
+            else { panel(app).and_then(|p| p.outer_position().ok()) };
+        if let Some(pos) = anchor {
+            let step = (pixels.width as f64 * 0.72).min(((area.size.width as f64 - pixels.width as f64 - 20. * factor)
+                / cat_count(app).saturating_sub(1).max(1) as f64).max(12. * factor));
+            return PhysicalPosition::new((pos.x - (cat_index(label) as f64 * step).round() as i32).max(area.position.x), pos.y);
+        }
+    }
+    PhysicalPosition::new(main_x, main_y)
+}
+
+#[cfg(windows)]
+mod display_changes {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::{WM_DISPLAYCHANGE, WM_DPICHANGED, WM_NCDESTROY, WM_SETTINGCHANGE};
+
+    static CHANGED: AtomicBool = AtomicBool::new(true);
+
+    unsafe extern "system" fn observe(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, id: usize, _: usize) -> LRESULT {
+        match msg {
+            WM_DISPLAYCHANGE | WM_DPICHANGED | WM_SETTINGCHANGE => CHANGED.store(true, Ordering::Relaxed),
+            WM_NCDESTROY => { let _ = unsafe { RemoveWindowSubclass(hwnd, Some(observe), id) }; }
+            _ => {}
+        }
+        unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+    }
+
+    pub(super) fn listen(window: &WebviewWindow) {
+        // Subclass installation must run on the HWND's owning thread.
+        let owner = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(hwnd) = owner.hwnd() {
+                let installed = unsafe { SetWindowSubclass(HWND(hwnd.0), Some(observe), 1, 0) };
+                if !installed.as_bool() { log("could not observe display changes"); }
+            }
+        });
+    }
+
+    pub(super) fn recover(app: &AppHandle) {
+        if !CHANGED.swap(false, Ordering::Relaxed) { return; }
+        let Ok(monitors) = app.available_monitors() else { CHANGED.store(true, Ordering::Relaxed); return };
+        if monitors.is_empty() { CHANGED.store(true, Ordering::Relaxed); return; }
+        let areas: Vec<_> = monitors.iter().map(monitor_rect).collect();
+        let dragging = host(app).drag.as_ref().map(|d| d.label);
+        for (label, w) in panels(app) {
+            if dragging == Some(label) { CHANGED.store(true, Ordering::Relaxed); continue; }
+            if let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) {
+                let origin = reachable_origin(pos, size, &areas);
+                if origin != pos { let _ = w.set_position(origin); }
+            }
+        }
+    }
+}
+
+fn line_up(app:&AppHandle) {
+    let Some(main)=panel(app) else {return};
+    let Some(m)=main.current_monitor().ok().flatten().or_else(||app.primary_monitor().ok().flatten()) else{return};
+    let (area, windows)=(m.work_area(),panels(app));
+    let fit_scale=(area.size.width as f64/(m.scale_factor()*DESIGN.0*windows.len().max(1) as f64)).max(0.4);
+    let scale=host(app).scale();
+    if scale>fit_scale {apply_scale(app,fit_scale,true);refresh_settings(app);}
+    let size=window_size(scale.min(fit_scale)).to_physical::<u32>(m.scale_factor());
+    let step=size.width.min(area.size.width.saturating_sub(size.width)/(windows.len().saturating_sub(1).max(1) as u32));
+    for (i,(label,w)) in windows.into_iter().enumerate(){
+        let x=area.position.x+area.size.width.saturating_sub(size.width+i as u32*step) as i32;
+        let y=area.position.y+area.size.height.saturating_sub(size.height) as i32;
+        let _=w.set_position(PhysicalPosition::new(x,y));save_origin(app,label,(x,y));
+    }
+}
+fn save_origin(app: &AppHandle, id: &str, pos: (i32,i32)) {
+    let mut state = host(app);
+    for (axis, coordinate) in [("originX",pos.0), ("originY",pos.1)] {
+        state.store.set(&format!("{}{axis}", prefix(id)), Value::from(coordinate));
+    }
+}
+
+fn apply_scale(app: &AppHandle, value: f64, keep: bool) {
+    if !value.is_finite() { return; }
+    let factor = value.clamp(0.4,2.);
+    host(app).store.set("catScale", Value::from(factor));
+    let logical = window_size(factor);
+    for (id, view) in panels(app) {
+        let prior = view.outer_position().ok().filter(|_| keep);
+        let target = prior.or_else(||saved_origin(app,id,logical)).unwrap_or_else(||default_origin(app,id,logical,None));
+        let _ = view.set_size(logical);
+        let _ = view.set_position(target);
+    }
+}
+
+fn local_webview<'a>(app: &'a AppHandle, label: &str, page: &str) -> WebviewWindowBuilder<'a,Wry,AppHandle> {
+    WebviewWindowBuilder::new(app,label,WebviewUrl::App(page.into()))
+        .on_navigation(|url| matches!((url.scheme(),url.host_str()),
+            ("tauri",Some("localhost")) | ("http" | "https",Some("tauri.localhost"))))
+        .initialization_script(BRIDGE)
+        .additional_browser_args(BROWSER_ARGS)
+}
+
+fn create_panel(app: &AppHandle, label: &'static str) -> tauri::Result<()> {
+    let (extent, top) = {
+        let mut state = host(app);
+        state.cats.insert(label,Cat::default());
+        (window_size(state.scale()),state.store.get("alwaysOnTop").and_then(Value::as_bool).unwrap_or(true))
+    };
+    let floating = local_webview(app,label,"index.html").inner_size(extent.width,extent.height)
+        .visible(false).focused(false).focusable(false).skip_taskbar(true)
+        .resizable(false).minimizable(false).maximizable(false).decorations(false)
+        .shadow(false).always_on_top(top).transparent(true).title("墨爪键盘猫")
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
+        .on_page_load(move |view,page| if page.event() == PageLoadEvent::Finished { on_page_ready(view.app_handle(),label); })
+        .build()?;
+    let anchor = saved_origin(app,label,extent).unwrap_or_else(||default_origin(app,label,extent,None));
+    floating.set_position(anchor)?;
+    floating.set_ignore_cursor_events(true)?;
+    #[cfg(windows)] {
+        display_changes::listen(&floating);
+        refresh_fullscreen_panels(app);
+    }
+    sync_visibility(app);
+    let handle = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(30));
+        let failed = {
+            let mut state = host(&handle);
+            let silent = state.cats.get(label).is_some_and(|pet| !pet.answered);
+            state.page_failed |= silent;
+            silent
+        };
+        if failed {
+            log(&format!("desktop page {label} did not respond, retrying"));
+            if let Some(view) = handle.get_webview_window(label) { let _ = view.reload(); }
+            refresh_menu(&handle);
+        }
+    });
+    Ok(())
+}
+
+/// Adds or removes the second cat.
+fn set_second_cat(app: &AppHandle, on: bool) {
+    set_cat_count(app,if on{cat_count(app).max(2)}else{1});
+}
+fn set_cat_count(app:&AppHandle,requested:usize){
+    let count=requested.clamp(1,10);
+    {let mut h=host(app);h.store.set("secondCat",json!(count>1));h.store.set("catCount",json!(count));}
+    for (i,label) in CAT_LABELS.into_iter().enumerate().skip(1){
+        match (i<count,app.get_webview_window(label)){
+            (true,None)=>{if let Err(error)=create_panel(app,label){log(&format!("creating {label}: {error}"));host(app).cats.remove(label);}}
+            (false,Some(window))=>{host(app).cats.remove(label);let _=window.destroy();}
+            _=>{}
+        }
+    }
+    for cat in host(app).cats.values_mut(){cat.last_friend=None;}
+    js(app,"cat.friend(null)");push_options(app);
+}
+
+// MARK: Frame loop
+
+fn sync_visibility(app:&AppHandle) {
+    apply_visibility(app, None);
+}
+
+fn apply_visibility(app: &AppHandle, loaded: Option<&str>) {
+    let (manual, hidden) = { let h = host(app); (h.manually_hidden, h.fullscreen_hidden.clone()) };
+    for (label,window) in panels(app) {
+        let show = !manual && !hidden.contains(label);
+        let changed = window.is_visible().ok() != Some(show);
+        if changed {
+            if show {let _=window.show();} else {let _=window.hide();}
+        }
+        if changed || Some(label) == loaded { js_to(app,label,&format!("cat.visible({show})")); }
+    }
+}
+
+#[cfg(windows)]
+fn refresh_fullscreen_panels(app: &AppHandle) -> bool {
+    let enabled = host(app).store.get("hideFullscreen") == Some(&Value::Bool(true));
+    let hidden = if enabled { fullscreen_panels(app) } else { HashSet::new() };
+    let mut h = host(app);
+    let changed = h.fullscreen_hidden != hidden;
+    h.fullscreen_hidden = hidden;
+    changed
+}
+
+#[cfg(windows)]
+fn fullscreen_panels(app: &AppHandle) -> HashSet<&'static str> {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowLongW, GetWindowRect,
+        IsIconic, IsWindowVisible, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW};
+
+    unsafe extern "system" fn collect(hwnd: HWND, context: LPARAM) -> BOOL {
+        let next = BOOL::from(true);
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() { return next; }
+        let style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        if style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0 { return next; }
+        let mut cloaked: u32 = 0;
+        let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, (&raw mut cloaked).cast(), size_of::<u32>() as u32);
+        if cloaked != 0 { return next; }
+        let mut class = [0; 64];
+        let len = GetClassNameW(hwnd, &mut class) as usize;
+        if matches!(String::from_utf16_lossy(&class[..len]).as_ref(),
+                    "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") { return next; }
+        let mut rect = RECT::default();
+        if DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut rect).cast(), size_of::<RECT>() as u32).is_err()
+            && GetWindowRect(hwnd, &mut rect).is_err() { return next; }
+        // EnumWindows calls this synchronously, in front-to-back order.
+        (*(context.0 as *mut Vec<RECT>)).push(rect);
+        next
+    }
+    let mut windows: Vec<RECT> = Vec::new();
+    if unsafe { EnumWindows(Some(collect), LPARAM((&raw mut windows) as isize)) }.is_err() {
+        return HashSet::new();
+    }
+    let covered: HashSet<_> = app.available_monitors().unwrap_or_default().iter().filter_map(|m| {
+        let p = m.position();
+        let right = p.x + m.size().width as i32;
+        let bottom = p.y + m.size().height as i32;
+        let center = (p.x.midpoint(right), p.y.midpoint(bottom));
+        let front = windows.iter().find(|r| r.left <= center.0 && r.right > center.0 && r.top <= center.1 && r.bottom > center.1)?;
+        (front.left <= p.x + 1 && front.top <= p.y + 1 && front.right >= right - 1 && front.bottom >= bottom - 1)
+            .then_some((p.x, p.y))
+    }).collect();
+    if covered.is_empty() { return HashSet::new(); }
+    let dragging = host(app).drag.as_ref().map(|d| d.label);
+    panels(app).into_iter().filter_map(|(label, window)| {
+        let monitor = window.current_monitor().ok()??;
+        let p = monitor.position();
+        (Some(label) != dragging && covered.contains(&(p.x, p.y))).then_some(label)
+    }).collect()
+}
+
+fn tick(app: &AppHandle) {
+    sample_status(app);
+    let (lan_event, closed_epoch) = {
+        let mut h = host(app);
+        let event = h.partner_room.as_mut().and_then(partner_lan::Room::poll);
+        let epoch = if h.pending_settings_close.is_some_and(|(since, _)| since.elapsed() >= Duration::from_secs(8)) {
+            h.pending_settings_close.take().map(|(_, epoch)| epoch)
+        } else { None };
+        (event, epoch)
+    };
+    if let Some(epoch) = closed_epoch.filter(|&n| n == SETTINGS_EPOCH.load(Ordering::Acquire)) {
+        if let Some(page) = app.get_webview_window(SETTINGS) {
+            if matches!(page.is_visible(), Ok(false)) {
+                let _ = page.eval(format!("if (window.inkCareCanRelease?.()) send({{releaseClosedSettings:{epoch}}})"));
+            }
+        }
+    }
+    if let Some(event) = lan_event {
+        if let Some(w) = app.get_webview_window(SETTINGS) { let _ = w.eval(format!("window.inkLanEvent?.({event})")); }
+    }
+    let peer_motion = {
+        let mut h = host(app);
+        if let Some((since, dirty)) = &mut h.partner_typing {
+            if since.elapsed() >= Duration::from_secs(2) {
+                *since = Instant::now();
+                std::mem::take(dirty)
+            } else { false }
+        } else { false }
+    };
+    if peer_motion {
+        if let Some(w) = app.get_webview_window(SETTINGS) { let _ = w.eval("window.inkPartners?.typing()"); }
+    }
+    flush_settings_size(app, false);
+    let wants_frame={
+        let mut h=host(app);
+        let want=h.obs.as_ref().is_some_and(|obs|obs.has_recent_client()) && h.last_obs.elapsed()>=Duration::from_millis(100);
+        if want {h.last_obs=Instant::now();}
+        want
+    };
+    if wants_frame {js_to(app,PANEL,"cat.captureOBS()");}
+    #[cfg(windows)] {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState,VK_MENU,VK_LBUTTON,VK_RBUTTON,VK_MBUTTON};
+        let alt = unsafe { GetAsyncKeyState(VK_MENU.0 as i32) } < 0;
+        let (changed,lost,mouse_releases) = {
+            let mut h=host(app);
+            let changed = h.alt_held!=alt;
+            h.alt_held=alt;
+            let mut lost=Vec::new();
+            h.held.retain(|_,(vk,code,since)| {
+                let released=since.elapsed()>Duration::from_millis(450) && unsafe {GetAsyncKeyState(*vk as i32)}>=0;
+                if released { if let Some(key)=code {lost.push(*key);} }
+                !released
+            });
+            let mut mouse_releases = 0u8;
+            for (index, vk) in [VK_LBUTTON,VK_RBUTTON,VK_MBUTTON].into_iter().enumerate() {
+                if h.mouse_held_since[index].is_some_and(|s| s.elapsed() > Duration::from_millis(60))
+                    && unsafe { GetAsyncKeyState(vk.0 as i32) } >= 0 {
+                    mouse_releases |= 1 << index;
+                }
+            }
+            (changed,lost,mouse_releases)
+        };
+        for (index,button) in [Button::Left,Button::Right,Button::Middle].into_iter().enumerate() {
+            if mouse_releases & (1 << index) != 0 { on_button(app,button,false); }
+        }
+        if changed {update_click_targets(app);}
+        for key in lost {js(app,&format!("cat.key('{key}',false)"));}
+    }
+    #[cfg(windows)] {
+        let check={let mut h=host(app);let due=h.last_visibility.elapsed()>Duration::from_millis(500);
+            if due {h.last_visibility=Instant::now();} due};
+        if check {
+            display_changes::recover(app);
+            if refresh_fullscreen_panels(app) { sync_visibility(app); }
+        }
+    }
+    {let h=host(app);
+        let visible = !h.manually_hidden && h.cats.keys().any(|label| !h.fullscreen_hidden.contains(label));
+        if !visible && !h.obs.as_ref().is_some_and(|s| s.has_recent_client()) { return; }
+    }
+    if !host(app).cats.get(PANEL).is_some_and(|cat| cat.page_ready) {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::Input::XboxController::{XInputGetState,XINPUT_STATE};
+        let poll={let mut h=host(app);
+            let enabled=h.store.get("tune").and_then(|v|v.get("gamepadOn")).and_then(Value::as_bool)==Some(true) || h.store.get("deskKit").and_then(|v|v.get("controller")).and_then(Value::as_str)==Some("gamepad");
+            let due=enabled && h.last_pad_poll.elapsed()>Duration::from_millis(if h.last_pad.is_some(){50}else{1000});
+            if due{h.last_pad_poll=Instant::now();} due
+        };
+        if poll {
+            let mut state=XINPUT_STATE::default();
+            if unsafe{XInputGetState(0,&mut state)}==0 {
+                let changed=host(app).last_pad.replace(state.dwPacketNumber)!=Some(state.dwPacketNumber);
+                if changed{
+                    let g=state.Gamepad;
+                    let mask=g.wButtons.0 | (if g.bLeftTrigger>30{1024}else{0}) | (if g.bRightTrigger>30{2048}else{0});
+                    let axes=[g.sThumbLX,g.sThumbLY,g.sThumbRX,g.sThumbRY].map(|v|format!("{:.3}",f64::from(v)/32768.0));
+                    js(app,&format!("cat.gamepad({mask},{})",axes.join(",")));
+                }
+            } else {let released=host(app).last_pad.take().is_some();if released{js(app,"cat.gamepad(0,0,0,0,0)");}}
+        }
+    }
+    update_pet_frames(app);
+}
+
+struct PetFrame {
+    label: &'static str,
+    x: f64,
+    y: f64,
+    dpi: f64,
+}
+
+impl PetFrame {
+    fn local(&self, x: f64, y: f64) -> (i32,i32) {
+        (((x-self.x)/self.dpi).round() as i32, ((y-self.y)/self.dpi).round() as i32)
+    }
+}
+
+fn update_pet_frames(app: &AppHandle) {
+    let Ok(cursor) = app.cursor_position() else { return; };
+    let (size, drag, prior, pinned) = {
+        let mut h = host(app);
+        let origin = h.drag.as_mut().map(|d| {
+            d.last.0 = d.origin.0.saturating_add((cursor.x - d.cursor.0).round() as i32);
+            d.last.1 = d.origin.1.saturating_add((cursor.y - d.cursor.1).round() as i32);
+            (d.label, PhysicalPosition::new(d.last.0,d.last.1))
+        });
+        (window_size(h.scale()), origin, h.last_pointer.replace((cursor.x,cursor.y)),
+            h.store.get("alwaysOnTop").and_then(Value::as_bool).unwrap_or(true))
+    };
+    let windows = panels(app);
+    if pinned { keep_on_top(&windows); }
+    let mut frames = Vec::with_capacity(windows.len());
+    for (label, view) in &windows {
+        let origin = if let Some((_,target)) = drag.filter(|(id,_)| id == label) {
+            let _ = view.set_position(target);
+            target
+        } else if let Ok(target) = view.outer_position() { target } else { continue; };
+        let dpi = view.scale_factor().unwrap_or(1.);
+        let expected = size.to_physical::<u32>(dpi);
+        if view.inner_size().is_ok_and(|actual| actual.width.abs_diff(expected.width) > 1 || actual.height.abs_diff(expected.height) > 1) {
+            let _ = view.set_size(size);
+        }
+        frames.push(PetFrame{label,x: f64::from(origin.x),y: f64::from(origin.y),dpi});
+    }
+
+    let source_dpi = frames.first().map_or(1.,|f| f.dpi);
+    let travel = prior.map(|(x,y)|((cursor.x-x)/source_dpi,(cursor.y-y)/source_dpi)).filter(|p| *p != (0.,0.));
+    for (index, frame) in frames.iter().enumerate() {
+        let point = frame.local(cursor.x,cursor.y);
+        let partner = (frames.len()>1).then(||{
+            let other = &frames[friend_index(index,frames.len())];
+            frame.local(other.x+size.width*0.49*other.dpi, other.y+size.height*0.36*other.dpi)
+        });
+        let mut calls = Vec::with_capacity(3);
+        {
+            let mut h = host(app);
+            let hidden = h.manually_hidden || h.fullscreen_hidden.contains(frame.label);
+            if hidden && !(frame.label==PANEL && h.obs.as_ref().is_some_and(|v|v.has_recent_client())) { continue; }
+            let Some(pet) = h.cats.get_mut(frame.label) else { continue; };
+            if pet.last_cursor.replace(point) != Some(point) {
+                calls.push(format!("cat.cursor({},{})",point.0,point.1));
+            }
+            if let Some((x,y)) = partner {
+                if pet.last_friend.is_none_or(|p| p.0.abs_diff(x).saturating_add(p.1.abs_diff(y))>2) {
+                    pet.last_friend = Some((x,y));
+                    calls.push(format!("cat.friend({x},{y})"));
+                }
+            }
+        }
+        if let Some((dx,dy)) = travel { calls.push(format!("cat.mouseMove({dx:.1},{dy:.1})")); }
+        if !calls.is_empty() { js_to(app,frame.label,&calls.join(";")); }
+    }
+}
+
+fn start_pump(app: &AppHandle) {
+    const FRAME: Duration = Duration::from_millis(32);
+    let (sender, receiver) = mpsc::sync_channel(256);
+    match hook::start(panel(app), sender.clone()) {
+        Ok(()) => host(app).hook_ready = true,
+        Err(reason) => log(&format!("desktop input unavailable: {reason}")),
+    }
+
+    let gui = app.clone();
+    thread::spawn(move || {
+        // Keep ticking if the pet window could not register for input.
+        let _keep_alive = sender;
+        let (finished, wait) = mpsc::channel();
+        let mut frame_at = Instant::now() + FRAME;
+        loop {
+            let first = receiver.recv_timeout(frame_at.saturating_duration_since(Instant::now())).ok();
+            let batch: Vec<_> = first.into_iter().chain(receiver.try_iter()).take(64).collect();
+            let due = Instant::now() >= frame_at;
+            if due { frame_at = Instant::now() + FRAME; }
+            let app = gui.clone();
+            let ack = finished.clone();
+            // A busy UI can have at most one dispatch pending.
+            if gui.run_on_main_thread(move || {
+                for input in batch { on_input(&app, input); }
+                if due { tick(&app); }
+                let _ = ack.send(());
+            }).is_err() || wait.recv().is_err() { break; }
+        }
+    });
+}
+
+fn panel_under_pointer(app: &AppHandle) -> Option<(&'static str, WebviewWindow, (f64, f64))> {
+    let pt = app.cursor_position().ok()?;
+    for (label, window) in panels(app) {
+        if !window.is_visible().unwrap_or(false) { continue; }
+        let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) else { continue };
+        let (x, y) = (pt.x - f64::from(pos.x), pt.y - f64::from(pos.y));
+        if (0.0..f64::from(size.width)).contains(&x) && (0.0..f64::from(size.height)).contains(&y)
+            && host(app).cats.get(label).is_some_and(|pet| pet.hit != Hit::None) {
+            return Some((label, window, (pt.x, pt.y)));
+        }
+    }
+    None
+}
+
+fn on_input(app: &AppHandle, input: Input) {
+    match input {
+        Input::Key { id, vk, code, down, captured_ms } => {
+            {
+                let mut h = host(app);
+                // Autorepeat: one paw press per physical press.
+                if down {
+                    if h.held.contains_key(&id) { return; }
+                    h.held.insert(id,(vk,code,Instant::now()));
+                }
+                if !down {
+                    h.held.remove(&id);
+                }
+                let default=json!({"code":"F12","ctrl":true,"alt":true});
+                let shortcut=h.store.get("hideShortcut").unwrap_or(&default);
+                let groups=[("ctrl",29,0x11d),("alt",56,0x138),("shift",42,54),("meta",0x15b,0x15c)];
+                if down && code.is_some() && code==shortcut.get("code").and_then(Value::as_str)
+                    && groups.iter().all(|(k,left,right)| (h.held.contains_key(left)||h.held.contains_key(right))==shortcut.get(*k).and_then(Value::as_bool).unwrap_or(false)) {
+                    h.manually_hidden=!h.manually_hidden;drop(h);sync_visibility(app);return;
+                }
+                h.key_events += 1;
+                if down { if let Some((_, dirty)) = &mut h.partner_typing { *dirty = true; } }
+            }
+            if let Some(code) = code {
+                js(app, &format!("cat.key('{code}',{down},{captured_ms})"));
+            }
+        }
+        Input::Button { button, down } => on_button(app, button, down),
+        Input::Wheel(notches) => {
+            if notches > 0.0 { js(app, "cat.wheel(1)"); }
+            if notches < 0.0 { js(app, "cat.wheel(-1)"); }
+        }
+    }
+}
+
+fn on_button(app: &AppHandle, button: Button, pressed: bool) {
+    let index = match button { Button::Left=>0, Button::Right=>1, Button::Middle=>2, Button::Other=>3 };
+    if let Some(slot) = host(app).mouse_held_since.get_mut(index) {
+        if slot.is_some() == pressed { return; }
+        *slot = pressed.then(Instant::now);
+    }
+    js(app, &format!("cat.mouseButton({pressed},{index})"));
+    if !pressed {
+        if button == Button::Left {
+            let (pet, drag) = { let mut h=host(app); (h.petting.take(),h.drag.take()) };
+            if let Some(id)=pet { js_to(app,id,"cat.pet(false, 0)"); }
+            if let Some(d)=drag { save_origin(app,d.label,d.last); update_click_targets(app); }
+        }
+        return;
+    }
+    if !matches!(button,Button::Left|Button::Right) { return; }
+    let Some((id,view,pointer)) = panel_under_pointer(app) else { return; };
+    let (hit, through) = {
+        let state=host(app);
+        (state.cats.get(id).map(|p|p.hit).unwrap_or_default(),state.settings().click_through && !state.alt_held)
+    };
+    match (button,hit,through) {
+        (Button::Right, _, false) => show_context_menu(app,&view),
+        (Button::Left, Hit::Pet, _) => {
+            let mut h=host(app);
+            if h.petting.is_some() { return; }
+            h.petting=Some(id);
+            drop(h);
+            let left=view.outer_position().map_or(0.,|p|f64::from(p.x));
+            let local=((pointer.0-left)/view.scale_factor().unwrap_or(1.)).round();
+            js_to(app,id,&format!("cat.pet(true,{local})"));
+        }
+        (Button::Left, Hit::Desk, false) => {
+            if let Ok(p) = view.outer_position() {
+                let origin=(p.x,p.y);
+                host(app).drag.get_or_insert(Drag{label:id,cursor:pointer,origin,last:origin});
+                let _=view.set_ignore_cursor_events(false);
+            }
+        }
+        _=>{}
+    }
+}
+
+fn update_click_targets(app: &AppHandle) {
+    let policies: Vec<_> = {
+        let h = host(app);
+        let through = h.settings().click_through && !h.alt_held;
+        h.cats.iter().filter(|(id,_)| !h.drag.as_ref().is_some_and(|d| d.label == **id))
+            .map(|(&id,pet)| (id, through || pet.hit == Hit::None)).collect()
+    };
+    for (id, pass) in policies {
+        if let Some(window) = app.get_webview_window(id) { let _ = window.set_ignore_cursor_events(pass); }
+    }
+}
+
+#[tauri::command]
+fn host_message(app: AppHandle, webview: Webview, channel: String, message: Value) {
+    let owner = webview.label();
+    if channel == "cat" {
+        if let Some(id) = cat_label(owner) { on_cat_message(&app,id,&message); }
+    } else if owner == SETTINGS && channel == SETTINGS {
+        on_settings_message(&app,&message);
+    } else if owner == STATS && channel == STATS {
+        on_stats_message(&app,&message);
+    }
+}
+
+fn on_cat_message(app: &AppHandle, label: &'static str, message: &Value) {
+    let recovered = {
+        let mut state = host(app);
+        if let Some(pet) = state.cats.get_mut(label) { pet.answered = true; }
+        let ready = state.cats.contains_key(PANEL) && state.cats.values().all(|p| p.answered);
+        ready && std::mem::take(&mut state.page_failed)
+    };
+    if recovered { refresh_menu(app); }
+    if label==PANEL {
+        if let Some(frame)=message.get("obsFrame").and_then(Value::as_str){
+            if let Some(server)=host(app).obs.as_ref(){if server.has_recent_client(){server.publish_data_url(frame);}}
+            return;
+        }
+        if let Some(preview)=message.get("catPreview"){
+            if let Some(w)=app.get_webview_window(SETTINGS){let _=w.eval(format!("window.showCatPreview?.({preview})"));}
+            return;
+        }
+        if let Some(state)=message.get("shopState"){
+            if let Some(w)=app.get_webview_window(SETTINGS){let _=w.eval(format!("window.showWardrobe?.({state})"));}
+            return;
+        }
+        if let Some(file)=message.get("catFile").filter(|v|v.is_object()){
+            if let Ok(dir)=app.path().document_dir(){
+                let name=file.pointer("/cat/name").and_then(Value::as_str).unwrap_or("InkPaw");
+                if let Ok(bytes)=serde_json::to_vec_pretty(file){if let Ok(path)=pet_file::save(&dir,name,&bytes){reveal(&path);}}
+            }
+            return;
+        }
+    }
+    if let Some(hit) = message.get("hit").and_then(Value::as_str) {
+        if let Some(cat) = host(app).cats.get_mut(label) {
+            cat.hit = Hit::from_page(hit);
+        }
+        update_click_targets(app);
+    } else if let Some(ticks) = message.get("ticks").and_then(Value::as_f64) {
+        write_status(app, ticks);
+    } else if let Some(snapshot) = message.get("profileMemory").filter(|v| v.is_object() && label == PANEL) {
+        if let Some(settings) = app.get_webview_window(SETTINGS) {
+            let _ = settings.eval(format!("finishProfileExport({snapshot})"));
+        }
+    } else if let Some(memory) = message.get("memory").filter(|m| m.is_object() && label == PANEL) {
+        let shop_changed = {
+            let mut h = host(app);
+            let previous = h.store.get("memory");
+            let changed = previous.and_then(|m| m.pointer("/wardrobe/owned")) != memory.pointer("/wardrobe/owned")
+                || shop_decor(previous) != shop_decor(Some(memory));
+            h.store.set("memory", memory.clone());
+            changed
+        };
+        if shop_changed { for (other, _) in panels(app) { if other != PANEL { push_options_to(app, other); } } }
+        stats_memory_changed(app);
+    } else if let Some(file) = message.get("saveFile") {
+        save_image_message(app,file);
+    } else if let Some(png) = message.get("portrait").and_then(Value::as_str).filter(|s|s.starts_with("data:image/png;base64,")) {
+        eval_window(app,STATS,&format!("showPortrait({})",json!(png)));
+    } else if let Some(effect @ ("swat"|"blink")) = message.get("friend").and_then(Value::as_str) {
+        let siblings=panels(app);
+        if siblings.len()>1 {
+            if let Some(index)=siblings.iter().position(|(id,_)|*id==label) {
+                js_to(app,siblings[friend_index(index,siblings.len())].0,&format!("cat.friendEvent({})",json!(effect)));
+            }
+        }
+    }
+}
+
+fn save_image_message(app: &AppHandle, file: &Value) {
+    let name=file.get("name").and_then(Value::as_str);
+    let data=file.get("base64").and_then(Value::as_str);
+    if let Some((name, data))=name.zip(data) { save_picture(app,name,data); }
+}
+
+fn set_obs(app:&AppHandle,on:bool){
+    {
+        let mut h=host(app);
+        h.obs_error.clear();
+        if !on {h.obs.take();}
+        else if h.obs.is_none(){
+            let port=h.store.get("obsPort").and_then(Value::as_u64).and_then(|p|u16::try_from(p).ok()).unwrap_or(0);
+            let token=h.store.get("obsToken").and_then(Value::as_str);
+            match obs::ObsServer::start(port,token){
+                Ok(server)=>{h.store.set("obsPort",json!(server.port));h.store.set("obsToken",json!(server.token));h.obs=Some(server);}
+                Err(e)=>h.obs_error=format!("无法启动本机直播源：{e}"),
+            }
+        }
+        let enabled=h.obs.is_some();h.store.set("obsEnabled",json!(enabled));
+    }
+    refresh_settings(app);
+}
+fn settings_visible(window: &WebviewWindow) -> bool {
+    window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true)
+}
+
+fn refresh_settings(app:&AppHandle) {
+    let Some(window)=app.get_webview_window(SETTINGS) else {return};
+    if !settings_visible(&window) { return; }
+    let mut prefs=options(app,PANEL);
+    prefs["appVersion"]=json!(app.package_info().version.to_string());
+    prefs["language"]=json!(language::selected(app));prefs["systemLanguage"]=json!(language::system());
+    let _=window.set_title(&language::text(app,"墨爪 · 养猫设置"));
+    let s=host(app).settings();
+    prefs["scale"]=json!(s.scale); prefs["secondCat"]=json!(s.second_cat);
+    prefs["catCount"]=json!(cat_count(app));prefs["coat2"]=json!(s.coat2); prefs["pairMode"]=json!(s.pair_mode);
+    prefs["sleepAfter"]=json!(s.sleep_after);
+    {
+        let h=host(app);
+        prefs["obs"]=json!({"url":h.obs.as_ref().map(|s|s.url()),"error":h.obs_error});
+        prefs["keyboardAccess"]=json!(h.hook_ready);
+        if !DEV {prefs["login"]=json!({"on":h.autostart!=Mode::Off});}
+        for key in ["catShelf","hideShortcut"]{if let Some(v)=h.store.get(key){prefs[key]=v.clone();}}
+    }
+    let _=window.eval(format!("initCare({prefs})"));
+}
+
+fn set_preferences(app:&AppHandle, values:&serde_json::Map<String,Value>) {
+    {
+        let mut h=host(app);
+        for (k,v) in values {
+            let dst=match k.as_str() {
+                "eye"=>"eyeColor","shine"=>"eyeShine","cable"=>"mouseCable","board"=>"keyboardColor",
+                "through"=>"clickThrough","coat2"=>"cat2.coat",
+                "language"|"alwaysOnTop"|"deskKit"|"laowuPair"|"hideShortcut"|"deskColors"|"hair"|"catShelf"|"keySound"|"keyVolume"|"hoverOpacity"|"powerSave"|"hideFullscreen"|"coat"|"wardrobe"|"custom"|"style"|"opacity"|"gloves"|"whiskers"|"blush"|"sound"|"cup"|"privacy"|"festival"|"collar"|"pairMode"|"sleepAfter"|"tune"=>k.as_str(),
+                _=>continue
+            };
+            h.store.set(dst,v.clone());
+        }
+        if let Some(v)=values.get("pattern") {let key=format!("pattern.{}",h.settings().coat); h.store.set(&key,v.clone());}
+    }
+    // Saving the collection changes neither cat options nor the tray menu.
+    if values.len() == 1 && values.contains_key("catShelf") { return; }
+    if let Some(on)=values.get("alwaysOnTop").and_then(Value::as_bool){for (_,w) in panels(app){let _=w.set_always_on_top(on);}}
+    if values.contains_key("language"){stats_memory_changed(app);}
+    if let Some(scale)=values.get("scale").and_then(Value::as_f64) {apply_scale(app,scale,true);}
+    if let Some(n)=values.get("catCount").and_then(Value::as_u64){set_cat_count(app,n.min(10) as usize);}
+    else if let Some(second)=values.get("secondCat").and_then(Value::as_bool) {set_second_cat(app,second);}
+    push_options(app); update_click_targets(app); refresh_menu(app);
+    if (values.contains_key("coat") || values.contains_key("custom"))
+        && app.get_webview_window(STATS).is_some_and(|w| w.is_visible().unwrap_or(false)) {
+        refresh_stats(app);
+    }
+}
+fn on_settings_message(app: &AppHandle, body: &Value) {
+    if let Some(epoch) = body.get("releaseClosedSettings").and_then(Value::as_u64) {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let Ok(_guard) = SETTINGS_LIFECYCLE.lock() else { return };
+            if SETTINGS_EPOCH.load(Ordering::Acquire) != epoch || host(&app).partner_room.is_some() { return; }
+            if let Some(window) = app.get_webview_window(SETTINGS) {
+                if matches!(window.is_visible(), Ok(false)) {
+                    flush_settings_size(&app, true);
+                    let _ = window.destroy();
+                }
+            }
+        });
+        return;
+    }
+    if let Some(msg) = body.get("partnerLan") {
+        let Some(id) = msg["id"].as_str().filter(|s|s.len()==36 && s.bytes().all(|b|b.is_ascii_hexdigit()||b==b'-')) else {return};
+        if msg["cmd"] == "open" {
+            let event = match partner_lan::Room::open(id) {
+                Ok((room,event)) => {host(app).partner_room=Some(room);event}
+                Err(_) => json!({"id":id,"type":"error"}),
+            };
+            if let Some(w)=app.get_webview_window(SETTINGS) {let _=w.eval(format!("window.inkLanEvent?.({event})"));}
+        } else {
+            let mut h=host(app);
+            if let Some(room)=h.partner_room.as_ref().filter(|s|s.id==id) {
+                if msg["cmd"]=="send" {room.send(msg);} else if msg["cmd"]=="close" {h.partner_room=None;}
+            }
+        }
+        return;
+    }
+    if let Some(on) = body.get("partnerShareTyping").and_then(Value::as_bool) {
+        host(app).partner_typing = on.then(|| (Instant::now(), false));
+        return;
+    }
+    if let Some(action) = body.get("partnerMotion").and_then(Value::as_u64) {
+        if let Some(pose) = ["friendtyping", "curious", "stretch", "squint", "yawn"].get(action as usize) {
+            js_to(app, PANEL, &format!("cat.test('{pose}')"));
+        }
+        return;
+    }
+    if let Some(query) = body.get("partnerChat") {
+        if let Some(id) = query["id"].as_str().filter(|s| s.len() == 36 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')) {
+            let app = app.clone();
+            let id = id.to_string();
+            let query = query.clone();
+            static BUSY: AtomicBool = AtomicBool::new(false);
+            let busy = BUSY.swap(true, Ordering::AcqRel);
+            tauri::async_runtime::spawn_blocking(move || {
+                let result = if busy { Err("busy".into()) } else { partner::reply(&query) };
+                if !busy { BUSY.store(false, Ordering::Release); }
+                let value = match result { Ok(text) => json!({"id":id, "text":text}), Err(e) => json!({"id":id, "error":e}) };
+                if let Some(w) = app.get_webview_window(SETTINGS) { let _ = w.eval(format!("window.inkPartnersReply?.({value})")); }
+            });
+        }
+        return;
+    }
+    if let Some(action) = body.get("careAction").and_then(Value::as_str) {
+        if action == "stats" && !app.get_webview_window(SETTINGS).is_some_and(|w| settings_visible(&w)) { return; }
+        if action=="lineup" { line_up(app);return; }
+        let menu_id = match action {
+            "stats" => "stats", "gif" => "record", "pomodoro" => "pomodoro", "resetPosition" => "home",
+            _ => return,
+        };
+        on_menu(app, menu_id);
+        return;
+    }
+    if let Some(on)=body.get("loginSwitch").and_then(Value::as_bool){
+        if !DEV {set_autostart(app,if on{Mode::RunKey}else{Mode::Off});}
+        refresh_settings(app);return;
+    }
+    if let Some(on)=body.get("obsSwitch").and_then(Value::as_bool){set_obs(app,on);return;}
+    if let Some(id)=body.get("catPreview").and_then(Value::as_u64){js_to(app,PANEL,&format!("cat.preview({id})"));return;}
+    if let Some(action)=body.get("shop").and_then(Value::as_str).filter(|a|a.len()<40){js_to(app,PANEL,&format!("cat.wardrobe({})",json!(action)));return;}
+    if let Some(name)=body.get("exportCatName").and_then(Value::as_str).filter(|s|s.chars().count()<=40){js_to(app,PANEL,&format!("cat.exportCat({})",json!(name)));return;}
+    if let Some(values)=body.get("prefs").and_then(Value::as_object) {set_preferences(app,values);return;}
+    if body.get("wantProfileMemory").and_then(Value::as_bool)==Some(true) {
+        js_to(app,PANEL,"cat.exportMemory()");return;
+    }
+    if let Some(snapshot)=body.get("mergeMemory").filter(|v|v.is_object()) {
+        let encoded=snapshot.to_string();
+        if encoded.len()<=2*1024*1024 { js_to(app,PANEL,&format!("cat.mergeMemory({encoded})")); }
+        return;
+    }
+    if let Some(name)=body.get("photo").and_then(Value::as_str) {
+        if ["sitting","squint","sleeping","yawn","annoy","curious","board"].contains(&name) {js_to(app,PANEL,&format!("cat.photo('{}')",name));}
+        return;
+    }
+    if let Some(data)=body.get("export").and_then(Value::as_str).filter(|s|s.len()<=8*1024*1024) {
+        if let Ok(dir)=app.path().document_dir(){
+            let path=dir.join(format!("墨爪养猫设置-{}.json",timestamp().replace(':',"-")));
+            if fs::create_dir_all(&dir).and_then(|_|fs::write(&path,data)).is_ok(){reveal(&path);}
+        }
+        return;
+    }
+    let revised = if let Some(patch) = body.get("tune").and_then(Value::as_object) {
+        let mut values=host(app).settings().tune.as_object().cloned().unwrap_or_default();
+        values.extend(patch.clone());
+        Some(Value::Object(values))
+    } else if let Some(profile @ Value::Object(_))=body.get("preset") {
+        Some(profile.clone())
+    } else {
+        (body.get("reset").and_then(Value::as_bool)==Some(true)).then(||json!({}))
+    };
+    if let Some(value)=revised {
+        host(app).store.set("tune", value);
+        push_options(app);
+    } else if let Some(action)=body.get("test").and_then(Value::as_str).filter(|s| s.bytes().all(|c| c.is_ascii_alphabetic())) {
+        js_to(app,PANEL,&format!("cat.test({})",json!(action)));
+    }
+}
+
+fn on_stats_message(app: &AppHandle, body: &Value) {
+    match body.get("save") {
+        Some(file) => save_image_message(app,file),
+        None if body.get("refresh").is_some() => refresh_stats(app),
+        _=>{}
+    }
+}
+
+fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let coats = [
+        ("狸奴",json!("linuBrown")), ("狸奴 2",json!("linuGold")), ("英国可卡犬",json!("spaniel")), ("蓝色大肥鱼",json!("deepseekChan")),
+        ("墨爪", json!("inkpaw")),
+        ("金渐层", json!("golden")), ("银渐层", json!("shaded")), ("缅因猫", json!("maine")),
+        ("黑猫", json!("black")),
+        ("奶牛猫", json!("tuxedo")),
+        ("橘猫", json!("orange")),
+        ("蓝灰猫", json!("grey")),
+        ("白猫", json!("white")),
+        ("三花猫", json!("calico")),
+        ("暹罗猫", json!("siamese")),
+        ("布偶猫", json!("ragdoll")),
+        ("德文卷毛猫", json!("devon")),
+        ("美短银虎斑", json!("silver")),
+        ("狸花猫", json!("lihua")),
+    ];
+    tray_menu::build(app, &coats)
+}
+
+fn rebuild_menu(app: &AppHandle) {
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        if let Err(e) = build_menu(app).and_then(|menu| tray.set_menu(Some(menu))) {
+            log(&format!("could not update the tray menu: {e}"));
+        }
+    }
+}
+
+fn refresh_menu(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || rebuild_menu(&handle));
+}
+
+fn show_context_menu(app: &AppHandle, window: &WebviewWindow) {
+    if let Err(e) = build_menu(app).and_then(|menu| window.popup_menu(&menu)) {
+        log(&format!("could not open the pet menu: {e}"));
+    }
+}
+
+fn return_home(app: &AppHandle) {
+                let size = window_size(host(app).scale());
+                let target = settings_monitor(app);
+                let areas: Vec<_> = app.available_monitors().unwrap_or_default().iter().map(monitor_rect).collect();
+                for (label, window) in panels(app) {
+                    if label != PANEL {
+                        if let (Some(target), Ok(Some(current)), Ok(pos), Ok(size)) =
+                            (&target, window.current_monitor(), window.outer_position(), window.outer_size()) {
+                            if current.position() != target.position() && pos == reachable_origin(pos, size, &areas) { continue; }
+                        }
+                    }
+                    {
+                        let mut h = host(app);
+                        for axis in ["originX", "originY"] { h.store.remove(&format!("{}{axis}", prefix(label))); }
+                    }
+                    let _ = window.set_position(default_origin(app, label, size, target.as_ref()));
+                }
+}
+
+fn on_menu(app: &AppHandle, command: &str) {
+    let (command, parameter) = command.split_once(':').unwrap_or((command,""));
+    match command {
+        "set" => {
+            if let Some((key, value)) = parameter.split_once('=').and_then(|(k,v)| Some((k,serde_json::from_str(v).ok()?))) {
+                host(app).store.set(key,value);
+                update_click_targets(app);
+                push_options(app);
+            }
+        }
+        "scale" => if let Ok(n)=parameter.parse() { apply_scale(app,n,true); },
+        "visibility" => {
+            let mut h=host(app); h.manually_hidden=!h.manually_hidden; drop(h); sync_visibility(app);
+        }
+        "autostart" => {
+            let desired = match host(app).autostart { Mode::Off=>Mode::RunKey,Mode::RunKey=>Mode::Off };
+            set_autostart(app,desired);
+        }
+        "pomodoro" => { let mut h=host(app); h.pomodoro=!h.pomodoro; drop(h); push_options(app); }
+        "cat2" => { let enabled=!host(app).settings().second_cat; set_second_cat(app,enabled); }
+        "home"=>return_home(app),
+        "admin"=>toggle_admin(app),
+        "record"=>js_to(app,PANEL,"cat.record(3)"),
+        "care" | "settings"=>open_settings(app),
+        "stats"=>open_stats(app),
+        "quit"=>return app.exit(0),
+        _=>return
+    }
+    rebuild_menu(app);
+}
+
+fn set_autostart(app: &AppHandle, desired: Mode) {
+    if let Err(e) = autostart::set(desired) { log(&format!("could not change startup preference: {e}")); }
+    else { host(app).autostart=desired; }
+}
+
+fn toggle_admin(app: &AppHandle) {
+    let enabled = !host(app).settings().run_as_admin;
+    host(app).store.set("runAsAdmin", json!(enabled));
+    if enabled && !elevate::is_elevated() {
+        if let Err(error) = elevate::relaunch(Some(std::process::id())) {
+            host(app).store.set("runAsAdmin", json!(false));
+            log(&format!("UAC relaunch cancelled or unavailable: {error}"));
+        } else {
+            app.exit(0);
+        }
+    }
+}
+
+fn prepare_launch() -> bool {
+    let mut args = std::env::args_os().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--after" {
+            if let Some(pid) = args.next().and_then(|v| v.to_str()?.parse::<u32>().ok()) {
+                elevate::wait_for_exit(pid);
+                return true;
+            }
+        }
+    }
+    if DEV || elevate::is_elevated() { return true; }
+    let preferred = std::env::var_os("APPDATA").is_some_and(|root| {
+        let path = PathBuf::from(root).join(IDENTIFIER).join("settings.json");
+        Store::open(path).get("runAsAdmin").and_then(Value::as_bool) == Some(true)
+    });
+    !preferred || elevate::relaunch(None).is_err()
+}
+
+// MARK: Settings window
+
+const DEFAULT_CARE_SIZE: LogicalSize<f64> = LogicalSize::new(1080.0, 720.0);
+const MIN_CARE_SIZE: LogicalSize<f64> = LogicalSize::new(420.0, 360.0);
+
+fn saved_settings_size(app: &AppHandle) -> LogicalSize<f64> {
+    let h = host(app);
+    let saved = h.store.get("careWindowSize").and_then(|v| {
+        Some(LogicalSize::new(v.get(0)?.as_f64()?, v.get(1)?.as_f64()?))
+    });
+    saved.filter(|s| s.width.is_finite() && s.height.is_finite() && s.width > 0.0 && s.height > 0.0)
+        .unwrap_or(DEFAULT_CARE_SIZE)
+}
+
+fn flush_settings_size(app: &AppHandle, now: bool) {
+    let mut h = host(app);
+    let Some((since, size)) = h.pending_settings_size else { return };
+    if !now && since.elapsed() < Duration::from_millis(400) { return; }
+    h.pending_settings_size = None;
+    let value = json!([size.width, size.height]);
+    if h.store.get("careWindowSize") != Some(&value) { h.store.set("careWindowSize", value); }
+}
+
+fn settings_monitor(app: &AppHandle) -> Option<Monitor> {
+    app.cursor_position().ok().and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten())
+}
+
+fn fit_settings_window(window: &WebviewWindow, monitor: &Monitor, saved: Option<LogicalSize<f64>>) {
+    let work = monitor.work_area();
+    let dpi = monitor.scale_factor();
+    let Ok(inner) = window.inner_size() else { return };
+    let Ok(outer) = window.outer_size() else { return };
+    let source_dpi = window.scale_factor().unwrap_or(dpi);
+    let border = PhysicalSize::new(outer.width.saturating_sub(inner.width), outer.height.saturating_sub(inner.height))
+        .to_logical::<f64>(source_dpi).to_physical::<u32>(dpi);
+    let available = PhysicalSize::new(work.size.width.saturating_sub(border.width).max(1),
+                                     work.size.height.saturating_sub(border.height).max(1));
+    let min = MIN_CARE_SIZE.to_physical::<u32>(dpi);
+    let min = PhysicalSize::new(min.width.min(available.width), min.height.min(available.height));
+    let desired = saved.unwrap_or_else(|| inner.to_logical(source_dpi)).to_physical::<u32>(dpi);
+    let size = PhysicalSize::new(desired.width.clamp(min.width, available.width),
+                                desired.height.clamp(min.height, available.height));
+    let dx = work.size.width.saturating_sub(size.width + border.width) as i32;
+    let dy = work.size.height.saturating_sub(size.height + border.height) as i32;
+    let centered = PhysicalPosition::new(work.position.x + dx / 2, work.position.y + dy / 2);
+    let prior = window.outer_position().unwrap_or(centered);
+    let position = if saved.is_some() { centered } else {
+        PhysicalPosition::new(prior.x.clamp(work.position.x, work.position.x + dx),
+                              prior.y.clamp(work.position.y, work.position.y + dy))
+    };
+    // Position on the destination monitor before applying its physical-pixel client size.
+    if position != prior { let _ = window.set_position(position); }
+    let _ = window.set_min_size(Some(min.to_logical::<f64>(dpi)));
+    if saved.is_some() || size != inner { let _ = window.set_size(size); }
+}
+
+fn set_preview_open(window: &WebviewWindow, open: bool) {
+    let _ = window.eval(format!("window.inkPreview?.setOpen({open})"));
+}
+
+// WebView2 builds must run outside the calling IPC/tray event handler. Collapse simultaneous
+// requests during creation, then use the registered window on later requests.
+fn open_from_event(app: &AppHandle, opening: &'static AtomicBool, show: fn(&AppHandle)) {
+    if opening.swap(true, Ordering::AcqRel) { return; }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        show(&app);
+        opening.store(false, Ordering::Release);
+    });
+}
+
+// An open racing a cold close must either keep the live page or build its replacement.
+static SETTINGS_LIFECYCLE: Mutex<()> = Mutex::new(());
+static SETTINGS_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+fn open_settings(app: &AppHandle) {
+    SETTINGS_EPOCH.fetch_add(1, Ordering::AcqRel);
+    static OPENING: AtomicBool = AtomicBool::new(false);
+    open_from_event(app, &OPENING, show_settings);
+}
+
+fn show_settings(app: &AppHandle) {
+    let Ok(_guard) = SETTINGS_LIFECYCLE.lock() else { return };
+    if let Some(window) = app.get_webview_window(SETTINGS) {
+        let _=window.unminimize();
+        if !window.is_maximized().unwrap_or(false) {
+            if let Some(m) = window.current_monitor().ok().flatten().or_else(|| settings_monitor(app)) {
+                fit_settings_window(&window, &m, None);
+            }
+        }
+        let _=window.set_ignore_cursor_events(false);
+        let _=window.show();
+        let _=window.set_focus();
+        refresh_settings(app);
+        set_preview_open(&window, true);
+        return;
+    }
+    let size = saved_settings_size(app);
+    let monitor = settings_monitor(app);
+    let built = local_webview(app, SETTINGS, "settings.html")
+        .title(language::text(app,"墨爪 · 养猫设置"))
+        .visible(false)
+        .inner_size(DEFAULT_CARE_SIZE.width, DEFAULT_CARE_SIZE.height)
+        .min_inner_size(MIN_CARE_SIZE.width, MIN_CARE_SIZE.height)
+        .resizable(true)
+        .maximizable(true)
+        .center()
+        .on_page_load(|window, payload| {
+            if payload.event() == PageLoadEvent::Finished {
+                refresh_settings(window.app_handle());
+                set_preview_open(&window, window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true));
+            }
+        })
+        .build();
+    match built {
+        Ok(window)=>{
+            #[cfg(windows)]
+            if let Ok(hwnd) = window.hwnd() {
+                use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
+                let disabled: i32 = 1;
+                unsafe { let _ = DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED,
+                    (&raw const disabled).cast(), size_of::<i32>() as u32); }
+            }
+            if let Some(m) = monitor { fit_settings_window(&window, &m, Some(size)); }
+            else { let _ = window.set_size(size); }
+            let pane = window.clone();
+            let minimized = AtomicBool::new(false);
+            window.on_window_event(move |event| match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let _ = pane.set_ignore_cursor_events(true);
+                    let _ = pane.hide();
+                    set_preview_open(&pane, false);
+                    let epoch = SETTINGS_EPOCH.fetch_add(1, Ordering::AcqRel) + 1;
+                    host(pane.app_handle()).pending_settings_close = Some((Instant::now(), epoch));
+                    // The regular size debounce (and the exit hook) persist the dimensions.
+                }
+                tauri::WindowEvent::Resized(size) => {
+                    let small = size.width == 0 || size.height == 0 || pane.is_minimized().unwrap_or(false);
+                    let visible = pane.is_visible().unwrap_or(false);
+                    if minimized.swap(small, Ordering::Relaxed) != small { set_preview_open(&pane, visible && !small); }
+                    if visible && !small && !pane.is_maximized().unwrap_or(false) {
+                        if let Ok(dpi) = pane.scale_factor() {
+                            host(pane.app_handle()).pending_settings_size = Some((Instant::now(), size.to_logical(dpi)));
+                        }
+                    }
+                }
+                _ => {}
+            });
+            let _ = window.show();
+            let _ = window.set_focus();
+            refresh_settings(app);
+            set_preview_open(&window, true);
+        }
+        Err(error)=>log(&format!("settings window failed: {error}")),
+    }
+}
+
+fn open_stats(app: &AppHandle) {
+    static BUSY: AtomicBool=AtomicBool::new(false);
+    open_from_event(app,&BUSY,show_stats);
+}
+
+fn show_stats(app: &AppHandle) {
+    match app.get_webview_window(STATS) {
+        Some(view) => {
+            let _=view.unminimize(); let _=view.show(); let _=view.set_focus();
+            refresh_stats(app);
+        }
+        None => {
+            let page=local_webview(app,STATS,"stats.html")
+                .inner_size(380.,720.).center().maximizable(false).resizable(false)
+                .title(language::text(app,"墨爪键盘猫 今日小结"))
+                .on_page_load(|view,page| if page.event()==PageLoadEvent::Finished { refresh_stats(view.app_handle()); });
+            if let Err(e)=page.build() { log(&format!("could not open the daily summary: {e}")); }
+        }
+    }
+}
+
+fn refresh_stats(app: &AppHandle) {
+    stats_memory_changed(app);
+    js_to(app,PANEL,"cat.saveMemory();cat.portrait()");
+}
+
+fn stats_memory_changed(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(STATS) {
+        let _=window.set_title(&language::text(app,"墨爪键盘猫 今日小结"));
+        let pet = {
+            let h = host(app);
+            let coat = h.store.get("coat").and_then(Value::as_str).unwrap_or("inkpaw");
+            let definition = h.store.get("custom").map(|c| c.get("definition").unwrap_or(c));
+            json!({"coat": coat, "custom": {
+                "species": definition.and_then(|d| d.get("species")).and_then(Value::as_str),
+                "silhouette": definition.and_then(|d| d.get("silhouette")).and_then(Value::as_str)
+            }})
+        };
+        let _ = window.eval(format!("initStats({}, {}, {}, {})", memory(app),json!(language::selected(app)),json!(language::system()),pet));
+    }
+}
+
+fn save_picture(app: &AppHandle, name: &str, encoded: &str) {
+    use base64::prelude::*;
+    let Some((stem, extension)) = name.rsplit_once('.') else { return; };
+    let ext = extension.to_ascii_lowercase();
+    if !matches!(ext.as_str(), "gif" | "png") || stem.is_empty() || stem.starts_with('.') { return; }
+    let filename = format!("{}.{}", pet_file::filename_stem(stem), ext);
+    let Ok(dir) = app.path().picture_dir().map(|p| p.join("墨爪键盘猫")) else { return; };
+    let Ok(bytes) = BASE64_STANDARD.decode(encoded) else { return; };
+    let dest = dir.join(filename);
+    match fs::create_dir_all(dir).and_then(|_| fs::write(&dest, bytes)) {
+        Ok(()) => reveal(&dest),
+        Err(e) => log(&format!("could not save the picture: {e}")),
+    }
+}
+
+#[cfg(windows)]
+fn keep_on_top(pets: &[(&'static str, WebviewWindow)]) {
+    use std::sync::atomic::AtomicPtr;
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    static ACTIVE_WINDOW: AtomicPtr<std::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut());
+    let active = unsafe { GetForegroundWindow() }.0;
+    let focus_changed = ACTIVE_WINDOW.swap(active, Ordering::Relaxed) != active;
+    let options = SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOMOVE | SWP_NOOWNERZORDER;
+    for view in pets.iter().map(|(_,v)|v) {
+        let Ok(id) = view.hwnd() else { continue; };
+        if !focus_changed && unsafe { GetWindowLongPtrW(id,GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0 { continue; }
+        let _ = unsafe { SetWindowPos(id,Some(HWND_TOPMOST),0,0,0,0,options) };
+    }
+}
+
+#[cfg(not(windows))]
+fn keep_on_top(_: &[(&'static str, WebviewWindow)]) {}
+
+#[cfg(windows)]
+fn reveal(path: &std::path::Path) {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::{core::PCWSTR,Win32::{System::Com::{CoInitializeEx,CoUninitialize,COINIT_APARTMENTTHREADED,CoTaskMemFree},
+        UI::Shell::{SHParseDisplayName,SHOpenFolderAndSelectItems}}};
+    let wide:Vec<_>=path.as_os_str().encode_wide().chain([0]).collect();
+    thread::spawn(move || unsafe {
+        if CoInitializeEx(None,COINIT_APARTMENTTHREADED).is_err() { return; }
+        let mut item=std::ptr::null_mut();
+        if SHParseDisplayName(PCWSTR(wide.as_ptr()),None,&mut item,0,None).is_ok() {
+            let _=SHOpenFolderAndSelectItems(item,None,0);
+            CoTaskMemFree(Some(item.cast()));
+        }
+        CoUninitialize();
+    });
+}
+
+#[cfg(not(windows))]
+fn reveal(_: &std::path::Path) {}
+
+fn sample_status(app: &AppHandle) {
+    let stage = {
+        let mut h=host(app);
+        let Some((due, reading))=h.status_sample.as_mut() else { return; };
+        if Instant::now()<*due { return; }
+        let collect=*reading;
+        *due=Instant::now()+Duration::from_secs(if collect {14} else {1});
+        *reading=!collect;
+        collect
+    };
+    if stage { js_to(app,PANEL,"window.webkit.messageHandlers.cat.postMessage({ticks:cat.state.ticks})"); }
+    else { js_to(app,PANEL,"cat.state.ticks=0"); }
+}
+
+fn write_status(app: &AppHandle, fps: f64) {
+    let (active,total)={let h=host(app);(h.hook_ready,h.key_events)};
+    let state=if active {"active"}else{"missing"};
+    let row=format!("{} keyboard={state} keyEvents={total} fps={:.0}\n",timestamp(),fps);
+    if let Some(folder)=DATA_DIR.get() { let _=fs::write(folder.join("status.txt"),row); }
+}
+
+fn attach_tray(app: &AppHandle) -> tauri::Result<()> {
+    use tauri::tray::{MouseButton,MouseButtonState,TrayIconEvent};
+    let icon = Image::from_bytes(include_bytes!("../icons/tray.png"))?;
+    let tray = TrayIconBuilder::with_id(TRAY).tooltip("墨爪键盘猫").icon(icon).show_menu_on_left_click(false);
+    tray.on_tray_icon_event(|icon,event| {
+        if let TrayIconEvent::Click {button:MouseButton::Left,button_state:MouseButtonState::Up,..} = event {
+            open_settings(icon.app_handle());
+        }
+    }).build(app)?;
+    Ok(())
+}
+
+fn setup(app: &AppHandle) -> tauri::Result<()> {
+    let dir = app.path().app_data_dir()?;
+    let _ = DATA_DIR.set(dir.clone());
+    let mut prefs = Store::open(dir.join("settings.json"));
+    #[cfg(windows)]
+    if let Ok(old)=winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey("Software\\InkPaw"){
+        if prefs.get("catScale").is_none(){if let Ok(w)=old.get_value::<u32,_>("width"){prefs.set("catScale",json!((f64::from(w)/DESIGN.0).clamp(0.4,2.0)));}}
+        if prefs.get("clickThrough").is_none(){if let Ok(on)=old.get_value::<u32,_>("through"){prefs.set("clickThrough",json!(on!=0));}}
+    }
+    app.manage(Mutex::new(Host {
+        store:prefs, partner_typing: None, partner_room: None, pending_settings_size: None, pending_settings_close: None,
+        obs:None,obs_error:String::new(),last_obs:Instant::now(),
+        hook_ready: false, status_sample:None,
+        cats: HashMap::new(),
+        petting: None,
+        drag: None,
+        last_pointer: None,
+        key_events: 0,
+        mouse_held_since: [None; 3],
+        held: HashMap::new(),
+        alt_held:false, manually_hidden:false, fullscreen_hidden:HashSet::new(),last_visibility:Instant::now(),last_pad_poll:Instant::now(),last_pad:None,
+        autostart: if DEV { Mode::Off } else { autostart::current() },
+        pomodoro: false,
+        page_failed: false,
+    }));
+    attach_tray(app)?;
+    let count = cat_count(app);
+    let result = create_panel(app, PANEL);
+    if let Err(reason)=result {
+        host(app).page_failed = true;
+        log(&format!("desktop window unavailable: {reason}"));
+    }
+    if count>1 { set_cat_count(app,count); }
+    let obs = host(app).store.get("obsEnabled").and_then(Value::as_bool).unwrap_or_default();
+    if obs { set_obs(app,true); }
+    start_pump(app);
+    rebuild_menu(app);
+    log(&format!("InkPaw {} started", app.package_info().version));
+    Ok(())
+}
+
+fn lifecycle(app: &AppHandle, event: RunEvent) {
+    match event {
+        RunEvent::ExitRequested {code:None,api,..} => api.prevent_exit(),
+        RunEvent::Exit | RunEvent::ExitRequested {..} => flush_settings_size(app,true),
+        _=>{}
+    }
+}
+
+fn main() {
+    if prepare_launch() {
+        let desktop = tauri::Builder::default()
+            .device_event_filter(tauri::DeviceEventFilter::Always)
+            .invoke_handler(tauri::generate_handler![host_message])
+            .setup(|app| setup(app.handle()).map_err(Into::into))
+            .plugin(tauri_plugin_single_instance::init(|app,_,_|open_settings(app)))
+            .on_menu_event(|app, command|on_menu(app,command.id().as_ref()))
+            .build(tauri::generate_context!());
+        desktop.expect("could not start InkPaw").run(lifecycle);
+    }
+}

@@ -1,0 +1,39 @@
+build/
+release/
+.DS_Store
+__pycache__/
+node_modules/
+target/
+
+# 本地验收材料；公开说明配图存放在 docs/images/。
+/docs/*.png
+/docs/*.gif
+/docs/*.mp4
+/docs/猫咪转身/
+/docs/桌宠动作对照.html
+/docs/2.3-逐项验收.md
+/docs/2.5.1-持续打字与内存.md
+/docs/开发版功能自测.md
+/docs/桌宠动作与细节对照.md
+/docs/独立实现迁移.md
+/docs/猫咪体纹与互动.md
+/docs/角色比例校验.md
+/docs/角色造型与反馈.md
+/tools/source-overlap.py
+
+# 早期原型及它的测试；当前宿主在 companion/mac 与 companion/win。
+/src/drawing.hpp
+/src/keyboard.hpp
+/src/motion.hpp
+/src/scene.hpp
+/src/mac.mm
+/src/windows.cpp
+/tests/mac_input.mm
+/tests/mac_integration.mm
+/tests/motion.cpp
+/tests/preview.mm
+/assets/windows.rc
+
+# Tauri 构建生成的编辑器 schema，以及图标工具的中间文件。
+/companion/win/gen/schemas/
+/assets/InkPaw.ico

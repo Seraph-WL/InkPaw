@@ -1,0 +1,67 @@
+{
+  "type": "keycat-cat",
+  "version": 1,
+  "cat": {
+    "name": "棕色虎斑猫",
+    "colors": {
+      "fur": "#ae7853",
+      "light": "#fff0d8",
+      "stripe": "#6b4b39",
+      "point": "#71513c",
+      "inner": "#71513c",
+      "nose": "#bd7e73",
+      "paw": "#fff0d8",
+      "pad": "#cf9e90",
+      "eyeL": "#9bab72",
+      "eyeR": "#9bab72",
+      "rim": "#f0ede3"
+    },
+    "marks": {
+      "stripes": true,
+      "spots": false,
+      "van": false,
+      "muzzle": true,
+      "bib": true,
+      "tuxedo": false,
+      "socks": false,
+      "calico": false,
+      "points": false,
+      "inner": true,
+      "face": true,
+      "cheek": false,
+      "shaded": false,
+      "long": false,
+      "tufts": false
+    },
+    "shape": {
+      "head": 1,
+      "girth": 1.02,
+      "ears": 1,
+      "eyes": 0.92,
+      "tail": 1
+    },
+    "species": "cat",
+    "parts": [
+      {
+        "anchor": "head",
+        "geometry": "sphere",
+        "color": "#eac261",
+        "position": [
+          -0.19,
+          0.41,
+          0.025
+        ],
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

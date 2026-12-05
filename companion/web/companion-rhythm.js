@@ -1,0 +1,142 @@
+// Monotonic time controls gestures. Local calendar time controls work and rest reminders.
+'use strict';
+K.createCompanionRhythm = function (state, options, hooks) {
+  const {clamp, mix, approach, life, V, camera} = K;
+  const preferences = TUNING, minute = 60000;
+  const normalPoses = ['loaf','loaf','tuck','curl'];
+  const projected = V();
+  const timeOfDay = new Date();
+  const frame = {idle:0, wall:0, pet:false, busyness:0, curiousNow:false, curious:0, cross:0, level:1};
+  const {springs, badge} = hooks;
+
+  function sleepAndTouch(t, dt) {
+    const idle = t - state.lastInput, wall = Date.now();
+    const timeAway = clamp((wall-state.lastWall) / 1000, 0, 5);
+    state.lastWall = wall;
+    const free = !state.petting && !state.nag && !state.scene?.floor && state.scene?.kind !== 'push';
+    if (free && !state.asleep && idle > options.sleepAfter) {
+      state.sleepPose = normalPoses[Math.floor(Math.random()*normalPoses.length)];
+      state.asleep = true;
+    }
+    if (state.asleep) {
+      life.add('napSec', timeAway);
+      const limit = preferences.sprawlAfter;
+      if (options.role !== 'mouse' && limit > 0 && idle-options.sleepAfter > 60*limit) state.sleepPose = 'board';
+    }
+    state.sleep = mix(state.sleep, Number(state.asleep), approach(state.asleep ? 1.2 : 6, dt));
+    if (state.petting) {
+      life.addBond(.1*dt);
+      life.add('petSec',dt);
+      state.petUntil = Math.max(state.petUntil,t+.25);
+    }
+    frame.pet = t < state.petUntil;
+    frame.wall = wall;
+    frame.idle = idle;
+    return frame;
+  }
+  function mood(t, dt) {
+    frame.level = life.level().level;
+    while (state.strokes.length && state.strokes[0] < t-2) state.strokes.shift();
+    frame.busyness = Math.min(1,state.strokes.length/8);
+    state.excite = Math.max(frame.busyness, hooks.mousing(t) ? .6 : 0, state.excite * Math.exp(-dt/1.5));
+    if (state.typingBeats.at(-1) < t-2.1) {
+      state.typingBeats.length = 0;
+      state.fastSince = null;
+    }
+    const petBudget = preferences.petLimit * (.75+.25*frame.level);
+    if (state.petting && state.petStart >= 0 && t-state.petStart > petBudget) hooks.poke(.3*dt,t,'petLimit');
+    if (t-(state.lastPoke||0) > 2) state.annoy = Math.max(0,state.annoy-dt*preferences.calmRate*.01);
+    if (state.cross) {
+      const age = t-state.crossSince;
+      const settled = state.angerReason === 'woken' ? age > 1.35 :
+        age > 6 || (age > 3.4 && state.annoy < preferences.crossAt*.0042);
+      if (settled) { state.annoy = 0; state.cross = false; }
+    }
+    if (state.asleep) state.cross = false;
+    while (state.moves.length && state.moves[0][0] < t-.2) state.moves.shift();
+    let distance = 0;
+    for (const sample of state.moves) distance += sample[1];
+    state.mouseSpeed = distance*5;
+    const receptive = !state.cross && !state.asleep;
+    if (receptive && preferences.curiousOn && state.mouseSpeed > preferences.curiousSpeed) {
+      if (state.curiousUntil < t && (state.nextPointerLine||0) <= t && hooks.canSpeak() &&
+          !state.pomo && options.persist && !K.deskPreview) {
+        hooks.speak('curious',2.5);
+        state.nextPointerLine = t+38;
+      }
+      state.curiousUntil = t+preferences.curiousHold;
+    }
+    frame.curiousNow = receptive && state.curiousUntil > t;
+    frame.curious = clamp(springs.curious.step(+frame.curiousNow,dt),0,1);
+    frame.cross = clamp(springs.cross.step(+state.cross,dt),0,1);
+    if (state.cross || frame.curiousNow) state.busyUntil = Math.max(state.busyUntil,t+1);
+    return frame;
+  }
+
+  function breakReminder(t) {
+    const {wall,idle} = frame;
+    if (!state.nag && !state.pomo && !state.asleep && options.role !== 'mouse' && preferences.breakAfter > 0 &&
+        wall-state.workStart > minute*preferences.breakAfter && wall-state.lastInputWall < 10000) {
+      state.nag = {t0:t,lastSay:t};
+      if (state.scene) hooks.endScene(t,true);
+      hooks.say('陪我起来走两步吧。',4);
+    }
+    if (!state.nag) return;
+    if (t-state.nag.lastSay > 40 && t-state.lastUserKey < 5) {
+      hooks.say('手腕也该歇一歇啦。',3);
+      state.nag.lastSay = t;
+    }
+    if (idle > 45 || t-state.nag.t0 > 180) hooks.endNag(idle > 45 ? 'rested' : 'gaveup',t);
+    state.busyUntil = Math.max(state.busyUntil,t+1);
+  }
+  function bedtime(t) {
+    const {wall} = frame, sinceInput = wall-state.lastInputWall;
+    if (K.deskPreview || !preferences.nightOn || state.asleep || !state.lastInputWall || sinceInput < 0 || sinceInput >= minute) return false;
+    timeOfDay.setTime(wall);
+    const hour = timeOfDay.getHours();
+    if ((hour<6 ? hour+24 : hour)+timeOfDay.getMinutes()/60 < preferences.nightAt) return false;
+    if (!state.nag && !state.cross && !hooks.capturing()) {
+      if (t > state.nextNightYawn) {
+        state.yawnAt = t;
+        state.nextNightYawn = t+70+80*Math.random();
+      }
+      if (hooks.canSpeak() && (wall < state.nightSaidAt || wall-state.nightSaidAt >= 30*minute)) {
+        state.nightSaidAt = wall;
+        hooks.speak('bedtime',4);
+      }
+    }
+    return true;
+  }
+  function clock(t) {
+    const {wall} = frame;
+    badge.visible = !!state.pomo;
+    if (!badge.visible) return;
+    if (state.pomo.until <= wall) {
+      const finishedWork = state.pomo.phase === 'focus';
+      const period = finishedWork ? preferences.pomoBreak : preferences.pomoFocus;
+      state.pomo = {phase:finishedWork ? 'break' : 'focus', until:wall+period*minute};
+      if (finishedWork) {
+        life.add('focus');
+        hooks.heart(t);
+        hooks.say('专注结束，歇 '+period+' 分钟吧。',4);
+        if (!state.scene) hooks.startScene('stretch',t);
+      } else hooks.say('新一轮专注开始啦。',3);
+    }
+    const value = Math.max(1,Math.ceil((state.pomo.until-wall)/minute));
+    const clockSkin = life.resolveClock(options.deskKit?.clock,options.wardrobeOwned);
+    const art = K.badgeTexture(String(value),state.pomo.phase,clockSkin);
+    if (art.tex !== badge.material.map) {
+      badge.material.map = art.tex;
+      badge.material.needsUpdate = true;
+    }
+    const width = .0095*clamp(preferences.clockSize,60,210);
+    badge.scale.set(width,width/art.aspect,1);
+    projected.set(-.85,2.45,.3).applyMatrix4(camera.matrixWorldInverse);
+    const depth = -projected.z, lens = camera.projectionMatrix.elements;
+    projected.applyMatrix4(camera.projectionMatrix);
+    projected.x = -.95 + width*lens[0]/(2*depth);
+    projected.y = .95 - badge.scale.y*lens[5]/(2*depth);
+    badge.position.copy(projected.unproject(camera));
+  }
+  return {sleepAndTouch,mood,breakReminder,bedtime,clock};
+};

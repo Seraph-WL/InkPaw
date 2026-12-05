@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost">
+  <title>墨爪键盘猫 今日小结</title>
+  <style>
+    :root { color-scheme: light dark; --paper:#faf8f1; --ink:#243f38; --sub:#53675d; --rule:#cfdbd0; --leaf:#29644e; --pale:#c0d4c2; --wash:#e4ece1; }
+    @media (prefers-color-scheme:dark) {
+      :root { --paper:#202720; --ink:#e3eee2; --sub:#b2c3b5; --rule:#46574a; --leaf:#a6d4b1; --pale:#718c77; --wash:#2a392e; }
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font:14px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif; }
+    main { margin:auto; max-width:450px; padding:20px; }
+    h1,h2,p,ol,dl,dd { margin:0; }
+    h1 { font-size:25px; letter-spacing:-.035em; }
+    h2 { font-size:13px; }
+    header { display:flex; align-items:center; justify-content:space-between; min-height:74px; border-bottom:2px solid var(--ink); }
+    time,.detail { color:var(--sub); font-size:12px; }
+    #portrait { width:78px; height:70px; object-fit:contain; }
+    .reward { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:13px 0; }
+    #fishCount { font-size:25px; font-weight:700; font-variant-numeric:tabular-nums; }
+    #reward-unit { font-size:14px; margin-inline-start:5px; }
+    #fish { max-width:56%; text-align:right; overflow:hidden; }
+    dl { margin-bottom:14px; }
+    dl div { display:flex; align-items:baseline; justify-content:space-between; border-top:1px solid var(--rule); padding:4px 1px; }
+    dt { color:var(--sub); }
+    dd { font-variant-numeric:tabular-nums; font-weight:600; }
+    dd small { font-weight:400; color:var(--sub); margin-inline-start:5px; }
+    .bond { background:var(--wash); padding:10px 12px; border-radius:8px; }
+    .bond header { min-height:0; border:0; gap:6px; }
+    progress { display:block; appearance:none; width:100%; height:4px; margin:8px 0; border:0; background:var(--pale); border-radius:4px; overflow:hidden; }
+    progress::-webkit-progress-bar { background:var(--pale); }
+    progress::-webkit-progress-value { background:var(--leaf); }
+    .trend { margin:16px 0; }
+    .trend header { min-height:23px; border:0; }
+    #chart { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); padding:0; list-style:none; column-gap:3px; }
+    #chart li { padding:0 2px; display:flex; flex-direction:column; align-items:center; color:var(--sub); font-size:11px; }
+    .plot { display:flex; width:100%; height:53px; justify-content:center; align-items:flex-end; border-bottom:1px solid var(--rule); margin-bottom:3px; }
+    .plot i { width:55%; height:var(--height); border-radius:3px 3px 0 0; background:var(--pale); }
+    #chart li:last-child { font-weight:700; color:var(--ink); }
+    #chart li:last-child i, #chart li:focus i, #chart li:hover i { background:var(--leaf); }
+    footer { display:flex; gap:8px; }
+    button { flex:1; padding:8px; background:transparent; border:1px solid var(--rule); border-radius:6px; color:var(--ink); font:inherit; cursor:pointer; }
+    #save { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+    button:disabled { opacity:.5; }
+    #saved { margin-top:6px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>今日小结</h1><time id="date"></time></div>
+      <img id="portrait" alt="" hidden>
+    </header>
+    <section class="reward" aria-label="今天获得的奖励">
+      <div><h2>今天获得的奖励</h2><p id="fishCount"><span id="reward-count">0</span><small id="reward-unit"></small></p></div>
+      <span id="fish" aria-hidden="true"></span>
+    </section>
+    <dl id="grid"></dl>
+    <section class="bond">
+      <header><h2><span>你们的关系 ·</span> <b id="level"></b></h2><span class="detail" id="days"></span></header>
+      <progress id="meter" max="1" value="0" aria-labelledby="level"></progress>
+      <p class="detail" id="next"></p>
+    </section>
+    <section class="trend">
+      <header><h2 id="week-title">这一周的按键次数</h2><output class="detail" id="tip"></output></header>
+      <ol id="chart" aria-labelledby="week-title"></ol>
+    </section>
+    <footer><button type="button" id="save" disabled>保存成图片</button><button type="button" id="refresh">刷新</button></footer>
+    <p id="saved" class="detail" role="status"></p>
+  </main>
+  <script src="cat-profiles.js"></script>
+  <script src="pet-rewards.js"></script>
+  <script src="locales/catalog.js"></script>
+  <script src="locales/ui.js"></script>
+  <script>
+    'use strict';
+    const byId = id => document.getElementById(id);
+    const rounds = n => Number.isFinite(n) && n > 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.round(n)) : 0;
+    const dayKey = day => [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+    const localDay = (day, offset) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + offset, 12);
+    const tiers = [[0,'刚认识'],[15,'混熟了'],[50,'亲近'],[120,'黏你'],[300,'家人']];
+    const metrics = [
+      ['按键','keys','下'], ['被摸','pets','次'], ['打盹','napSec','分钟'],
+      ['推掉杯子','pushes','个'], ['起身休息','breaks','次'], ['番茄钟','focus','个'], ['互相慢眨眼','blinks','次'],
+    ];
+    let data = null, reward = PetRewards.forPet();
+
+    function summary(memory, today = new Date()) {
+      const records = memory?.days || {}, dateKey = dayKey(today), entry = records[dateKey] || {};
+      const keys = rounds(entry.keys), saved = memory?.wardrobe?.totalKeys;
+      const lifetime = Math.max(keys, Number.isFinite(saved) ? rounds(saved) :
+        Object.values(records).reduce((total, day) => total + rounds(day?.keys), 0));
+      const flags = entry.fishFlags | 0;
+      const activity = (flags & 1) + (flags & 2) + ((flags >>> 2) & 1);
+      const bond = Math.max(0, Number.isFinite(memory?.bond) ? memory.bond : 0);
+      const tier = tiers.filter(([threshold]) => bond >= threshold).length - 1;
+      const [base, label] = tiers[tier], nextTier = tiers[tier + 1];
+      const firstDay = /^\d{4}-\d{2}-\d{2}$/.test(memory?.firstMet) ? Date.parse(memory.firstMet) : NaN;
+      const together = Number.isFinite(firstDay) ? Math.max(1, (Date.parse(dateKey) - firstDay) / 86400000 + 1) : 1;
+      const weekdays = new Intl.DateTimeFormat(InkLocale.language, {weekday:'short'});
+      const week = Array.from({length:7}, (_, i) => {
+        const day = localDay(today, i - 6), date = dayKey(day);
+        return {date, name:i === 6 ? InkLocale.text('今天') : weekdays.format(day), keys:rounds(records[date]?.keys), today:i === 6};
+      });
+      return {
+        dateKey, date:today.toLocaleDateString(InkLocale.language, {month:'long', day:'numeric', weekday:'long'}),
+        fish:activity + Math.floor(lifetime / 300) - Math.floor((lifetime - keys) / 300),
+        stats:metrics.map(([title, field, unit]) => [InkLocale.text(title), rounds(field === 'napSec' ? entry[field] / 60 : entry[field]), InkLocale.text(unit)]),
+        level:InkLocale.text(label), together,
+        progress:nextTier ? (bond - base) / (nextTier[0] - base) : 1,
+        next:InkLocale.text(nextTier ? '再亲近一些就是「' + nextTier[1] + '」：多摸摸它，对它慢眨眼' : '已经是一家人了'),
+        week,
+      };
+    }
+
+    function element(tag, content) {
+      const el = document.createElement(tag);
+      if (content !== undefined) el.textContent = content;
+      return el;
+    }
+    function render() {
+      if (!data) return;
+      const s = summary(data), format = new Intl.NumberFormat(InkLocale.language);
+      byId('date').dateTime = s.dateKey;
+      byId('date').textContent = s.date;
+      byId('reward-count').textContent = format.format(s.fish);
+      byId('reward-unit').textContent = PetRewards.units(reward, s.fish);
+      byId('fish').textContent = reward.icon.repeat(Math.min(s.fish, 5)) + (s.fish > 5 ? '…' : '');
+      byId('grid').replaceChildren(...s.stats.map(([label, value, unit]) => {
+        const row = element('div'), count = element('dd', format.format(value));
+        count.append(element('small', unit));
+        row.append(element('dt', label), count);
+        return row;
+      }));
+      byId('level').textContent = s.level;
+      byId('days').textContent = InkLocale.text('认识第 ' + s.together + ' 天');
+      byId('meter').value = s.progress;
+      byId('next').textContent = s.next;
+      const high = Math.max(1, ...s.week.map(d => d.keys));
+      byId('tip').textContent = '';
+      byId('chart').replaceChildren(...s.week.map(d => {
+        const item = element('li'), plot = element('span');
+        plot.className = 'plot';
+        plot.append(element('i'));
+        item.append(plot, element('span', d.name));
+        const tip = d.date + ' · ' + format.format(d.keys);
+        item.tabIndex = 0;
+        item.setAttribute('aria-label', tip + ' ' + InkLocale.text('下'));
+        item.style.setProperty('--height', 100 * d.keys / high + '%');
+        item.onmouseenter = item.onfocus = () => { byId('tip').textContent = tip; };
+        item.onmouseleave = item.onblur = () => { byId('tip').textContent = ''; };
+        return item;
+      }));
+      byId('save').disabled = false;
+    }
+
+    window.initStats = (memory, language, system, prefs) => {
+      data = memory || {};
+      reward = PetRewards.forPet(prefs);
+      if (language) InkLocale.set(language, system);
+      render();
+    };
+    window.showPortrait = url => {
+      if (typeof url !== 'string' || !url.startsWith('data:image/png;base64,')) return;
+      const portrait = byId('portrait');
+      portrait.onload = () => { portrait.hidden = false; };
+      portrait.onerror = () => { portrait.hidden = true; };
+      portrait.src = url;
+    };
+
+    function drawCard() {
+      const s = summary(data), c = element('canvas');
+      c.width = 720; c.height = 1040;
+      const ctx = c.getContext('2d');
+      ctx.scale(2, 2);
+      const ink = '#243f38', sub = '#53675d', leaf = '#29644e';
+      const paintText = (text, x, y, size, weight, maxWidth, color = ink) => {
+        ctx.fillStyle = color;
+        ctx.font = weight + ' ' + size + 'px -apple-system,"Segoe UI","PingFang SC",sans-serif';
+        ctx.fillText(text, x, y, maxWidth);
+      };
+      const rule = y => { ctx.fillStyle = '#cfdbd0'; ctx.fillRect(20, y, 320, 1); };
+      ctx.fillStyle = '#faf8f1'; ctx.fillRect(0, 0, 360, 520);
+      paintText(InkLocale.text('今日小结'), 20, 44, 26, 700, 242);
+      paintText(s.date, 21, 65, 12, 400, 238, sub);
+      const portrait = byId('portrait');
+      if (portrait.complete && portrait.naturalWidth) {
+        const ratio = Math.min(78 / portrait.naturalWidth, 72 / portrait.naturalHeight);
+        const w = ratio * portrait.naturalWidth, h = ratio * portrait.naturalHeight;
+        ctx.drawImage(portrait, 340 - w, 43 - h / 2, w, h);
+      }
+      rule(82);
+      paintText(InkLocale.text('今天获得的奖励'), 20, 106, 13, 500, 157, sub);
+      const count = s.fish.toLocaleString(InkLocale.language);
+      paintText(count, 183, 107, 20, 700, 68);
+      const unitX = 188 + Math.min(ctx.measureText(count).width, 68);
+      paintText(PetRewards.units(reward, s.fish), unitX, 106, 13, 600, 340 - unitX);
+      for (const [i, [label, value, unit]] of s.stats.entries()) {
+        const y = 139 + 25 * i;
+        rule(y - 18);
+        paintText(label, 20, y, 13, 400, 160, sub);
+        ctx.textAlign = 'right';
+        paintText(value.toLocaleString(InkLocale.language) + ' ' + unit, 340, y, 14, 600, 158);
+        ctx.textAlign = 'left';
+      }
+      rule(302);
+      paintText(InkLocale.text('你们的关系 ·') + ' ' + s.level, 20, 327, 14, 600, 180);
+      ctx.textAlign = 'right';
+      paintText(InkLocale.text('认识第 ' + s.together + ' 天'), 340, 327, 12, 400, 138, sub);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#c0d4c2'; ctx.fillRect(20, 339, 320, 4);
+      ctx.fillStyle = leaf; ctx.fillRect(20, 339, 320 * s.progress, 4);
+      paintText(InkLocale.text('这一周的按键次数'), 20, 378, 15, 600, 315);
+      const high = Math.max(1, ...s.week.map(d => d.keys));
+      s.week.forEach((d, i) => {
+        const mid = 43 + 45.5 * i, h = 78 * d.keys / high;
+        ctx.fillStyle = d.today ? leaf : '#a9c5af';
+        ctx.fillRect(mid - 10, 473 - h, 20, h);
+        ctx.textAlign = 'center';
+        paintText(d.name, mid, 490, 11, d.today ? 700 : 400, 44, sub);
+      });
+      rule(473);
+      return c;
+    }
+
+    byId('save').onclick = async () => {
+      const portrait = byId('portrait');
+      if (portrait.src && !portrait.complete) await portrait.decode().catch(() => {});
+      const url = drawCard().toDataURL('image/png');
+      const name = '墨爪键盘猫-小结-' + dayKey(new Date()) + '.png';
+      const host = window.webkit?.messageHandlers?.stats;
+      if (host) {
+        host.postMessage({save:{name, base64:url.slice(url.indexOf(',') + 1)}});
+        byId('saved').textContent = InkLocale.text('已保存到「图片/墨爪键盘猫」文件夹');
+      } else {
+        const link = element('a');
+        link.href = url; link.download = name; link.click();
+      }
+    };
+    byId('refresh').onclick = () => {
+      const host = window.webkit?.messageHandlers?.stats;
+      if (host) host.postMessage({refresh:true});
+      else render();
+    };
+    if (new URLSearchParams(location.search).has('demo')) {
+      const today = new Date(), days = {};
+      [370,820,2517,0,3100,702,1029].forEach((keys, i) => {
+        days[dayKey(localDay(today, i - 6))] = {keys, pets:6, napSec:1320, pushes:1, breaks:2, focus:2, blinks:3, fishFlags:7};
+      });
+      initStats({firstMet:dayKey(localDay(today, -18)), bond:63, days});
+    }
+  </script>
+</body>
+</html>

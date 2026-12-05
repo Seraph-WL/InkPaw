@@ -1,0 +1,12 @@
+墨爪键盘猫个人使用版
+墨爪的早期开发版改编过 ElloboDK 的旧版 KeyCat 与 LManyy/KeyCat。当前开发工作区已替换其 Mac 和 Windows 宿主、场景骨架、动画驱动、键鼠道具、行为设置和媒体导出实现。原版本来源保留如下。
+使用的分支快照 ec35d56d6d9802878e40c2a3c6d3581a833f1d57（mac 1.1.0，win 1.1.1）。
+https://github.com/LManyy/KeyCat/tree/ec35d56d6d9802878e40c2a3c6d3581a833f1d57
+分支 README 注明仅供个人使用和内部交流，不用于商业分发。本地定制名为墨爪，图标与默认花色来自墨爪项目。
+three.js 的 MIT 许可见 web/THREE_LICENSE。Windows 宿主使用 Tauri（MIT / Apache-2.0）。
+
+墨爪的店铺插图、新款服装和摆件、宠物短鸣与双宠应答由本项目绘制、建模或合成。
+墨爪和布偶的花纹设计参考了用户提供的照片。两组狸奴的配色和捏脸参数保留 FreeSaturday 的社区分享，原帖见 https://github.com/ElloboDK/KeyCat/issues/94 。
+未内置 DeepSeek 的标志或官方插画。
+
+墨爪的十九种动画形象通过生成式绘图制作，黑白猫与布偶的特征取自用户提供的照片。蓝色大肥鱼以社区的蓝发鲸鱼娘形象 DeepSeek-chan 为参考。程序随包提供插画和本地动作数据。

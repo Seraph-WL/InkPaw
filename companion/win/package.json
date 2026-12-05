@@ -1,0 +1,12 @@
+{
+  "name": "inkpaw-win",
+  "version": "0.9.0-dev.43",
+  "private": true,
+  "scripts": {
+    "start": "tauri dev",
+    "dist": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
