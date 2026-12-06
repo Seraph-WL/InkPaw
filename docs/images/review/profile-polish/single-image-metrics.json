@@ -1,0 +1,53 @@
+{
+  "generator": "TripoSR",
+  "code_revision": "107cefdc244c39106fa830359024f6a2f1c78871",
+  "weights_sha256": "429e2c6b22a0923967459de24d67f05962b235f79cde6b032aa7ed2ffcd970ee",
+  "input": "companion/web/pet-art/inkpaw.png",
+  "input_sha256": "66900c8e64836201eece638cadde2e2a6471c1b03c8fad302563a8946405eecb",
+  "input_images": 1,
+  "foreground_ratio": 0.85,
+  "extraction_resolution": 256,
+  "density_threshold": 25,
+  "triangles": 95910,
+  "skins": 0,
+  "morph_targets": 0,
+  "glb_bytes": 10351784,
+  "ortho_alpha_bounds_px": {
+    "TripoSR · 仅输入正面原画": {
+      "0": [
+        320,
+        404
+      ],
+      "45": [
+        246,
+        404
+      ],
+      "90": [
+        140,
+        404
+      ],
+      "180": [
+        319,
+        404
+      ]
+    },
+    "墨爪 · 三视图修形后的桌宠模型": {
+      "0": [
+        723,
+        939
+      ],
+      "45": [
+        822,
+        939
+      ],
+      "90": [
+        714,
+        939
+      ],
+      "180": [
+        724,
+        939
+      ]
+    }
+  }
+}
