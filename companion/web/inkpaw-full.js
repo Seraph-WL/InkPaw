@@ -87,7 +87,7 @@
       const sole=toe.getWorldPosition(V()),p=original.get(paw).at;
       return {side:i?'R':'L',sign:i?1:-1,upper,lower,paw,toe,bind:sole,offset:sole.clone().sub(p),
         lenA:original.get(upper).at.distanceTo(original.get(lower).at),lenB:original.get(lower).at.distanceTo(p),
-        goal:V(),home:V(),from:V(),last:V(),key:null,strikeTime:-Infinity,mode:'home',age:0};
+        keyLoad:0,goal:V(),home:V(),from:V(),last:V(),key:null,strikeTime:-Infinity,mode:'home',age:0};
     });
     const zero=V(),p1=V(),p2=V(),p3=V(),dir=V(),pole=V(),elbow=V(),wrist=V(),shoulder=V();
     const qa=Q(),qb=Q(),angles=new THREE.Euler(),matrix=m4(),inverse=m4(),rotation=Q(),scale=V(1,1,1);
@@ -163,10 +163,16 @@
       const reach=limb.lenA+limb.lenB;
       const glide=Math.min(.075,Math.max(0,distance-.94*reach));
       shoulder.addScaledVector(dir,glide);distance-=glide;
-      const stretch=Math.max(1,distance/(reach*.96));
+      // Keep flexion in the loaded elbow; the shoulder girdle has already
+      // turned and moved forward over the planted paw before solving here.
+      const extension=.96-.055*limb.keyLoad;
+      const stretch=Math.max(1,distance/(reach*extension));
       const a=limb.lenA*stretch,b=limb.lenB*stretch;
       const along=clamp((a*a-b*b+distance*distance)/(2*distance),-a,a);
-      pole.set(limb.sign*.49,-.30,-.82).applyQuaternion(padRotation).addScaledVector(dir,-pole.dot(dir)).normalize();
+      // Fold back beside the ribs on an outward strike. Keep the neutral
+      // pole for the planted leg, mouse, and turns.
+      pole.set(limb.sign*(.49-1.32*limb.keyLoad),-.30-.25*limb.keyLoad,-.82-.04*limb.keyLoad);
+      pole.applyQuaternion(padRotation).addScaledVector(dir,-pole.dot(dir)).normalize();
       elbow.copy(shoulder).addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
       placeSegment(upper,shoulder,elbow,original.get(lower).at);
       placeSegment(lower,elbow,wrist,original.get(paw).at);
@@ -212,9 +218,17 @@
         limb.from.copy(limb.last);limb.age=0;limb.mode=mode;limb.key=p.key;limb.strikeTime=p.t0;
       }
       limb.age+=f.dt;
+      // The strike supplies its intended reach before the pad has travelled.
+      // Unload more slowly so lifting the wrist leads the return of the chest.
       const target=limb.goal;
+      let load=0;
       if(mode==='key'){
         K.keyboard.keyTop(p.key,target);
+        load=smooth(.50,1.20,limb.sign*(target.x-limb.home.x));
+      }
+      if(!initialized)limb.keyLoad=0;
+      limb.keyLoad+=(load-limb.keyLoad)*K.approach(load>limb.keyLoad?43:13,f.dt);
+      if(mode==='key'){
         const u=clamp((f.t-p.t0)/Math.max(.001,p.dur),0,1);
         target.lerp(limb.from,1-smooth(0,1,u));
         target.y+=.12*4*u*(1-u);
@@ -230,6 +244,7 @@
       }
     }
     const hip=original.get(pelvis).at,pivot=V(),shift=V(),base=V(),turnCenter=V();
+    let bodyLean=0,bodyForward=0;
     function pose(f,advance){
       for(const b of bones)restoreBone(b);
       if(advance)for(const leg of limbs)prepareGoal(leg,f);
@@ -238,14 +253,25 @@
       shift.set(0,0,0);
       let n=0;
       for(const leg of limbs){
-        const dx=leg.goal.x-leg.home.x,dz=leg.goal.z-leg.home.z;
+        // For a long strike the chest starts moving toward the intended cap
+        // as soon as the paw lifts, then finishes settling after contact.
+        const aim=leg.mode==='key' && leg.keyLoad>.001 ? K.keyboard.keyTop(leg.key,p2) : leg.goal;
+        const dx=aim.x-leg.home.x,dz=aim.z-leg.home.z;
         if(Math.abs(dx)+Math.abs(dz)<.025)continue;
         shift.x+=dx;shift.z+=dz;n++;
       }
       if(n>1)shift.multiplyScalar(1/n);
       const free=(1-lie)*(1-smooth(.02,.36,Math.abs(Math.sin(yaw/2))));
       const edge=smooth(.65,1.17,Math.abs(shift.x));
-      const lean=clamp(shift.x,-1.4,1.4)*free*(.15+.52*edge),forward=clamp(shift.z,0,1.4)*free*(.13+.37*edge);
+      if(advance){
+        const carrying=Math.max(limbs[0].keyLoad,limbs[1].keyLoad)>.001;
+        const blend=carrying && initialized ? K.approach(23,f.dt) : 1;
+        bodyLean+=(clamp(shift.x,-1.4,1.4)*(.15+.52*edge)-bodyLean)*blend;
+        bodyForward+=(clamp(shift.z,0,1.4)*(.13+.37*edge)-bodyForward)*blend;
+      }
+      const lean=bodyLean*free,forward=bodyForward*free;
+      const transfer=(limbs[1].keyLoad-limbs[0].keyLoad)*free;
+      const carried=Math.abs(transfer);
       const reach=Math.hypot(lean,forward);
       const pitch=.99*lie+.07*forward;
       rotation.setFromEuler(angles.set(pitch,yaw-.85*lie,-.10*lean+.60*sideRoll*lie,'YXZ'));
@@ -253,17 +279,17 @@
       base.copy(seat).add(pivot);
       // At the desk edges the haunches scoot with the shoulder while the
       // opposite sole keeps its world-space contact. Central taps stay small.
-      base.x+=(.11+.17*edge)*lean+.49*lie;
-      base.y+=-.055*reach-.20*lie+f.breathe*.34;
-      base.z+=.17*forward+(f.state.lieAt==='board'?.58:.20)*lie;
+      base.x+=(.11+.17*edge)*lean+.49*lie+.025*transfer;
+      base.y+=-.055*reach-.20*lie-.015*carried+f.breathe*.34;
+      base.z+=.17*forward+.025*carried+(f.state.lieAt==='board'?.58:.20)*lie;
       base.sub(p1.copy(pivot).applyQuaternion(rotation));
       matrix.compose(base,rotation,scale);
       body.updateWorldMatrix(true,false);
       root.matrix.copy(inverse.copy(body.matrixWorld).invert()).multiply(matrix);
       root.matrixWorldNeedsUpdate=true;
-      rotateBone(spine,.19*forward+.13*lie,lean*.10,-lean*.18);
-      rotateBone(chest,.09*forward,lean*.10,-lean*.11);
-      rotateBone(neck,-.23*forward-.45*lie,0,lean*.26);
+      rotateBone(spine,.19*forward+.13*lie+.08*carried,lean*.10,-lean*.18-.10*transfer);
+      rotateBone(chest,.09*forward+.12*carried,lean*.10-.25*transfer,-lean*.11);
+      rotateBone(neck,-.23*forward-.45*lie-.18*carried,.18*transfer,lean*.26+.12*transfer);
       rotateBone(head,-.30-.06*f.gaze[1]-.42*lie+.14*f.sleep+.16*f.open,
         f.headYaw*.60+lead, K.cat.head.rotation.z*.72+lean*.23-.20*sideRoll*lie);
       for(const [i,ear] of earBones.entries()){

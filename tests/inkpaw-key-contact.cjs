@@ -30,9 +30,16 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         }
         const pos=node=>xy(node.getWorldPosition(K.V()));
         const home=toes.map(pos), shoulderStart=shoulders.map(pos);
+        const head=model.getObjectByName('Head');
+        let previousHead=pos(head), maxHeadStep=0;
         cat.key(code,true);
         let ticks=0;
-        while(!cap.down && ticks<16){cat.step(1/60);ticks++;}
+        while(!cap.down && ticks<16){
+          cat.step(1/60);ticks++;
+          const headNow=pos(head);
+          maxHeadStep=Math.max(maxHeadStep,headNow.distanceTo(previousHead));
+          previousHead=headNow;
+        }
         const paws=cat.inspect().paws;
         const side=paws.L.key===code?0:paws.R.key===code?1:-1;
         if(side<0)throw Error('No striking limb for '+code);
@@ -41,13 +48,18 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         const error=xy(pad).distanceTo(xy(target));
         let support=pos(toes[1-side]).distanceTo(home[1-side]);
         const shoulderTravel=pos(shoulders[side]).distanceTo(shoulderStart[side]);
+        const suffix=side===0?'R':'L';
+        const elbow=pos(model.getObjectByName('ForeLower.'+suffix));
+        const upper=pos(shoulders[side]).sub(elbow).normalize();
+        const forearm=pos(model.getObjectByName('ForePaw.'+suffix)).sub(elbow).normalize();
+        const elbowAngle=Math.acos(THREE.MathUtils.clamp(upper.dot(forearm),-1,1))*180/Math.PI;
         const down=!!cap.down;
         cat.key(code,false);
         for(let f=0;f<55;f++){
           cat.step(1/60);
           support=Math.max(support,pos(toes[1-side]).distanceTo(home[1-side]));
         }
-        rows.push({code,ticks,down,error,support,shoulderTravel,returned:pos(toes[side]).distanceTo(home[side]),up:!cap.down});
+        rows.push({code,ticks,down,error,support,shoulderTravel,elbowAngle,maxHeadStep,returned:pos(toes[side]).distanceTo(home[side]),up:!cap.down});
       }
       return rows;
     });
@@ -58,6 +70,9 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       assert(r.support<3,r.code+' support paw slid '+r.support+' px');
       assert(r.returned<3,r.code+' did not plant its paw again');
     }
-    assert(rows.find(r=>r.code==='F1').shoulderTravel>1,'shoulder did not participate in the far reach');
+    const far=rows.find(r=>r.code==='F1');
+    assert(far.shoulderTravel>10,'shoulder did not participate in the far reach');
+    assert(far.maxHeadStep<24,'head lunged in a single frame during the reach');
+    assert(far.elbowAngle>115 && far.elbowAngle<150,'far reach lost the visible bend at contact');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
