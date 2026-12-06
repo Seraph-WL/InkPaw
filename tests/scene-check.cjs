@@ -1,6 +1,6 @@
 // Node + Playwright. Use CHROME_PATH to run the installed browser and PLAYWRIGHT_MODULE
 // for an existing playwright installation. No systemwide input or network is needed.
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
 const path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});

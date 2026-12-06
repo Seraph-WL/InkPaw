@@ -15,7 +15,7 @@ enum ReviewError: Error { case missing(String) }
         defer { prefs.removePersistentDomain(forName: suite) }
         let host = AppDelegate(defaults: prefs)
         host.statusReports = false
-        let pet = CatPanel(app: host, index: 0)
+        let pet = CatPanel(app: host, index: 0, webDirectory: page.deletingLastPathComponent())
         host.cats = [pet]
         let view = pet.webView
         pet.panel.setFrame(NSRect(x:40,y:40,width:360,height:368), display:true)

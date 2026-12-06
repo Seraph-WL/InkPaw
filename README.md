@@ -6,7 +6,11 @@
 
 当前开发版为 `0.9.0-dev.44`，首个正式版计划为 `1.0.0`。墨爪使用全身 Blender 骨骼模型，运行时从本机加载。
 
-可以在 Blender 中打开[墨爪源模型](assets/blender/inkpaw-full.blend)调整网格、骨骼、表情和贴图。桌宠使用[导出的 GLB](companion/web/pet-art/inkpaw-full.glb)。修改模型并导出到这个位置后，运行 `python3 tools/embed-inkpaw-glb.py` 同步离线加载资源。
+可以在 Blender 中打开[墨爪源模型](assets/blender/inkpaw-full.blend)调整网格、骨骼、表情和贴图。桌宠使用[导出的 GLB](companion/web/pet-art/inkpaw-full.glb)。选择墨爪时才读取这个二进制文件。重新导出后，运行 `python3 tests/full-figure-review/check-export.py` 检查面数、骨骼、表情与内嵌的 1024 × 1024 贴图。
+
+浏览器调试可在仓库根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1 --directory companion/web`，然后打开 `http://127.0.0.1:8000/index.html?dev`。macOS 面板和设置预览由 WKURLSchemeHandler 读取包内唯一的 GLB，Windows 使用应用自身的资源地址。独立 WebKit 性能探针可用 `tests/run-wk-scene.sh tests/desk-perf-wk.swift companion/web/index.html` 启动。
+
+其他使用 Playwright 的本地录制脚本可在单独的 Node 进程使用 `NODE_OPTIONS="--require=$PWD/tests/chromium-file-scene.cjs"`。测试适配器仅向本地页面提供当前模型文件。`PLAYWRIGHT_MODULE` 可指定录制脚本使用的 Playwright 安装，`INKPAW_TEST_WEB` 可指向待测版本的 `companion/web`。
 
 ## 第一次使用
 

@@ -864,5 +864,6 @@
     portraitRoots:[body,...tail.meshes,...tail.rims,...speciesParts.fins,K.scene.getObjectByName('petTailTip'),...outlineParts],
     dragMeshes:[bodyMesh,tail.body,...arms.flatMap(arm=>[arm.limb.body,arm.paw]),...speciesParts.fins,...hind],
   };
-  setLook({});
+  // Native panels and the embedded preview receive the selected coat from their host.
+  if (!window.inkPawWaitForCoat && !K.deskPreview) setLook({});
 })();

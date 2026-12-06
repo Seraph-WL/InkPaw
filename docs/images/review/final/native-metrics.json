@@ -1,0 +1,112 @@
+{
+  "F1": {
+    "frames": 66,
+    "visible_skin_range": [
+      16,
+      16
+    ],
+    "contacts": [
+      {
+        "frame": 9,
+        "toe": "ToeContact.L",
+        "marker_error_px": 0.0,
+        "marker_error_world": 0.0,
+        "surface_error_px": 0.14748087257267845,
+        "surface_error_world": 0.0015145052808870976,
+        "nearest_mesh": "Foreleg.L"
+      }
+    ],
+    "first_down_after_ms": 33.3,
+    "recovery": {
+      "max_step_px": 9.42,
+      "pad_travel_px": 95.16,
+      "pad_rest_error_px": 0.0,
+      "support_max_drift_px": 0.0
+    }
+  },
+  "Numpad1": {
+    "frames": 66,
+    "visible_skin_range": [
+      16,
+      16
+    ],
+    "contacts": [
+      {
+        "frame": 9,
+        "toe": "ToeContact.R",
+        "marker_error_px": 0.0,
+        "marker_error_world": 0.0,
+        "surface_error_px": 0.1289688843566365,
+        "surface_error_world": 0.0013562660267605615,
+        "nearest_mesh": "Foreleg.R"
+      }
+    ],
+    "first_down_after_ms": 33.3,
+    "recovery": {
+      "max_step_px": 6.49,
+      "pad_travel_px": 70.01,
+      "pad_rest_error_px": 0.0,
+      "support_max_drift_px": 0.0
+    }
+  },
+  "mouse": {
+    "frames": 200,
+    "visible_skin_range": [
+      16,
+      16
+    ],
+    "contacts": [
+      {
+        "frame": 44,
+        "toe": "ToeContact.R",
+        "marker_error_px": 0.0,
+        "marker_error_world": 0.0,
+        "surface_error_px": 0.12868204852237874,
+        "surface_error_world": 0.0013562660267605615,
+        "nearest_mesh": "Foreleg.R"
+      },
+      {
+        "frame": 71,
+        "toe": "ToeContact.R",
+        "marker_error_px": 0.0,
+        "marker_error_world": 0.0,
+        "surface_error_px": 0.1287571227839076,
+        "surface_error_world": 0.0013562660267606719,
+        "nearest_mesh": "Foreleg.R"
+      },
+      {
+        "frame": 108,
+        "toe": "ToeContact.R",
+        "marker_error_px": 0.0,
+        "marker_error_world": 0.0,
+        "surface_error_px": 0.12997139496516305,
+        "surface_error_world": 0.0013562660267608436,
+        "nearest_mesh": "Foreleg.R"
+      }
+    ]
+  },
+  "sleep": {
+    "frames": 206,
+    "visible_skin_range": [
+      16,
+      16
+    ],
+    "sleep_sample_range": [
+      0,
+      0.6978026335996443
+    ]
+  },
+  "turn": {
+    "frames": 505,
+    "visible_skin_range": [
+      16,
+      16
+    ],
+    "max_pelvis_yaw_deg": 180,
+    "final_pelvis_yaw_deg": 0,
+    "fore_toe_y_range": [
+      0.022,
+      0.1241
+    ]
+  }
+}

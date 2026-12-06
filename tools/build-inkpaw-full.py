@@ -6,7 +6,6 @@ The third coordinate is depth toward the front camera, also in portrait pixels.
 """
 import math
 import os
-import runpy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -24,7 +23,7 @@ INK = np.array([26, 20, 23])
 CREAM = np.array([250, 245, 244])
 OUTLINE = np.array([26, 21, 22])
 PORTRAIT = np.asarray(Image.open(SOURCE).convert("RGBA"))
-ATLAS = Image.new("RGB", (2048, 2048), tuple(INK))
+ATLAS = Image.new("RGB", (1024, 1024), tuple(INK))
 TILES = {}
 LAYOUT = [4, 4, 0]
 OBJECTS = []
@@ -387,7 +386,7 @@ BIB = [(303,78),(325,111.5),(347,145),(370,171.24),(405,190),
        (899,-143)]
 
 
-def loft(name,rows,width,height,sides=72):
+def loft(name,rows,width,height,sides):
     low,high=rows[0][0],rows[-1][0]
     def row(s):return low+s*(high-low)
     def at(s,q):
@@ -406,7 +405,25 @@ def loft(name,rows,width,height,sides=72):
             # Give the seated hip depth under the loin, tapering into the hock.
             depth-=19*math.exp(-((row(s)-758)/122)**2)*max(0,-math.cos(q))**2
         return x,row(s),depth
-    bands=sorted(set([(r[0]-low)/(high-low) for r in rows]+list(np.linspace(0,1,max(8,int((high-low)/11))))))
+    # Keep contour inflections and camera-facing depth landmarks. Linear spans
+    # need fewer rings than curved parts of a paw, cheek or shoulder.
+    heights = sorted({r[0] for r in rows} | (
+        {r[0] for r in NAPE} if name == 'Head' else
+        {r[0] for r in WITHERS+BIB} if name == 'Torso' else set()))
+    samples = np.asarray([[*at((y-low)/(high-low),q)] for y in heights
+                          for q in (0, math.pi/2, math.pi, -math.pi/2)]).reshape(len(heights),-1)
+    def contours(first,last):
+        if last-first < 2:
+            return [first,last]
+        span = np.asarray(heights[first+1:last]) - heights[first]
+        t = (span/(heights[last]-heights[first]))[:,None]
+        err = np.max(abs(samples[first+1:last] - (samples[first]*(1-t)+samples[last]*t)),axis=1)
+        k = int(err.argmax())
+        if err[k] < (3.4 if name == 'Head' else 5.0):
+            return [first,last]
+        mid = first+1+k
+        return contours(first,mid)[:-1] + contours(mid,last)
+    bands=[(heights[i]-low)/(high-low) for i in contours(0,len(heights)-1)]
     return tube(name,bands,sides,at,lambda s:weights(name,row(s)),width,height,
                 lambda u,v:body_color(name,rows,u,v))
 
@@ -448,7 +465,19 @@ def make_tail():
         # A restrained second charcoal tone describes the upper curl on black fur.
         ridge=smooth(-.22,.62,-np.sin(q))*smooth(.015,.12,v)*(1-smooth(.32,.56,v))
         return brush(base+ridge[...,None]*np.array([16,14,15]), TAIL_BASE, (56,43,47))
-    return tube('Tail',np.linspace(0,1,91),48,at,weight,224,240,paint)
+    return tube('Tail',np.linspace(0,1,len(TAIL)),12,at,weight,112,120,paint)
+
+
+def feature_depth(x,y):
+    # Fit the face details to the exported facets. A smooth analytic socket
+    # can sit behind a chord of the low-resolution head and hide the iris.
+    xs,ys = np.broadcast_arrays(x,y)
+    depths = []
+    for px,py in zip(xs.flat,ys.flat):
+        hit = HEAD_SURFACE.ray_cast(point(px,py,500), (0,1,0))[0]
+        depths.append(-hit.y*SCALE if hit is not None else head_surface(px,py))
+    values = np.array(depths).reshape(xs.shape)
+    return values.item() if values.ndim == 0 else values
 
 
 def eye_deform(x, y, box, kind):
@@ -478,18 +507,20 @@ def eye_keys(ob, pixels, box, depth):
         key=ob.shape_key_add(name=kind,from_mix=False)
         key.value=0
         x,y=eye_deform(xs,ys,box,kind)
-        z=head_surface(x,y)+depth
+        z=feature_depth(x,y)+depth
         coords=np.column_stack(((x-350)/SCALE,-z/SCALE,(976-y)/SCALE)).astype('f')
         key.data.foreach_set('co',coords.ravel())
 
 
 def iris_mesh(side,box):
-    # Clip the illustrator's golden crescent against a one-pixel grid. Its inner
+    # Clip the illustrator's golden crescent against a four-pixel grid. Its inner
     # contour surrounds the black pupil; a separate opaque color material can
     # be edited without a shader patch or affecting the catchlight.
     x0,y0,x1,y1=box
     src=PORTRAIT[y0:y1+1,x0:x1+1,:3].astype(float)
-    mask=np.minimum(src[:,:,0]-src[:,:,2]-35,src[:,:,1]-74)
+    xs = np.unique(np.r_[np.arange(0,x1-x0,4),x1-x0])
+    ys = np.unique(np.r_[np.arange(0,y1-y0,4),y1-y0])
+    mask=np.minimum(src[:,:,0]-src[:,:,2]-35,src[:,:,1]-74)[np.ix_(ys,xs)]
     lookup={};pixels=[];faces=[]
     def index(p):
         key=(round(p[0],4),round(p[1],4))
@@ -498,8 +529,8 @@ def iris_mesh(side,box):
         return lookup[key]
     for i,j in zip(*np.where(np.maximum.reduce([mask[:-1,:-1],mask[1:,:-1],
                                                  mask[:-1,1:],mask[1:,1:]])>=0)):
-        corners=[(x0+j,y0+i,mask[i,j]),(x0+j,y0+i+1,mask[i+1,j]),
-                 (x0+j+1,y0+i+1,mask[i+1,j+1]),(x0+j+1,y0+i,mask[i,j+1])]
+        corners=[(x0+xs[j],y0+ys[i],mask[i,j]),(x0+xs[j],y0+ys[i+1],mask[i+1,j]),
+                 (x0+xs[j+1],y0+ys[i+1],mask[i+1,j+1]),(x0+xs[j+1],y0+ys[i],mask[i,j+1])]
         points=[]
         for a,b in zip(corners,corners[1:]+corners[:1]):
             if a[2]>=0:points.append(a[:2])
@@ -509,11 +540,11 @@ def iris_mesh(side,box):
         ids=list(dict.fromkeys(index(p) for p in points))
         if len(ids)>=3:faces.append(ids)
     xx,yy=np.array(pixels).T
-    verts=[point(x,y,d) for x,y,d in zip(xx,yy,head_surface(xx,yy)+1.8)]
+    verts=[point(x,y,d) for x,y,d in zip(xx,yy,feature_depth(xx,yy)+2.8)]
     ob=mesh_object('Iris.'+side,verts,faces,[[(.5,.5)]*len(f) for f in faces],
                    [{'Head':1}]*len(verts))
     ob.data.materials[0]=IRIS_MATERIAL
-    eye_keys(ob,pixels,box,1.8)
+    eye_keys(ob,pixels,box,2.8)
 
 
 def face_patch(name, box, target):
@@ -525,21 +556,21 @@ def face_patch(name, box, target):
             gold=smooth(22,58,col[:,:,0]-col[:,:,2])*smooth(58,95,col[:,:,1])
             col=mix(col,INK,gold)
         return col
-    tile(name, int(x1-x0)*2, int(y1-y0)*2,paint)
+    tile(name, int(x1-x0), int(y1-y0),paint)
     verts,faces,coords,deform=[],[],[],[]
-    nx,ny=(44,32) if target=='Blink' else (28,18)
+    nx,ny=(16,10) if target=='Blink' else (14,6)
     pixels=[]
     for j in range(ny+1):
         for i in range(nx+1):
             x=x0+(x1-x0)*i/nx;y=y0+(y1-y0)*j/ny
             pixels.append((x,y))
-            verts.append(point(x,y,head_surface(x,y)+1.25))
+            verts.append(point(x,y,feature_depth(x,y)+1.25))
             if target=='Blink':
                 # As the lids meet, the eye becomes a slightly arched ink line.
                 yn=y0+.60*(y1-y0)+3*((2*i/nx-1)**2)+.016*(y-(y0+y1)/2)
             else:
                 yn=y+6*math.sin(j/ny*math.pi)*math.sin(i/nx*math.pi)
-            deform.append(point(x,yn,head_surface(x,yn)+1.5))
+            deform.append(point(x,yn,feature_depth(x,yn)+1.5))
     for j in range(ny):
         for i in range(nx):
             a=j*(nx+1)+i
@@ -547,7 +578,7 @@ def face_patch(name, box, target):
             coords.append([uv(name,s/nx,t/ny) for s,t in [(i,j),(i,j+1),(i+1,j+1),(i+1,j)]])
     if target=='Open':
         # A shallow, curved mouth cavity unfolds underneath the lower lip.
-        tile("Oral cavity",48,48,lambda u,v:mix(
+        tile("Oral cavity",24,24,lambda u,v:mix(
            np.array([49,29,36]),np.array([180,113,116]),smooth(.55,.91,v)))
         center=len(verts)
         for radius in (0,.55,1):
@@ -556,8 +587,8 @@ def face_patch(name, box, target):
                 x=355+radius*11*math.cos(angle)
                 yc=309+radius*.18*math.sin(angle)
                 yo=310+radius*7*math.sin(angle)
-                verts.append(point(x,yc,head_surface(x,yc)+1.7))
-                deform.append(point(x,yo,head_surface(x,yo)+2.3))
+                verts.append(point(x,yc,feature_depth(x,yc)+1.7))
+                deform.append(point(x,yo,feature_depth(x,yo)+2.3))
         def oral_uv(rad,k):
             return uv("Oral cavity",.5+.48*rad*math.cos(TAU*k/32),.5+.48*rad*math.sin(TAU*k/32))
         for k in range(32):
@@ -692,7 +723,7 @@ def camera():
 
 
 def build():
-    global MATERIAL, IRIS_MATERIAL, RIG
+    global MATERIAL, IRIS_MATERIAL, RIG, HEAD_SURFACE
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version=0
     MATERIAL=bpy.data.materials.new("InkPaw • illustrated coat")
@@ -713,13 +744,16 @@ def build():
     IRIS_MATERIAL.node_tree.links.new(color.outputs[0],iris_out.inputs["Surface"])
     tex=nodes.new("ShaderNodeTexImage");tex.location=(-440,40)
     MATERIAL.node_tree.links.new(tex.outputs['Color'],output.inputs['Surface'])
-    loft('Head',HEAD,1280,326,144)
-    loft('Torso',CHEST,768,460,104)
+    from mathutils.bvhtree import BVHTree
+    head=loft('Head',HEAD,640,163,24)
+    HEAD_SURFACE=BVHTree.FromPolygons([v.co for v in head.data.vertices],
+                                      [p.vertices[:] for p in head.data.polygons])
+    loft('Torso',CHEST,384,230,16)
     for s in ('R','L'):
-        loft('Ear.'+s,EARS[s],280,106)
-        loft('Foreleg.'+s,FORE[s],384,432,80)
-        loft('Haunch.'+s,HAUNCH[s],320,300,72)
-        loft('HindPaw.'+s,FEET[s],340,118,80)
+        loft('Ear.'+s,EARS[s],140,53,12)
+        loft('Foreleg.'+s,FORE[s],192,216,12)
+        loft('Haunch.'+s,HAUNCH[s],160,150,12)
+        loft('HindPaw.'+s,FEET[s],170,59,12)
     make_tail()
     face_patch('Eye.R',(237,190,327,254),'Blink')
     face_patch('Eye.L',(382,190,473,254),'Blink')
@@ -751,8 +785,6 @@ def build():
        export_format='GLB',export_animations=False,export_cameras=False,
        export_lights=False,export_yup=True,export_extras=True,export_morph=True,
        export_image_format='AUTO',export_vertex_color='NONE')
-    embed=ROOT/'tools/embed-inkpaw-glb.py'
-    if embed.exists():runpy.run_path(str(embed),run_name='__main__')
     if os.environ.get("INKPAW_RENDER"):
         bpy.context.scene.render.filepath=os.environ['INKPAW_RENDER']
         bpy.ops.render.render(write_still=True)

@@ -5,10 +5,18 @@
   const Q = () => new THREE.Quaternion();
   const m4 = () => new THREE.Matrix4();
   const upright = V(0,1,0);
-  function loadFigure() {
-    const raw = atob(window.INKPAW_FULL_GLB);
-    const bytes = new Uint8Array(raw.length);
-    for (let i=0;i<raw.length;i++) bytes[i] = raw.charCodeAt(i);
+  async function loadFigure() {
+    const url = window.inkPawModelURL || 'pet-art/inkpaw-full.glb';
+    const bytes = await new Promise((resolve,reject)=>{
+      // Read the binary directly. Chromium's isolated file fixtures use local XHR.
+      const request = new XMLHttpRequest();
+      request.open('GET', url);
+      request.responseType = 'arraybuffer';
+      request.onload = ()=>request.response?.byteLength && (request.status === 0 || request.status === 200)
+        ? resolve(request.response) : reject(new Error('InkPaw GLB status '+request.status));
+      request.onerror = ()=>reject(new Error('Could not read '+url));
+      request.send();
+    });
     const loader = new THREE.GLTFLoader();
     // The atlas is an embedded PNG. Image elements can read its local blob under
     // the panel's img-src policy, including on WebKit versions without ImageBitmap.
@@ -16,7 +24,7 @@
       parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
       return {name:'InkPawEmbeddedAtlas'};
     });
-    return new Promise((resolve,reject)=>loader.parse(bytes.buffer,'',gltf=>resolve(gltf.scene),reject));
+    return new Promise((resolve,reject)=>loader.parse(bytes,'',gltf=>resolve(gltf.scene),reject));
   }
 
   function buildFigure(scene,body,hats,collar) {
@@ -593,9 +601,9 @@
   }
 
   K.createPetFigure=(head,body,original,hats,collar,onVisible)=>{
-    const painted=K.createPaintedPet(head,body,original,hats,collar,onVisible);
+    let painted;
     const deskZ=K.keyboard.group.position.z;
-    let selected=false,disposed=false,figure=null,load=null,pending=null,look=null;
+    let selected=false,disposed=false,figure=null,load=null,look=null;
     function activate(){
       K.keyboard.group.position.z=deskZ-.36;
       figure.attach();figure.colors(look);original.visible=false;
@@ -605,32 +613,31 @@
     function select(id,state){
       look=state;
       if(id!=='inkpaw'){
-        if(selected){selected=false;K.keyboard.group.position.z=deskZ;pending=null;figure?.detach();original.visible=true;onVisible(false);}
+        if(selected){selected=false;K.keyboard.group.position.z=deskZ;figure?.dispose();figure=null;original.visible=true;onVisible(false);}
+        painted ??= K.createPaintedPet(head,body,original,hats,collar,onVisible);
         painted.select(id,state);return;
       }
-      if(selected){figure?.colors(state);return;}
-      selected=true;painted.select('',state);
+      if(selected && (figure || load)){figure?.colors(state);return;}
+      selected=true;painted?.select('',state);
       original.visible=false;onVisible(true,null,true);
-      if(figure){activate();return;}
       if(!load)load=loadFigure().then(scene=>{
-        figure=buildFigure(scene,body,hats,collar);
-        if(disposed)figure.dispose();else if(selected)activate();
+        if(disposed || !selected)return;
+        figure=buildFigure(scene,body,hats,collar);activate();
       }).catch(error=>{
         console.error('墨爪全身模型加载失败',error);
         if(selected){original.visible=true;onVisible(false);}
-      }).finally(()=>{load=null;pending=null;});
-      pending=load;
+      }).finally(()=>{load=null;});
     }
-    const api={select,angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)K.keyboard.group.position.z=deskZ;figure?.dispose();painted.dispose();},
-      get mesh(){return selected?figure?.root:painted.mesh;},
-      get id(){return selected?'inkpaw':painted.id;},
-      get pending(){return selected?pending:painted.pending;},
-      get rolling(){return selected?0:painted.rolling;},
-      get hitMeshes(){return selected?figure?.surfaces:painted.hitMeshes;},
-      get attachmentAnchors(){return selected?null:painted.attachmentAnchors;}};
+    const api={select,angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)K.keyboard.group.position.z=deskZ;figure?.dispose();painted?.dispose();},
+      get mesh(){return selected?figure?.root:painted?.mesh;},
+      get id(){return selected?'inkpaw':painted?.id;},
+      get pending(){return selected?load:painted?.pending;},
+      get rolling(){return selected?0:painted?.rolling;},
+      get hitMeshes(){return selected?figure?.surfaces:painted?.hitMeshes;},
+      get attachmentAnchors(){return selected?null:painted?.attachmentAnchors;}};
     for(const name of ['animate','outerKeyLoad','fitGarment','playPad','mouthPosition','prepareRest','prepareSide','restPaw',
       'turnFrame','eyeCenter','groomContact','tailImpact','speechAnchor','angerLandmarks','screenBounds','hitRegion'])
-      api[name]=(...args)=>selected?figure?.[name]?.(...args):painted[name](...args);
+      api[name]=(...args)=>selected?figure?.[name]?.(...args):painted?.[name](...args);
     return api;
   };
 })();
