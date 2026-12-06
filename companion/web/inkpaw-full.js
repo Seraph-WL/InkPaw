@@ -468,7 +468,7 @@
     }
     function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0){
       const {upper,lower,paw}=limb;
-      orientPad(yawAngle,limb.padPitch*(1-tuck));
+      orientPad(yawAngle,mix(limb.padPitch,-.48,tuck));
       upper.getWorldPosition(shoulder);
       wrist.copy(goal).sub(p1.copy(limb.offset).applyQuaternion(padRotation));
       dir.subVectors(wrist,shoulder);
@@ -496,10 +496,13 @@
         // The elbow can rotate on a circle about the shoulder–wrist axis.
         // Pick its low point beside the ribs while keeping the pad planted.
         const up=p1.copy(upright).addScaledVector(dir,-dir.y).normalize();
-        const sideways=p2.crossVectors(dir,up);
-        const support=Math.max(goal.y,K.keyboard.surfaceAt(elbowCenter.x,elbowCenter.z))+.075;
+        // Keep the caudal branch from the chest-down pose through the
+        // shoulder roll. Reselecting the nearest branch at each frame
+        // can flip the elbow across the whole shoulder–wrist axis.
+        const sideways=p2.crossVectors(up,dir);
+        const support=K.keyboard.surfaceAt(elbowCenter.x,elbowCenter.z)+.11;
         const height=clamp((support-elbowCenter.y)/(radius*up.y),-1,1);
-        const lateral=Math.sign(sideways.dot(pole))*Math.sqrt(1-height*height);
+        const lateral=Math.sqrt(1-height*height);
         pole.lerp(up.multiplyScalar(height).addScaledVector(sideways,lateral),tuck).normalize();
       }
       elbow.copy(elbowCenter).addScaledVector(pole,radius);
@@ -620,7 +623,7 @@
       return smooth(late?.5:0,late?1:.5,phase-beat);
     }
     function plantHind(leg,amount,turning,stance){
-      const {upper,lower,paw,a,b}=leg;
+      const {paw}=leg;
       let footYaw=0,lift=0;
       if(turning){
         const u=turnStep(leg.side>0);
@@ -638,6 +641,10 @@
         heelGoal.x-=.16*step;lift+=.05*Math.sin(Math.PI*step);
       }
       heelGoal.y+=lift;
+      solveHind(leg,amount,footYaw,1);
+    }
+    function solveHind(leg,amount,footYaw,soleBlend){
+      const {upper,lower,paw,a,b}=leg;
       paw.getWorldPosition(wrist).lerp(heelGoal,amount);
       upper.getWorldPosition(shoulder);
       dir.subVectors(wrist,shoulder);
@@ -651,7 +658,8 @@
       placeSegment(lower,elbow,wrist,original.get(paw).at);
       lower.updateWorldMatrix(true,false);
       soleRotation.setFromAxisAngle(upright,footYaw).multiply(original.get(paw).world);
-      segmentMatrix.compose(wrist,soleRotation,scale);
+      paw.getWorldQuaternion(qb).slerp(soleRotation,soleBlend);
+      segmentMatrix.compose(wrist,qb,scale);
       paw.matrix.copy(inverse.copy(lower.matrixWorld).invert()).multiply(segmentMatrix);
       paw.matrixAutoUpdate=false;paw.matrixWorldNeedsUpdate=true;
     }
@@ -700,14 +708,14 @@
       const reach=Math.hypot(lean,forward);
       const reachPitch=clamp(.31*forward+.17*carried,0,Math.PI/18);
       const reachYaw=clamp(.20*lean-.25*transfer,-Math.PI/12,Math.PI/12);
-      const pitch=.77*lie;
-      rotation.setFromEuler(angles.set(pitch,yaw-.87*lie,-.10*lean+.60*sideRoll*lie,'YXZ'));
+      const pitch=.97*lie;
+      rotation.setFromEuler(angles.set(pitch,yaw-.98*lie,-.10*lean+.43*sideRoll*lie,'YXZ'));
       pivot.copy(hip);pivot.z+=.49*(1-lie);
       base.copy(seat).add(pivot);
       // At the desk edges the haunches scoot with the shoulder while the
       // opposite sole keeps its world-space contact. Central taps stay small.
       base.x+=(.11+.17*edge+.08*mouseLoad)*lean+.63*lie+.025*transfer;
-      base.y+=-.055*reach-.16*lie-.015*carried+f.breathe*.34;
+      base.y+=-.055*reach+(.095+.04*sideRoll)*lie-.015*carried+f.breathe*.34;
       base.z+=.17*forward+.025*carried+(f.state.lieAt==='board'?.58:-.17)*lie;
       base.sub(p1.copy(pivot).applyQuaternion(rotation));
       matrix.compose(base,rotation,scale);
@@ -723,7 +731,7 @@
       const watchLean=watching ? .065*f.headYaw*free : 0;
       spine.position.add(p1.set(watchLean+rubLean+.18*lean*mouseLoad,rubLift,0).applyQuaternion(pelvisRestInverse));
       const chestShare=.55*(1-mouseLoad);
-      rotateBone(spine,(1-chestShare)*reachPitch-.26*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
+      rotateBone(spine,(1-chestShare)*reachPitch-.085*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
       rotateBone(chest,chestShare*reachPitch,chestShare*reachYaw+.40*lie,-lean*.11*(1-mouseLoad));
       rotateBone(neck,-.23*forward+(-.30+.30*f.sleep)*lie-.18*carried,.31*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
       rotateBone(head,-.30-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
@@ -732,7 +740,7 @@
         // Keep the resting face directed toward the desk viewer as the torso
         // settles obliquely behind it. Blend from the animated head rotation.
         head.parent.getWorldQuaternion(qa).invert();
-        qb.setFromEuler(angles.set(-.16+.24*f.sleep+.03*f.open,yaw-.06,-.045,'YXZ'));
+        qb.setFromEuler(angles.set(-.12+.27*f.sleep+.03*f.open,yaw-.06,-.045-.095*sideRoll,'YXZ'));
         qa.multiply(qb).multiply(original.get(head).world);
         head.quaternion.slerp(qa,lie);
       }
@@ -752,21 +760,37 @@
         const wave=Math.sin(f.t*1.7-i*.46)*(1-.91*lie);
         rotateBone(b,.045*wave+.12*f.lift+(i===1?-.05:0)*lie,.075*wave+(i>1?-.09:.08)*lie+.13*sweep*(i/4),-.04*wave+(i>1?-.05:-.06)*lie);
       }
+      if(lie>0){
+        // Roll the curl forward around the first bend, leaving the tail
+        // root on the pelvis. The tip can breathe beside the folded hock.
+        const bend=tail[1];
+        bend.parent.getWorldQuaternion(qa);
+        dir.set(Math.cos(yaw),0,-Math.sin(yaw)).applyQuaternion(qa.invert());
+        bend.quaternion.premultiply(qb.setFromAxisAngle(dir,(.79+.15*sideRoll)*lie));
+      }
       const turning=Math.abs(Math.sin(yaw/2))>.0001;turnCenter.copy(pivot).add(seat);
       if(!turning && lie<.001)fitContacts(f);
-      if(lie<.001 && !gesture){
+      if(lie>=.001){
+        for(const leg of hindLimbs){
+          leg.paw.getWorldPosition(heelGoal);
+          heelGoal.x-=.10;
+          heelGoal.z+=.12;
+          heelGoal.y=K.keyboard.surfaceAt(heelGoal.x,heelGoal.z)+original.get(leg.paw).at.y;
+          solveHind(leg,lie,yaw-.98*lie,lie);
+        }
+      }else if(!gesture){
         const weight=turning?1:clamp(Math.max(mouseSupport/.88,reach*12),0,1);
         if(weight>0.001)for(const leg of hindLimbs)plantHind(leg,weight,turning,hindStance);
       }
       for(const [i,leg] of limbs.entries()){
         const goal=p3.copy(leg.goal);
-        let footYaw=leg.padYaw*(1-lie)-leg.sign*.25*lie;
+        let footYaw=leg.padYaw*(1-lie)-leg.sign*.68*lie;
         if(lie>.0001){
           // Plant the pads under the live chin, slightly staggered in depth.
           mouth.getWorldPosition(p2);
-          p2.x+=leg.sign*.123;
-          p2.z+=-.15-leg.sign*.060;
-          p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.036+(i===0?.028:0);
+          p2.x+=leg.sign*.111+.055*sideRoll;
+          p2.z+=-.015-leg.sign*.042;
+          p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.024+(i===0?.018:0);
           goal.lerp(p2,lie);
         }
         if(turning){
