@@ -131,7 +131,7 @@
       const sole=toe.getWorldPosition(V()),p=original.get(paw).at;
       return {side:i?'R':'L',sign:i?1:-1,upper,lower,paw,toe,bind:sole,offset:sole.clone().sub(p),
         lenA:original.get(upper).at.distanceTo(original.get(lower).at),lenB:original.get(lower).at.distanceTo(p),
-        keyLoad:0,padYaw:0,brace:0,goal:V(),home:V(),from:V(),last:V(),key:null,strikeTime:-Infinity,mode:'home',age:0};
+        keyLoad:0,padYaw:0,padPitch:0,brace:0,goal:V(),home:V(),from:V(),last:V(),key:null,strikeTime:-Infinity,mode:'home',age:0};
     });
     const hindLimbs=['R','L'].map((side,i)=>{
       const [upper,lower,paw]=['HindUpper','HindLower','HindPaw'].map(name=>req(name+'.'+side));
@@ -145,7 +145,10 @@
     // The feet brace on the lip of the enclosure behind the nearest key row.
     const homePad=(limb,out)=>{
       out.copy(limb.bind).add(seat);
-      if(K.keyboard.group.visible)K.keyboard.rearLip(out.x,out);
+      if(K.keyboard.group.visible){
+        K.keyboard.rearLip(out.x,out);
+        out.z-=.032; // Leave room for the leading edge of the resting paw.
+      }
       else out.y=.005;
       return out;
     };
@@ -377,6 +380,9 @@
       bone.matrixAutoUpdate=false;bone.matrixWorldNeedsUpdate=true;
     }
     const padRotation=Q();
+    function orientPad(yawAngle,pitch){
+      return padRotation.setFromEuler(angles.set(pitch,yawAngle,0,'YXZ'));
+    }
     // Shift weight over the working surface before using the scapula's last
     // few centimetres of travel. Keep the pelvis above the seated floor.
     // A simultaneous cross-desk chord can demand the last part of the
@@ -394,7 +400,7 @@
       for(const [i,limb] of limbs.entries()){
         limb.upper.getWorldPosition(shoulder);
         const aim=limb.mode==='key'?K.keyboard.keyTop(limb.key,p2):limb.goal;
-        p1.copy(limb.offset).applyAxisAngle(upright,limb.padYaw);
+        p1.copy(limb.offset).applyQuaternion(orientPad(limb.padYaw,limb.padPitch));
         offsets[i].copy(aim).sub(p1).sub(shoulder);
         if(limb.mode!=='gesture')carry.z=Math.max(carry.z,limb.goal.z-p1.z-shoulder.z-forelegDepth-scapulaTravel(limb));
         if(limb.mode==='key' && limbs[1-i].mode==='home')leadIn=Math.min(leadIn,clamp((f.t-limb.strikeTime)/f.paws[limb.side].dur,0,1));
@@ -453,16 +459,16 @@
         const ax=pShoulder.x-ray.x,ay=pShoulder.y-ray.y;
         const cosine=(ax*dx+ay*dy)/(Math.hypot(ax,ay)*length);
         // Keep an outward, loaded elbow bent in the image (cos 149° ≈ -.86).
-        const flatness=limb.keyLoad>.2?Math.max(0,-.86-cosine):0;
+        const flatness=limb.keyLoad>.2 || limb.mode==='mouse'?Math.max(0,-.86-cosine):0;
         const error=Math.max(0,Math.abs(length/span-1)-.011);
-        const score=error + .04*flatness + .025*inward + .0007*(1-c);
+        const score=error + .07*flatness + .05*inward + .0007*(1-c);
         if(score<best){best=score;elbow.copy(candidate);}
         if(best===0)break;
       }
     }
     function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0){
       const {upper,lower,paw}=limb;
-      padRotation.setFromAxisAngle(upright,yawAngle);
+      orientPad(yawAngle,limb.padPitch*(1-tuck));
       upper.getWorldPosition(shoulder);
       wrist.copy(goal).sub(p1.copy(limb.offset).applyQuaternion(padRotation));
       dir.subVectors(wrist,shoulder);
@@ -482,7 +488,7 @@
       distance=clamp(distance,min,max);
       wrist.copy(shoulder).addScaledVector(dir,distance);
       const along=(a*a-b*b+distance*distance)/(2*distance);
-      pole.set(limb.sign*1.15,-.18,-.65);
+      pole.set(limb.sign*.55,-.12,-1);
       pole.applyQuaternion(padRotation).addScaledVector(dir,-pole.dot(dir)).normalize();
       const radius=Math.sqrt(Math.max(0,a*a-along*along));
       elbowCenter.copy(shoulder).addScaledVector(dir,along);
@@ -544,8 +550,7 @@
       limb.age+=f.dt;
       const brace=limb.side==='R' && f.paws.L.onMouse && mode==='home';
       limb.brace=clamp(limb.brace+(brace?1:-1)*f.dt/.20,0,1);
-      const mouseYaw=mode==='mouse'?-.75:0;
-      limb.padYaw+=(mouseYaw-limb.padYaw)*K.approach(20,f.dt);
+
       // The strike supplies its intended reach before the pad has travelled.
       // Unload more slowly so lifting the wrist leads the return of the chest.
       const target=limb.goal;
@@ -554,6 +559,19 @@
         K.keyboard.keyTop(p.key,target);
         load=smooth(.50,1.20,limb.sign*(target.x-limb.home.x));
       }
+      // Turn the toes toward the contact and lay the palm over the key
+      // or mouse. Use the same wrist orientation in reach fitting and IK.
+      const keyYaw=mode==='key'?clamp((target.x-limb.home.x)*.60,-.52,.52):0;
+      const yawGoal=mode==='mouse'?-.72:keyYaw;
+      // As the paw leaves its support the carpus flexes; it unfolds
+      // before contact. Held contacts keep a steady pad orientation.
+      const flight=mode==='mouse'?smooth(.055,.265,limb.age):
+        mode==='key'?clamp((f.t-p.t0)/Math.max(.001,p.dur),0,1):1;
+      const curl=flight<1?(mode==='mouse'?.65:.42)*Math.sin(Math.PI*flight):0;
+      const pitchGoal=curl-((mode==='mouse'||mode==='key')?.22:0);
+      const follow=K.approach(mode==='key'?42:20,f.dt);
+      limb.padYaw+=(yawGoal-limb.padYaw)*follow;
+      limb.padPitch+=(pitchGoal-limb.padPitch)*follow;
       if(!initialized)limb.keyLoad=0;
       limb.keyLoad+=(load-limb.keyLoad)*K.approach(load>limb.keyLoad?43:13,f.dt);
       if(mode==='key'){
@@ -637,12 +655,13 @@
       paw.matrix.copy(inverse.copy(lower.matrixWorld).invert()).multiply(segmentMatrix);
       paw.matrixAutoUpdate=false;paw.matrixWorldNeedsUpdate=true;
     }
-    let bodyLean=0,bodyForward=0,hindStance=0;
+    let bodyLean=0,bodyForward=0,hindStance=0,mouseSupport=0;
     function pose(f,advance){
       const gesture=beginGestureFrame(f);
       for(const b of bones)restoreBone(b);
       if(advance){
         for(const leg of limbs)prepareGoal(leg,f);
+        mouseSupport+=((limbs[0].mode==='mouse'?1:0)-mouseSupport)*K.approach(20,f.dt);
         hindStance=clamp(hindStance+(limbs[0].mode==='mouse'?1:-1)*f.dt/.24,0,1);
         if(f.lie<.001 && Math.abs(yaw)<.001)separateGoals();
       }
@@ -677,7 +696,7 @@
       const lean=bodyLean*free,forward=bodyForward*free;
       const transfer=(limbs[1].keyLoad-limbs[0].keyLoad)*free;
       const carried=Math.abs(transfer);
-      const mouseLoad=clamp(-limbs[0].padYaw/.75,0,1)*free;
+      const mouseLoad=mouseSupport*free;
       const reach=Math.hypot(lean,forward);
       const reachPitch=clamp(.31*forward+.17*carried,0,Math.PI/18);
       const reachYaw=clamp(.20*lean-.25*transfer,-Math.PI/12,Math.PI/12);
@@ -736,7 +755,7 @@
       const turning=Math.abs(Math.sin(yaw/2))>.0001;turnCenter.copy(pivot).add(seat);
       if(!turning && lie<.001)fitContacts(f);
       if(lie<.001 && !gesture){
-        const weight=turning?1:clamp(Math.max(Math.abs(limbs[0].padYaw)/.66,reach*12),0,1);
+        const weight=turning?1:clamp(Math.max(mouseSupport/.88,reach*12),0,1);
         if(weight>0.001)for(const leg of hindLimbs)plantHind(leg,weight,turning,hindStance);
       }
       for(const [i,leg] of limbs.entries()){
@@ -865,7 +884,7 @@
         root.parent?.remove(root);
         for(const {node,p,q,s} of hatHomes){node.position.copy(p);node.quaternion.copy(q);node.scale.copy(s);}
         collar.position.copy(collarHome.p);collar.quaternion.copy(collarHome.q);collar.scale.copy(collarHome.s);
-        yaw=lead=sideRoll=0;lastFrame=null;
+        yaw=lead=sideRoll=hindStance=mouseSupport=bodyLean=bodyForward=0;lastFrame=null;
       },
       colors(state){
         look=state;recolorPaws(look?.glove);recolorCoat(look);

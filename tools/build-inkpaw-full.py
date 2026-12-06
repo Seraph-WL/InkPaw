@@ -113,15 +113,15 @@ FORE = {
       (726,193,298,96.75,51),(747,198,305,98.8,50),(777,205,315,104.8,47),
       (816,214,320,108.95,45),(852,224,320,114.26,43),(893,231,320,119.33,42),
       (907,220,328,126.91,49),(926,211,334,135.66,57),(941,207,334,139.46,61),
-      (951,209,331,143.33,59),(961,217,324,146.2,53),(969,233,313,150.09,39),
-      (974,250,295,152.03,23),(976,268,278,153,5)],
+      (951,209,331,143.33,59),(961,217,324,146.2,53),(969,232,314,154,40),
+      (973,242,304,161,32),(975,252,294,169,20)],
  'L':[(552,406,469,88,14),(580,388,481,90,36),(624,380,510,90,48),
       (662,375,495,90.54,51),(682,378,486,89.98,52),(707,378,480,94.5,52),
       (726,375,477,96.75,51),(747,366,472,98.8,50),(777,357,464,104.8,47),
       (816,351,454,108.95,45),(852,349,445,114.26,43),(893,349,440,119.33,42),
       (907,342,452,126.91,49),(926,336,459,135.66,57),(941,336,461,139.46,61),
-      (951,339,459,143.33,59),(961,346,455,146.2,53),(969,360,443,150.09,39),
-      (974,373,432,152.03,23),(976,395,409,153,5)]}
+      (951,339,459,143.33,59),(961,346,455,146.2,53),(969,360,444,154,40),
+      (973,369,435,161,32),(975,381,423,169,20)]}
 HAUNCH = {
  'R':[(500,174,201,-91,12),(528,142,243,-112.54,57.67),(559,123,261,-127,83.83),
       (596,104,269,-133.39,111),(628,96,271,-144,131.73),(636,96,270,-146.33,135.91),
@@ -330,6 +330,11 @@ def body_color(kind, rows, u, v):
         stroke = (1-smooth(width*.45,width+.009,np.abs(lateral-center)))*smooth(0,.15,t)*(1-smooth(.9,1,t))
         col = mix(col, OUTLINE, stroke)
     if fore:
+        # A cool reflected plane wraps the rear of the white forearm. It
+        # tapers above the paw, keeping the carpus readable against the bib.
+        behind = smooth(1.04,2.20,np.abs(q))
+        shade = behind*smooth(644,740,y)*(1-smooth(886,935,y))
+        col = mix(col,np.array([219,209,210]),shade*.65)
         # Fine inner-leg crease tapering into the wrist on the medial plane.
         crest = 1.37+.085*np.sin((y-722)/189*np.pi)
         width = .042*smooth(722,770,y)*(1-smooth(862,914,y))
@@ -356,9 +361,11 @@ def weights(kind, y, angle):
         side = 'L' if angle>0 else 'R'
         return {**{bone:w*(1-cap) for bone,w in core.items()}, 'ForeUpper.'+side:cap}
     if kind.startswith('Foreleg'):
-        if y<605:return blend_weights(y,'Chest','ForeUpper.'+s,575,30)
-        if y<820:return blend_weights(y,'ForeUpper.'+s,'ForeLower.'+s,714,44)
-        return blend_weights(y,'ForeLower.'+s,'ForePaw.'+s,893,26)
+        # The shoulder cap travels with the scapula. Spread the bend through
+        # the elbow and carpus so their outer contours turn over several rings.
+        if y<620:return blend_weights(y,'Chest','ForeUpper.'+s,559,56)
+        if y<820:return blend_weights(y,'ForeUpper.'+s,'ForeLower.'+s,714,66)
+        return blend_weights(y,'ForeLower.'+s,'ForePaw.'+s,895,38)
     if kind.startswith('Haunch'):
         if y<756:return blend_weights(y,'Pelvis','HindUpper.'+s,600,68)
         return blend_weights(y,'HindUpper.'+s,'HindLower.'+s,805,55)
@@ -432,6 +439,17 @@ WITHERS = [(303,-70),(323,-85),(347,-94),(370,-101),(399,-112),
 BIB = [(303,82),(325,100),(348,115),(370,125),(405,146),
        (445,164),(481,174),(505,177),(544,176),(568,172),
        (593,165),(642,145),(701,112),(757,69),(812,18),(863,-44),(899,-137)]
+# On a lifted leg the radius tapers below the elbow and opens back into
+# the pad. Preserve the socket center, toe width and ground contact.
+for side, rows in FORE.items():
+    tapered = []
+    for y, left, right, depth, radius in rows:
+        factor = np.interp(y,[552,624,682,747,852,893,926,976],
+                            [1,1,.97,.88,.80,.80,1,1])
+        inset = .5*(right-left)*(1-factor)
+        tapered.append((y,left+inset,right-inset,depth,radius*factor))
+    FORE[side] = tapered
+
 # The side drawing places the grounded hind toes just behind the forepaws.
 # Move the hock and the sock together to keep their articulation centered.
 for side in FEET:
@@ -472,7 +490,7 @@ def loft(name,rows,width,height,sides):
             # contact at the lowest row remains at the rigged key target.
             y = row(s)
             dorsal = float(np.interp(y,[552,777,852,893,907,926,941,951,961,976],
-                                      [0,0,-16,-27,-7,19,27,24,10,0]))
+                                      [0,0,-14,-22,-6,13,20,18,9,0]))
             depth += dorsal * max(0,math.cos(q))
         if name.startswith('Haunch'):
             # Give the seated hip depth under the loin, tapering into the hock.
