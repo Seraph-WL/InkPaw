@@ -230,6 +230,32 @@ def brush(col, path, color):
     return mix(col, np.array(color), opacity)
 
 
+# Centerline and half-width in portrait pixels, from muzzle socket to free tip.
+WHISKERS = {
+    'R': [
+        [(285,284,1.2),(277,280,2.4),(255,272,2.5),(232,268,2.5),(210,267,2.5),(191,270,2.0),(180,274,0)],
+        [(277,292,1.3),(268,291,2.2),(249,288.5,2.4),(227,289,2.5),(209,291.5,2.5),(194,296,2.0),(184,301.5,0)]],
+    'L': [
+        [(428,282,1.2),(436,278,2.3),(456,270,2.5),(477,266,2.5),(496,265,2.5),(512,267,2.0),(525,271.5,0)],
+        [(434,292,1.3),(443,289,2.2),(460,287.5,2.4),(478,287.5,2.5),(496,291,2.5),(509,295,2.0),(518,301.5,0)]]}
+
+
+def clear_painted_whiskers(col, x, y, q, dark, cream):
+    # Restore the underlying boundary where the two strokes meet each muzzle pad.
+    for side, border in [
+        ('R', [(180,335),(240,304),(270,298),(273,296),(277,285),(282,279),(288,273)]),
+        ('L', [(424,272),(431,278),(435,284),(438,292),(440,298),(468,306),(526,342)])]:
+        edge = np.interp(x, *zip(*border))
+        fur = mix(dark, cream, smooth(edge-0.7, edge+0.7, y))
+        for stroke in WHISKERS[side]:
+            path = sorted(stroke)
+            xs, ys, widths = zip(*path)
+            band = np.abs(y-np.interp(x,xs,ys)) < np.interp(x,xs,widths)+2.3
+            mask = (x >= xs[0]-2) & (x <= xs[-1]+2) & band & (np.abs(q)<1.5)
+            col = np.where(mask[...,None], fur, col)
+    return col
+
+
 def body_color(kind, rows, u, v):
     q = (u-.5)*TAU
     y = rows[0][0]+v*(rows[-1][0]-rows[0][0])
@@ -249,8 +275,9 @@ def body_color(kind, rows, u, v):
         col = np.where(eyes[...,None],sample(x,np.full_like(y,187))[:,:,:3],col)
         col = np.where(ears[...,None],dark,col)
         col = np.where(lip[...,None],cream,col)
+        col = clear_painted_whiskers(col, x, y, q, dark, cream)
         # Continue the white jaw from its painted silhouette into a tapered
-        # cheek. Keep the whiskers and facial markings within the face island.
+        # cheek.
         angle = np.abs(q)
         upper = np.interp(angle, [.85,1.1,1.35,1.6], [315,328,335,348])
         lower = np.interp(angle, [.85,1.1,1.35,1.6], [371,363,358,348])
@@ -500,6 +527,38 @@ def feature_depth(x,y):
         depths.append(-hit.y*SCALE if hit is not None else head_surface(px,py))
     values = np.array(depths).reshape(xs.shape)
     return values.item() if values.ndim == 0 else values
+
+
+def make_whiskers(side):
+    verts, faces = [], []
+    for stroke,sweep in zip(WHISKERS[side], (68,42)):
+        start = len(verts)
+        root_x,root_y,_ = stroke[0]
+        root = feature_depth(root_x, root_y)
+        for i,(x,y,radius) in enumerate(stroke):
+            t = (x-root_x)/(stroke[-1][0]-root_x)
+            # Spring free of the curved cheek and sweep back toward the ear.
+            depth = root + 1.2 - sweep*t*(.65+.35*t)
+            radius *= 1-.35*smooth(.5,1,t)
+            if radius:
+                verts.extend([point(x,y-radius,depth), point(x,y+radius,depth),
+                              point(x,y,depth+radius*1.5)])
+            else:
+                verts.append(point(x,y,depth))
+            if not i:
+                faces.append((start+2,start+1,start))
+                continue
+            ring = start+(i-1)*3
+            for k in range(3):
+                a,b = ring+k,ring+(k+1)%3
+                faces.append((a,b,b+3,a+3) if radius else (a,b,ring+3))
+        if side == 'L':
+            # Mirroring reverses the winding of this strand.
+            count = 1+3*(len(stroke)-1)
+            faces[-count:] = [face[::-1] for face in faces[-count:]]
+    paint = uv('Whisker cream',.5,.5)
+    return mesh_object('Whiskers.'+side, verts, faces, [[paint]*len(f) for f in faces],
+                       [{'Head':1}]*len(verts))
 
 
 def eye_surface(x,y,box):
@@ -847,6 +906,9 @@ def build():
     face_patch('Eye.R',(237,190,327,254),'Blink')
     face_patch('Eye.L',(382,190,473,254),'Blink')
     face_patch('Mouth',(325,306,386,325),'Open')
+    tile('Whisker cream', 4, 4, lambda u,v: np.broadcast_to(CREAM, (*u.shape,3)))
+    for side in WHISKERS:
+        make_whiskers(side)
     with TemporaryDirectory() as temp:
         path=Path(temp)/'inkpaw-coat.png';ATLAS.save(path,optimize=True)
         texture=bpy.data.images.load(str(path));texture.name='InkPaw • coat atlas';texture.pack()
