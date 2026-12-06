@@ -19,28 +19,12 @@
     return new Promise((resolve,reject)=>loader.parse(bytes.buffer,'',gltf=>resolve(gltf.scene),reject));
   }
 
-  function outlineMaterial(color,width,mesh) {
-    const mat = new THREE.MeshBasicMaterial({color,side:THREE.BackSide,depthWrite:false,
-      skinning:!!mesh.isSkinnedMesh,morphTargets:!!mesh.morphTargetInfluences});
-    mat.onBeforeCompile = shader => {
-      shader.vertexShader = shader.vertexShader.replace('#ifdef USE_ENVMAP\n\t#include <beginnormal_vertex>',
-        '#if 1\n\t#include <beginnormal_vertex>');
-      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>',
-        THREE.ShaderChunk.project_vertex.replace('gl_Position =',`
-          vec3 outlineNormal=normalize(normalMatrix*objectNormal);
-          mvPosition.xy+=outlineNormal.xy*${width.toFixed(4)};
-          gl_Position =`));
-    };
-    mat.customProgramCacheKey = ()=>'inkpaw-hull-'+width;
-    return mat;
-  }
-
   function buildFigure(scene,body,hats,collar) {
     const root = new THREE.Group();
     root.name='InkPawFullFigure';
     root.add(scene);
     root.updateMatrixWorld(true);
-    const nodes=new Map(), bones=[], surfaces=[], outlines=[], textures=new Set();
+    const nodes=new Map(), bones=[], surfaces=[], textures=new Set();
     scene.traverse(o=>{
       if(o.userData.name)o.name=o.userData.name;
 
@@ -69,16 +53,8 @@
         for(const texture of [mat.map,mat.emissiveMap])if(texture){texture.encoding=THREE.LinearEncoding;textures.add(texture);}
         mat.needsUpdate=true;
       }
-      if(/eye|iris|pupil|lid|mouth|tongue|whisk|nose|shine|inner|blush|mark|line/i.test(mesh.name))continue;
-      for(const [color,width,order] of [['#fff5e9',.029,-3],['#352b30',.013,-2]]){
-        const material=outlineMaterial(color,width,mesh);
-        const hull=mesh.isSkinnedMesh?new THREE.SkinnedMesh(geo,material):new THREE.Mesh(geo,material);
-        hull.name='InkPawOutline';
-        if(mesh.isSkinnedMesh)hull.bind(mesh.skeleton,mesh.bindMatrix);
-        if(mesh.morphTargetInfluences)hull.morphTargetInfluences=mesh.morphTargetInfluences;
-        hull.frustumCulled=false;hull.renderOrder=order;mesh.add(hull);outlines.push(hull);
-      }
     }
+    const disposeOutline=K.figureOutline(req('InkPawRig'),surfaces);
     const pelvis=req('Pelvis'), spine=req('Spine'), chest=req('Chest'), neck=req('Neck'), head=req('Head');
     const eyePin=req('Mark.Eyes'), mouth=req('Mark.Mouth'), crown=req('Mount.Crown'), band=req('Mount.Collar'), bib=req('Mount.Bib');
     const tail=Array.from({length:5},(_,i)=>req('Tail.0'+(i+1))),tailTip=req('TailContact');
@@ -398,7 +374,8 @@
       screenBounds:bounds,hitRegion(hit){return /head|face|eye|mouth|muzzle|nose|ear|whisk/i.test(hit.object.name)?'pet':'drag';},
       dispose(){
         this.detach();
-        for(const mat of new Set(surfaces.concat(outlines).flatMap(m=>[].concat(m.material))))mat.dispose();
+        disposeOutline();
+        for(const mat of new Set(surfaces.flatMap(m=>[].concat(m.material))))mat.dispose();
         for(const geo of new Set(surfaces.map(m=>m.geometry)))geo.dispose();
         for(const tex of textures)tex.dispose();
         for(const sk of new Set(surfaces.map(m=>m.skeleton).filter(Boolean)))sk.dispose();

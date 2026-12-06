@@ -414,12 +414,20 @@ def loft(name,rows,width,height,sides=72):
 def make_tail():
     # A continuous centreline turns down from the sacrum before curling around
     # the hip. Construct each ring across the 3D tangent, even at the root.
-    tangents = np.gradient(TAIL, axis=0)
+    # Trace the curled tail against the frontal illustration. Keep the existing
+    # tail joint and contact coordinates for animation and input.
+    surface_path = TAIL.copy()
+    surface_path[:,:2] += np.array([
+        (0,0),(0,-8),(-6,-21),(-19,-34),(-20,-40),
+        (-22,-47),(-17,-55),(-10,-59),(-2,-61),(2,-60),
+        (7,-50),(9,-40),(11,-31),(11,-21),(8,-14),
+        (5,-10),(2,-8),(0,-6),(0,-3),(0,0)])
+    tangents = np.gradient(surface_path, axis=0)
     end = len(TAIL)-1
     def at(s,q):
         i = min(int(s*end), end-1)
         t = s*end-i
-        a,b = TAIL[i:i+2]
+        a,b = surface_path[i:i+2]
         da,db = tangents[i:i+2]
         c = 3*(b-a)-2*da-db
         d = 2*(a-b)+da+db
@@ -625,19 +633,40 @@ def sticker_outline(scene):
     scene.compositing_node_group=tree
     tree.interface.new_socket(name="Image",in_out="OUTPUT",socket_type="NodeSocketColor")
     layers=tree.nodes.new("CompositorNodeRLayers")
-    outline=tree.nodes.new("CompositorNodeDilateErode")
-    outline.inputs["Type"].default_value='Distance'
-    outline.inputs["Size"].default_value=10
-    layers.location=(-485,120);outline.location=(-260,-160)
-    tree.links.new(layers.outputs["Alpha"],outline.inputs["Mask"])
-    white=tree.nodes.new("CompositorNodeSetAlpha");white.location=(-40,-150)
-    white.inputs["Image"].default_value=(1,1,1,1)
-    tree.links.new(outline.outputs["Mask"],white.inputs["Alpha"])
-    over=tree.nodes.new("CompositorNodeAlphaOver");over.location=(180,80)
-    tree.links.new(white.outputs["Image"],over.inputs["Background"])
-    tree.links.new(layers.outputs["Image"],over.inputs["Foreground"])
-    out=tree.nodes.new("NodeGroupOutput");out.location=(400,80)
-    tree.links.new(over.outputs["Image"],out.inputs["Image"])
+    layers.location=(-720,120)
+
+    def band(radius, color, y):
+        # Blender dilation uses integer pixels. Average adjacent dilations to
+        # retain the same half-pixel transition as the desktop screen-space pass.
+        blend=tree.nodes.new("ShaderNodeMix")
+        blend.data_type='FLOAT'
+        blend.inputs[0].default_value=.5
+        blend.location=(-240,y)
+        for i, size in enumerate((math.floor(radius),math.ceil(radius))):
+            dilate=tree.nodes.new("CompositorNodeDilateErode")
+            dilate.inputs["Type"].default_value='Distance'
+            dilate.inputs["Size"].default_value=size
+            dilate.location=(-480,y-i*165)
+            tree.links.new(layers.outputs["Alpha"],dilate.inputs["Mask"])
+            tree.links.new(dilate.outputs["Mask"],blend.inputs[2+i])
+        ink=tree.nodes.new("CompositorNodeSetAlpha")
+        ink.inputs["Image"].default_value=(*color,1)
+        ink.location=(0,y)
+        tree.links.new(blend.outputs[0],ink.inputs["Alpha"])
+        return ink.outputs["Image"]
+
+    def over(background, foreground, x):
+        node=tree.nodes.new("CompositorNodeAlphaOver")
+        node.location=(x,120)
+        tree.links.new(background,node.inputs["Background"])
+        tree.links.new(foreground,node.inputs["Foreground"])
+        return node.outputs["Image"]
+
+    white=band(5.5,(1,1,1),-180)
+    black=band(1.5,(0,0,0),-580)
+    out=tree.nodes.new("NodeGroupOutput")
+    out.location=(720,120)
+    tree.links.new(over(over(white,black,240),layers.outputs["Image"],480),out.inputs["Image"])
 
 
 def camera():
