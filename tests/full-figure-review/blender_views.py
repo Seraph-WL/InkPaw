@@ -51,6 +51,9 @@ def main(model, output):
         camera.matrix_world = turn @ rest_matrix
         bpy.context.view_layer.update()
         if angle:
+            # The curled tail projects beyond the portrait canvas in three-quarter
+            # view. Keep the same vertical field and pixel scale as the front.
+            scene.render.resolution_x = 960
             # Preserve lens scale. Asymmetry of the tail can move its tip out
             # of the portrait frame when the camera orbits the rig center.
             right = camera.matrix_world.to_quaternion() @ Vector((1,0,0))

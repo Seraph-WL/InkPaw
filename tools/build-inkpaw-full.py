@@ -6,6 +6,7 @@ The third coordinate is depth toward the front camera, also in portrait pixels.
 """
 import math
 import os
+from runpy import run_path
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -146,13 +147,13 @@ FEET = {
      (964,446,555,-115,60.97),(971,459,541,-111,45.9),(975,477,521,-110,25.58),(976,494,505,-109,4)]}
 TAIL = np.array([
  # center x, center row, depth, cross-section radius
- (352,760,-317,27),(365,804,-337,32),(407,853,-334,35),
- (468,891,-305,38),(527,913,-265,39),
- (587,929,-220,40),(626,923,-191,42),(658,907,-174,43),
- (686,876,-143,43),(701,836,-116,42),(707,792,-88,41),
- (704,752,-66,42),(698,722,-45,44),(687,693,-33,44),
- (671,674,-24,44),(658,664,-18,40),(644,659,-15,33),
- (631,656,-13,25),(620,657,-12,13),(615,658,-12,2)], float)
+ (352,760,-266,27),(365,804,-280,32),(407,853,-300,35),
+ (468,891,-324,38),(527,913,-346,39),(587,929,-366,40),
+ (626,923,-380,42),(658,907,-392,43),(686,876,-401,43),
+ (701,836,-405,42),(707,792,-402,41),(704,752,-397,42),
+ (698,722,-389,44),(687,693,-378,44),(671,674,-365,44),
+ (658,664,-353,40),(644,659,-342,33),(631,656,-333,25),
+ (620,657,-325,13),(615,658,-321,2)], float)
 
 
 def profile(rows, y):
@@ -166,7 +167,7 @@ def muzzle_depth(x, y):
     def bump(cx,cy,w,h):
         return np.exp(-((x-cx)/w)**2 - ((y-cy)/h)**2)
     return (20*bump(355,237,34,56) + 28*bump(355,279,38,28)
-            - 22*(bump(269,219,49,39) + bump(436,219,49,39))
+            + 7*(bump(269,219,49,39) + bump(436,219,49,39))
             + 23*bump(326,302,44,31) + 23*bump(381,301,44,31)
             + 15*bump(354,327,62,30))
 
@@ -256,7 +257,7 @@ def body_color(kind, rows, u, v):
         jaw = smooth(upper-1, upper+1, y)*(1-smooth(lower-1, lower+1, y))
         side = mix(dark, cream, jaw*(1-smooth(1.56,1.6,angle)))
         col = mix(col, side, smooth(1.02,1.18,angle))
-        return brush(col, NAPE_FOLD, (44,34,38))
+        return brush(col, NAPE_FOLD, (34,26,30))
     if kind.startswith('Ear'):
         return brush(mix(dark,src[:,:,:3],copied), EAR_FOLD, (58,45,47))
     if kind == 'Torso':
@@ -281,28 +282,27 @@ def body_color(kind, rows, u, v):
         # A single curved charcoal plane separates the folded thigh from the flank.
         flank = smooth(.48,.73,np.abs(np.sin(q))) * smooth(552,674,y)
         col = dark + flank[...,None]*np.array([8,7,8])
-        col = brush(col, THIGH, (47,37,41))
+        col = brush(col, THIGH, (54,43,47))
         return brush(col, HOCK, (29,23,27))
-    if kind.startswith('HindPaw'):
-        # The front toes occlude the inner side of each hind paw in the portrait.
-        clean = smooth(208,226,x) if kind.endswith('R') else 1-smooth(441,461,x)
-        copied *= (1-clean)*(1-smooth(.77,1.01,np.abs(q)))
-    if kind.startswith('Foreleg'):
-        copied *= smooth(702,730,y)*(1-smooth(.86,1.1,np.abs(q)))
-    coat = 1-smooth(1.91,1.96,np.abs(q))
-    if kind.startswith('HindPaw'):
-        # Rounded white socks wrap the foot, including its front and underside.
-        coat = np.maximum(coat,smooth(875,913,y))
-    else:
-        coat = np.maximum(coat,smooth(560+38*np.cos(q),578+38*np.cos(q),y))
-    col = mix(dark,cream,coat)
-    # Carry the existing ink outline, but never print the sticker's white border onto fur.
-    col = mix(col,src[:,:,:3],copied)
-    if kind.startswith('Foreleg'):
-        inner = (q>0) if kind.endswith('R') else (q<0)
-        edge = smooth(1.22,1.34,np.abs(q))*(1-smooth(1.76,1.85,np.abs(q)))
-        accent=edge*inner*smooth(724,754,y)*(1-smooth(891,914,y))
-        col=mix(col,OUTLINE,accent)
+    fore = kind.startswith('Foreleg')
+    # Paint each white sock around its own foot. Sampling the overlapped soles
+    # from the portrait would engrave the other foot's edge into the instep.
+    sock = smooth(560+38*np.cos(q),578+38*np.cos(q),y) if fore else smooth(875,913,y)
+    col = mix(dark,cream,np.maximum(1-smooth(1.91,1.96,np.abs(q)),sock))
+    lateral = q if kind.endswith('R') else -q
+    start, end = (925,970) if fore else (906,965)
+    t = np.clip((y-start)/(end-start),0,1)
+    for offset in ((-.42,.40) if fore else (-.63,-.08)):
+        center = offset-.14*np.sin(t*np.pi*.8)
+        width = .048*np.sin(t*np.pi)**.55
+        stroke = (1-smooth(width*.45,width+.009,np.abs(lateral-center)))*smooth(0,.15,t)*(1-smooth(.9,1,t))
+        col = mix(col, OUTLINE, stroke)
+    if fore:
+        # Fine inner-leg crease tapering into the wrist on the medial plane.
+        crest = 1.37+.085*np.sin((y-722)/189*np.pi)
+        width = .042*smooth(722,770,y)*(1-smooth(862,914,y))
+        col = mix(col,OUTLINE,(1-smooth(width*.3,width+.009,np.abs(lateral-crest)))
+                  *smooth(722,742,y)*(1-smooth(898,915,y)))
     return col
 
 
@@ -373,17 +373,27 @@ def tube(name, bands, sides, pos, weight, width, height, color):
 
 # Orthographic side contours in the same portrait units as HEAD and CHEST.
 # Only depth changes. Facial markings and the traced frontal widths stay registered.
-NAPE = [(62,109),(75,51.19),(110,-13.9),(145,-53),(185,-73.56),
-        (225,-78.11),(255,-75),(285,-66),(315,-59),(338,-56.9),
-        (352,-58.1),(370,-70.16),(383.5,115)]
-WITHERS = [(303,-24),(324,-43.31),(340,-52.31),(351,-55),(368,-65.72),
-           (405,-100),(449,-152),(500,-202),(563,-254),(630,-312),
-           (690,-354),(734,-373.33),(765,-378.88),(790,-375),(810,-361.88),
-           (833,-330),(850,-311.87),(880,-240),(899,-152)]
-BIB = [(303,78),(325,111.5),(347,145),(370,171.24),(405,190),
-       (453,194),(490,183),(520,169.1),(553,149),(600,110),
-       (650,64),(710,4),(760,-37),(815,-71),(861,-83.1),
-       (899,-143)]
+# Side view of assets/pose-sources/inkpaw-turnaround.png, registered at the
+# crown, eyes, chin and soles. Each skull slice has two depths, muzzle to nape.
+SKULL = [
+    (62,60,49),(67,96,12),(75,123,-24),(89,149,-53),
+    (110,172,-77),(136,193,-98),(165,208,-115),(191,211,-127),
+    (225,208,-135),(241,211,-138),(255,221,-138),(274,245,-136),
+    (286,245,-130),(305,238,-122),(328,233,-111),(348,217,-101),
+    (363,201,-88),(374,171,-55),(380,146,22),(383.5,115,113)]
+WITHERS = [(303,-70),(323,-85),(347,-94),(370,-101),(399,-112),
+           (431,-135),(470,-174),(515,-208),(572,-239),(635,-260),
+           (695,-273),(757,-272),(803,-252),(849,-223),(884,-190),(899,-148)]
+BIB = [(303,82),(325,112),(348,139),(370,149),(405,173),
+       (445,188),(495,195),(544,188),(593,172),(642,147),
+       (701,112),(757,69),(812,18),(863,-44),(899,-137)]
+# The side drawing places the grounded hind toes just behind the forepaws.
+# Move the hock and the sock together to keep their articulation centered.
+for side in FEET:
+    FEET[side] = [(y,l,r,d+91,rad*1.08) for y,l,r,d,rad in FEET[side]]
+for side in EARS:
+    EARS[side] = [(y,l,r,d-57,rad*1.42) for y,l,r,d,rad in EARS[side]]
+
 
 
 def loft(name,rows,width,height,sides):
@@ -394,8 +404,19 @@ def loft(name,rows,width,height,sides):
         x=(l+r)/2+(r-l)/2*math.sin(q)
         depth=d+rad*math.cos(q)
         if name=='Head':
-            depth+=muzzle_depth(x,row(s))*max(0,math.cos(q))**2
-            depth+=(np.interp(row(s),*zip(*NAPE))-(d-rad))*max(0,-math.cos(q))**2
+            y=row(s)
+            heights,fore,aft=zip(*SKULL)
+            fore=np.interp(y,heights,fore)
+            aft=np.interp(y,heights,aft)
+            meridian=(fore+aft)*.5
+            cosine=math.cos(q)
+            if cosine>=0:
+                # Turn the eye sockets and whisker pads around the cranium.
+                relief=muzzle_depth(x,y)-muzzle_depth((l+r)/2,y)
+                orbital_plane=math.exp(-((y-223)/58)**2)
+                depth=meridian+(fore-meridian)*cosine**(1.7+2.6*orbital_plane)+relief*cosine**2
+            else:
+                depth=meridian+(meridian-aft)*cosine
         if name=='Torso':
             front=max(0,math.cos(q))
             back=max(0,-math.cos(q))
@@ -403,12 +424,13 @@ def loft(name,rows,width,height,sides):
             depth+=(np.interp(row(s),*zip(*WITHERS))-(d-rad))*back**1.5
         if name.startswith('Haunch'):
             # Give the seated hip depth under the loin, tapering into the hock.
-            depth-=19*math.exp(-((row(s)-758)/122)**2)*max(0,-math.cos(q))**2
+            depth+=float(np.interp(row(s),[500,620,755,843,910,962],[0,14,33,52,75,91]))
+            depth-=float(np.interp(row(s),[500,620,755,843,910,962],[0,8,42,71,66,0]))*max(0,-math.cos(q))
         return x,row(s),depth
     # Keep contour inflections and camera-facing depth landmarks. Linear spans
     # need fewer rings than curved parts of a paw, cheek or shoulder.
     heights = sorted({r[0] for r in rows} | (
-        {r[0] for r in NAPE} if name == 'Head' else
+        {r[0] for r in SKULL} if name == 'Head' else
         {r[0] for r in WITHERS+BIB} if name == 'Torso' else set()))
     samples = np.asarray([[*at((y-low)/(high-low),q)] for y in heights
                           for q in (0, math.pi/2, math.pi, -math.pi/2)]).reshape(len(heights),-1)
@@ -480,6 +502,15 @@ def feature_depth(x,y):
     return values.item() if values.ndim == 0 else values
 
 
+def eye_surface(x,y,box):
+    # Rounded corneal cap shares its surface with the iris and eyelid keys.
+    # Fade to the socket at the edge of the patch in all four directions.
+    x0,y0,x1,y1=box
+    u,v=(x-x0)/(x1-x0),(y-y0)/(y1-y0)
+    cap=np.sin(np.pi*np.clip(u,0,1))*np.sin(np.pi*np.clip(v,0,1))
+    return feature_depth(x,y)+9*cap
+
+
 def eye_deform(x, y, box, kind):
     x0,y0,x1,y1=box
     px=290 if x0<300 else 425
@@ -507,7 +538,7 @@ def eye_keys(ob, pixels, box, depth):
         key=ob.shape_key_add(name=kind,from_mix=False)
         key.value=0
         x,y=eye_deform(xs,ys,box,kind)
-        z=feature_depth(x,y)+depth
+        z=eye_surface(x,y,box)+depth
         coords=np.column_stack(((x-350)/SCALE,-z/SCALE,(976-y)/SCALE)).astype('f')
         key.data.foreach_set('co',coords.ravel())
 
@@ -540,11 +571,25 @@ def iris_mesh(side,box):
         ids=list(dict.fromkeys(index(p) for p in points))
         if len(ids)>=3:faces.append(ids)
     xx,yy=np.array(pixels).T
-    verts=[point(x,y,d) for x,y,d in zip(xx,yy,feature_depth(xx,yy)+2.8)]
+    verts=[point(x,y,d) for x,y,d in zip(xx,yy,eye_surface(xx,yy,box)+5.8)]
     ob=mesh_object('Iris.'+side,verts,faces,[[(.5,.5)]*len(f) for f in faces],
                    [{'Head':1}]*len(verts))
     ob.data.materials[0]=IRIS_MATERIAL
-    eye_keys(ob,pixels,box,2.8)
+    eye_keys(ob,pixels,box,5.8)
+
+
+def open_jaw(position):
+    # The mandible hinges under the cheek. Leave the cranium and upper lip
+    # fixed; let the front of the lower jaw describe a short opening arc.
+    x,y,z=position
+    row=976-z*SCALE
+    depth=-y*SCALE
+    weight=smooth(297,327,row)*smooth(70,181,depth)
+    angle=.16*weight
+    hinge_y,hinge_z=-38/SCALE,(976-296)/SCALE
+    dy,dz=y-hinge_y,z-hinge_z
+    return (x,hinge_y+dy*math.cos(angle)-dz*math.sin(angle),
+            hinge_z+dy*math.sin(angle)+dz*math.cos(angle))
 
 
 def face_patch(name, box, target):
@@ -564,13 +609,15 @@ def face_patch(name, box, target):
         for i in range(nx+1):
             x=x0+(x1-x0)*i/nx;y=y0+(y1-y0)*j/ny
             pixels.append((x,y))
-            verts.append(point(x,y,feature_depth(x,y)+1.25))
+            surface=eye_surface(x,y,box)+2.5 if target=='Blink' else feature_depth(x,y)+1.25
+            verts.append(point(x,y,surface))
             if target=='Blink':
                 # As the lids meet, the eye becomes a slightly arched ink line.
                 yn=y0+.60*(y1-y0)+3*((2*i/nx-1)**2)+.016*(y-(y0+y1)/2)
             else:
                 yn=y+6*math.sin(j/ny*math.pi)*math.sin(i/nx*math.pi)
-            deform.append(point(x,yn,feature_depth(x,yn)+1.5))
+            feature=point(x,yn,feature_depth(x,yn)+1.5)
+            deform.append(open_jaw(feature) if target=='Open' else feature)
     for j in range(ny):
         for i in range(nx):
             a=j*(nx+1)+i
@@ -584,11 +631,11 @@ def face_patch(name, box, target):
         for radius in (0,.55,1):
             for k in range(32 if radius else 1):
                 angle=k*TAU/32
-                x=355+radius*11*math.cos(angle)
+                x=355+radius*19*math.cos(angle)
                 yc=309+radius*.18*math.sin(angle)
-                yo=310+radius*7*math.sin(angle)
+                yo=311+radius*11*math.sin(angle)
                 verts.append(point(x,yc,feature_depth(x,yc)+1.7))
-                deform.append(point(x,yo,feature_depth(x,yo)+2.3))
+                deform.append(open_jaw(point(x,yo,feature_depth(x,yo)+3.5)))
         def oral_uv(rad,k):
             return uv("Oral cavity",.5+.48*rad*math.cos(TAU*k/32),.5+.48*rad*math.sin(TAU*k/32))
         for k in range(32):
@@ -599,7 +646,7 @@ def face_patch(name, box, target):
                            [oral_uv(.55,k),oral_uv(.55,n),oral_uv(1,n),oral_uv(1,k)]])
     ob=mesh_object(name,verts,faces,coords,[{'Head':1}]*len(verts))
     if target=='Blink':
-        eye_keys(ob,pixels,box,1.25)
+        eye_keys(ob,pixels,box,2.5)
         iris_mesh(name[-1],box)
         return ob
     ob.shape_key_add(name="Basis")
@@ -634,9 +681,9 @@ def make_rig():
                 parent=bone(prefix+label+'.'+side,a,b,parent)
         limb('Fore',[(350+sign*90,535,80),(350+sign*79,714,82),(350+sign*64,895,123),
                      (350+sign*65,968,168)],'Chest')
-        limb('Hind',[(350+sign*103,681,-182),(350+sign*180,803,-103),
-                     (350+sign*175,891,-198),(350+sign*174,968,-97)],'Pelvis')
-        bone('Ear.'+side,(350+sign*127,137,87),(350+sign*139,62,116),'Head')
+        limb('Hind',[(350+sign*103,681,-182),(350+sign*180,803,-63),
+                     (350+sign*175,891,-123),(350+sign*174,968,-6)],'Pelvis')
+        bone('Ear.'+side,(350+sign*127,137,30),(350+sign*139,62,59),'Head')
     for i,(a,b) in enumerate(zip([0,5,8,11,14],[5,8,11,14,18])):
         bone(f'Tail.{i+1:02d}',TAIL[a,:3],TAIL[b,:3],
              'Pelvis' if i==0 else f'Tail.{i:02d}')
@@ -700,6 +747,43 @@ def sticker_outline(scene):
     tree.links.new(over(over(white,black,240),layers.outputs["Image"],480),out.inputs["Image"])
 
 
+def reference_views():
+    # Viewport guides share the portrait scale and ground plane. The painted
+    # front remains authoritative where the generated drawing differs.
+    guides=bpy.data.collections.new('Model guides • front, side, back')
+    bpy.context.scene.collection.children.link(guides)
+    def guide(name,path,loc,yaw,scale):
+        img=bpy.data.images.load(str(path),check_existing=False)
+        img.pack()
+        ob=bpy.data.objects.new(name,None)
+        guides.objects.link(ob)
+        ob.empty_display_type='IMAGE'
+        ob.data=img
+        ob.location=loc
+        ob.rotation_euler=(math.pi/2,0,yaw)
+        ob.empty_display_size=scale
+        ob.empty_image_depth='BACK'
+        ob.empty_image_side='FRONT'
+        ob.show_empty_image_perspective=False
+        ob.show_empty_image_only_axis_aligned=True
+        ob.hide_select=True
+    guide('Front • original',SOURCE,point(384,512,0),0,1024/SCALE)
+    with Image.open(ROOT/'assets/pose-sources/inkpaw-turnaround.png') as sheet, TemporaryDirectory() as tmp:
+        # The side's front paw center is at x=725. The rear view is mirrored
+        # around its spine. All three guides place the soles at z=0.
+        unit=(976-49)/((798-60)*SCALE)
+        for name,left,right,origin,yaw in [('Side',610,1180,725,math.pi/2),('Back',1185,1730,1495,math.pi)]:
+            bottom,top=817,43
+            image_path=Path(tmp)/(name+'.png')
+            sheet.crop((left,top,right,bottom)).save(image_path)
+            offset=((left+right)*.5-origin)*unit
+            z=(798-(bottom+top)*.5)*unit
+            loc=(0,-150/SCALE+offset,z) if name=='Side' else (-offset,0,z)
+            guide(name+' • turnaround',image_path,loc,yaw,(bottom-top)*unit)
+    guides.hide_render=True
+    guides.hide_viewport=True
+
+
 def camera():
     scene=bpy.context.scene
     cam=bpy.data.cameras.new("Illustration frame")
@@ -745,9 +829,14 @@ def build():
     tex=nodes.new("ShaderNodeTexImage");tex.location=(-440,40)
     MATERIAL.node_tree.links.new(tex.outputs['Color'],output.inputs['Surface'])
     from mathutils.bvhtree import BVHTree
-    head=loft('Head',HEAD,640,163,24)
+    head=loft('Head',HEAD,640,163,28)
+    head.data.calc_loop_triangles()
     HEAD_SURFACE=BVHTree.FromPolygons([v.co for v in head.data.vertices],
-                                      [p.vertices[:] for p in head.data.polygons])
+                                      [t.vertices[:] for t in head.data.loop_triangles],all_triangles=True)
+    head.shape_key_add(name='Basis')
+    lower_jaw=head.shape_key_add(name='Open')
+    for v in lower_jaw.data:
+        v.co=open_jaw(v.co)
     loft('Torso',CHEST,384,230,16)
     for s in ('R','L'):
         loft('Ear.'+s,EARS[s],140,53,12)
@@ -770,12 +859,14 @@ def build():
         ('ToeContact.L',(399,975,171),'ForePaw.L'),('ToeContact.R',(272,975,171),'ForePaw.R'),
         ('Mount.Crown',(352,61,111),'Head'),('Mount.Collar',(350,377,175),'Chest'),
         ('Mount.Bib',(350,432,135),'Chest'),('Mark.Eyes',(350,218,220),'Head'),
-        ('Mark.Mouth',(355,307,head_surface(355,307)),'Head'),('TailContact',(615,658,-12),'Tail.05')]:
+        ('Mark.Mouth',(355,307,feature_depth(355,307)),'Head'),('TailContact',TAIL[-1,:3],'Tail.05')]:
         marker(name,p,b)
     camera()
+    reference_views()
     bpy.ops.object.select_all(action='DESELECT')
     for ob in [RIG,*OBJECTS,*MARKERS]:ob.select_set(True)
     bpy.context.view_layer.objects.active=RIG
+    run_path(str(ROOT / "tools/inkpaw_actions.py"))["install_actions"](RIG)
     model_only=os.environ.get('INKPAW_MODEL_ONLY')
     out=Path(model_only).resolve() if model_only else ROOT/'assets/blender/inkpaw-full.blend'
     bpy.ops.wm.save_as_mainfile(filepath=str(out),compress=True)

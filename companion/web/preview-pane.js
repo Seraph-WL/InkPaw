@@ -25,7 +25,7 @@
     window.startDeskPreview = hooks => {
       delete window.startDeskPreview;
       const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-      let scriptedPose=false;
+      let scriptedPose=false,previousRigAction=false;
       let idleTimer=0,handle = 0, last = 0, left = 0, elapsed = 0, step = 0, sequence = [];
       function schedule() {
         if (!handle&&!document.hidden) handle = requestAnimationFrame(paint);
@@ -59,10 +59,14 @@
       }
       function demo(request) {
         const action = typeof request === 'string' ? request : request?.action;
-        if (!['typing','pet','curious','bubble','annoy','turnaround','yawn','push','feed','play','drink','snack','chew','resting','sidelying','stretch','sleeping'].includes(action)) return;
-        hooks.clearDemo();
-        left = 0; elapsed = 0; step = 0; sequence = []; scriptedPose=['push','feed','drink','snack','chew','resting','sidelying','sleeping','stretch'].includes(action);
-        if (action === 'typing') {
+        const rigAction=typeof action==='string' && action.startsWith('inkpaw');
+        if (!rigAction && !['typing','pet','curious','bubble','annoy','turnaround','yawn','push','feed','play','drink','snack','chew','resting','sidelying','stretch','sleeping'].includes(action)) return;
+        if(!rigAction || !previousRigAction || left<=0)hooks.clearDemo();
+        previousRigAction=rigAction;
+        left = 0; elapsed = 0; step = 0; sequence = []; scriptedPose=rigAction || ['push','feed','drink','snack','chew','resting','sidelying','sleeping','stretch'].includes(action);
+        if(rigAction){
+          hooks.reaction(action);run(3);
+        } else if (action === 'typing') {
           const pattern = ['KeyF','KeyJ','KeyH','KeyD','KeyL','Space'];
           for (let i=0; i<54; i++) {
             const code = pattern[i%pattern.length], start = i*.08;
@@ -100,7 +104,7 @@
         if (kind === 'demo') demo(value);
         if (kind === 'reset-demo') {
           hooks.clearDemo();
-          scriptedPose=false; left=0; elapsed=0; step=0; sequence=[];
+          previousRigAction=false;scriptedPose=false; left=0; elapsed=0; step=0; sequence=[];
           run(.25);
         }
       });
@@ -271,7 +275,9 @@
       const isCat=(!family || family==='cat') && !['spaniel','deepseekChan'].includes(next.coat==='custom'?next.custom?.silhouette:next.coat);
       for(const button of document.querySelectorAll('[data-test="turnaround"],[data-preview-action="turnaround"]'))button.hidden=!isCat;
       const isDog=family==='dog' || (next.coat==='custom'?next.custom?.silhouette:next.coat)==='spaniel';
-      for(const b of document.querySelectorAll('[data-animal]'))b.hidden=!(b.dataset.animal==='both'?(isCat||isDog):b.dataset.animal==='dog'?isDog:isCat);
+      const animals={both:isCat||isDog,cat:isCat,dog:isDog,
+        inkpaw:(next.coat||'inkpaw')==='inkpaw' && next.hair!=='long' && next.pattern!=='tabby'};
+      for(const button of document.querySelectorAll('[data-animal]'))button.hidden=!animals[button.dataset.animal];
       if (accepted) finishFitting(); else publish();
     },
     setOwned(ids) { if (Array.isArray(ids)) {owned=ids.filter(id=>typeof id==='string'); publish();} },

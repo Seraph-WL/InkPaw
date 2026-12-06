@@ -8,6 +8,10 @@
 
 可以在 Blender 中打开[墨爪源模型](assets/blender/inkpaw-full.blend)调整网格、骨骼、表情和贴图。桌宠使用[导出的 GLB](companion/web/pet-art/inkpaw-full.glb)。选择墨爪时才读取这个二进制文件。重新导出后，运行 `python3 tests/full-figure-review/check-export.py` 检查面数、骨骼、表情与内嵌的 1024 × 1024 贴图。
 
+选中墨爪后，打开「设置 → 习性与提醒 → 试试看」，可以让它侧耳倾听、抬起左爪、抬头仰望或卷尾轻摆。打字会打断演示，前爪接着去落键。[桌宠动作录像](docs/images/review/volume/desktop-actions.mp4)
+
+建模沿用原画正面，侧面与背面参考[三视图](assets/pose-sources/inkpaw-turnaround.png)。打开源模型，在大纲视图中显示 `Model guides • front, side, back` 集合即可对齐参考。四个动作保存在 Blender 的 Action Editor 中。要把动作修改保留到下次构建，请编辑[动作关键帧](tools/inkpaw_actions.py)并运行[模型构建脚本](tools/build-inkpaw-full.py)。它会重新生成源模型，把同一套动作写入 GLB 骨架的 `inkpawActions` 属性，供桌宠和设置预览播放。
+
 浏览器调试可在仓库根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1 --directory companion/web`，然后打开 `http://127.0.0.1:8000/index.html?dev`。macOS 面板和设置预览由 WKURLSchemeHandler 读取包内唯一的 GLB，Windows 使用应用自身的资源地址。独立 WebKit 性能探针可用 `tests/run-wk-scene.sh tests/desk-perf-wk.swift companion/web/index.html` 启动。
 
 其他使用 Playwright 的本地录制脚本可在单独的 Node 进程使用 `NODE_OPTIONS="--require=$PWD/tests/chromium-file-scene.cjs"`。测试适配器仅向本地页面提供当前模型文件。`PLAYWRIGHT_MODULE` 可指定录制脚本使用的 Playwright 安装，`INKPAW_TEST_WEB` 可指向待测版本的 `companion/web`。

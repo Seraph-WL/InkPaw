@@ -62,7 +62,67 @@
         mat.needsUpdate=true;
       }
     }
-    const disposeOutline=K.figureOutline(req('InkPawRig'),surfaces);
+    const rig=req('InkPawRig');
+    const disposeOutline=K.figureOutline(rig,surfaces);
+    const gestures=new Map(Object.entries(rig.userData.inkpawActions||{}).map(([name,clip])=>[
+      name,{duration:clip.duration,tracks:Object.entries(clip.tracks).map(([joint,track])=>({
+        bone:req(joint),axis:V().fromArray(track.axis),angle:track.angle,beats:track.beats
+      }))}
+    ]));
+    const gestureStart=Q(),gestureEnd=Q(),gestureRotation=Q(),gestureScale=V();
+    let previousGesture=null;
+    const outgoing=new Map();
+    function beginGestureFrame(f){
+      const act=f.state.act;
+      const clip=gestures.get(act?.kind);
+      if(!clip || f.paws.L.down || f.paws.R.down || f.state.mouseDown || f.lie>=.03){
+        previousGesture=null;outgoing.clear();return null;
+      }
+      if(act!==previousGesture && previousGesture){
+        // Capture the displayed pose before resetting the rig. A second switch
+        // during this fade includes the joints still returning from the first.
+        for(const {bone} of gestures.get(previousGesture.kind).tracks){
+          if(!outgoing.has(bone))outgoing.set(bone,{position:V(),rotation:Q()});
+        }
+        for(const [bone,from] of outgoing){
+          if(bone.matrixAutoUpdate)bone.updateMatrix();
+          bone.matrix.decompose(from.position,from.rotation,gestureScale);
+        }
+      }
+      previousGesture=act;
+      return clip;
+    }
+    function applyGesture(clip,act,t){
+      const age=t-act.t0;
+      const weight=smooth(0,.15,age)*smooth(0,.15,clip.duration-age);
+      for(const {bone,axis,angle,beats} of clip.tracks){
+        let i=0;
+        while(i+4<beats.length && age>beats[i+2])i+=2;
+        const u=smooth(beats[i],beats[i+2],age);
+        gestureStart.setFromAxisAngle(axis,angle*beats[i+1]);
+        gestureEnd.setFromAxisAngle(axis,angle*beats[i+3]);
+        // Blender interpolates quaternion components before normalization.
+        gestureRotation.set(mix(gestureStart.x,gestureEnd.x,u),mix(gestureStart.y,gestureEnd.y,u),
+          mix(gestureStart.z,gestureEnd.z,u),mix(gestureStart.w,gestureEnd.w,u)).normalize();
+        if(!bone.matrixAutoUpdate){
+          // Crossfade the solved desk contact into the authored FK limb and back.
+          const rest=original.get(bone);
+          bone.matrix.decompose(bone.position,bone.quaternion,gestureScale);
+          bone.position.lerp(rest.p,weight);
+          bone.quaternion.slerp(gestureStart.copy(rest.q).multiply(gestureRotation),weight);
+          bone.matrixAutoUpdate=true;
+        }else bone.quaternion.multiply(gestureRotation);
+      }
+      const blend=smooth(0,.20,age);
+      if(blend===1)outgoing.clear();
+      for(const [bone,from] of outgoing){
+        // A returning foreleg already has a new contact solution in its matrix.
+        if(!bone.matrixAutoUpdate)bone.matrix.decompose(bone.position,bone.quaternion,gestureScale);
+        bone.matrixAutoUpdate=true;
+        bone.position.lerp(from.position,1-blend);
+        bone.quaternion.slerp(from.rotation,1-blend);
+      }
+    }
     const pelvis=req('Pelvis'), spine=req('Spine'), chest=req('Chest'), neck=req('Neck'), head=req('Head');
     const eyePin=req('Mark.Eyes'), mouth=req('Mark.Mouth'), crown=req('Mount.Crown'), band=req('Mount.Collar'), bib=req('Mount.Bib');
     const tail=Array.from({length:5},(_,i)=>req('Tail.0'+(i+1))),tailTip=req('TailContact');
@@ -94,7 +154,7 @@
     fullBell.visible=true;
     neckWear.add(fullStrap,fullBell);
     const earBones=['R','L'].map(s=>req('Ear.'+s));
-    const eyes=['R','L'].map(s=>req('Eye.'+s)), jaw=req('Mouth');
+    const eyes=['R','L'].map(s=>req('Eye.'+s)), jaw=req('Mouth'), skull=req('Head Mesh');
     const irises=['R','L'].map(s=>req('Iris.'+s));
     irises[1].material=irises[1].material.clone();
     // The closed-eye keys collapse the irises to subpixel curves. Trace the
@@ -123,6 +183,58 @@
       const stroke=new THREE.Mesh(new THREE.TubeGeometry(curve,16,.007,6,false),material);
       head.add(stroke);stroke.visible=false;return stroke;
     });
+    // The forelegs share the coat atlas. Weight the tint by the paw bone so
+    // changing gloves preserves the ink and leaves the upper legs untouched.
+    let gloveMeshes,gloveColor;
+    function recolorPaws(color){
+      if(color===gloveColor)return;
+      gloveColor=color;
+      gloveMeshes ??= surfaces.filter(m=>/^(Foreleg|HindPaw)\./.test(m.name)).map(mesh=>{
+        const geo=mesh.geometry, count=geo.attributes.position.count;
+        const weights=new Float32Array(count),indices=new THREE.Vector4(),values=new THREE.Vector4();
+        if(mesh.name.startsWith('HindPaw'))weights.fill(1);
+        else{
+          const bone=mesh.skeleton.bones.indexOf(req('ForePaw.'+mesh.name.slice(-1)));
+          for(let i=0;i<count;i++){
+            indices.fromBufferAttribute(geo.attributes.skinIndex,i);
+            values.fromBufferAttribute(geo.attributes.skinWeight,i);
+            for(let j=0;j<4;j++)if(indices.getComponent(j)===bone)weights[i]+=values.getComponent(j);
+          }
+        }
+        const colors=new THREE.Float32BufferAttribute(new Float32Array(count*3),3);
+        geo.setAttribute('color',colors);
+        mesh.material=mesh.material.clone();mesh.material.vertexColors=true;
+        return {colors,weights};
+      });
+      const tint=new THREE.Color(color || 0xffffff);
+      for(const {weights,colors} of gloveMeshes){
+        for(let i=0;i<weights.length;i++){
+          const w=weights[i];
+          colors.setXYZ(i,1+w*(tint.r-1),1+w*(tint.g-1),1+w*(tint.b-1));
+        }
+        colors.needsUpdate=true;
+      }
+    }
+
+    // Keep the illustrated dish at the posed muzzle on the desk. The anchor
+    // is in world space because the torso leans forward and rolls to rest.
+    let dish,meal;
+    function updateMeal(f){
+      const sc=f.state.scene;
+      const feeding=sc?.floor && ['drink','snack','chew'].includes(sc.kind);
+      if(!feeding || sc.readyAt==null){if(dish)dish.visible=false;return;}
+      if(!dish){
+        dish=new THREE.Group();K.scene.add(dish);meal=K.restProp(dish);
+      }
+      dish.visible=true;
+      mouth.getWorldPosition(dish.position);dish.position.z+=.14;
+      dish.position.y=K.keyboard.surfaceAt(dish.position.x,dish.position.z)+.095;
+      dish.quaternion.copy(K.camera.quaternion);
+      const age=f.t-sc.readyAt,strength=smooth(0,.58,age)*(1-smooth(sc.dur-.85,sc.dur,f.t-sc.t0));
+      const kind=sc.kind==='drink'?'water':sc.food==='mousse'?'mousse':sc.food==='chickenKibble'?'grain':sc.food==='kibble'?'fishBowl':sc.kind==='chew'?'bone':'fish';
+      meal.update(kind,0,0,.44,strength,0);
+    }
+
     const illustratedGold=irises[0].material.color.clone().convertLinearToSRGB();
     let lastFrame=null,yaw=0,lead=0,sideRoll=0,look=null,initialized=false;
     const position=(node,out)=>{node.getWorldPosition(out);return true;};
@@ -395,6 +507,7 @@
     const hip=original.get(pelvis).at,pivot=V(),shift=V(),base=V(),turnCenter=V();
     let bodyLean=0,bodyForward=0;
     function pose(f,advance){
+      const gesture=beginGestureFrame(f);
       for(const b of bones)restoreBone(b);
       if(advance){
         for(const leg of limbs)prepareGoal(leg,f);
@@ -500,6 +613,10 @@
       }else if(f.thump>.01){
         p3.copy(f.tailTip);reachTail(p3,f.thump);
       }
+      if(gesture){
+        applyGesture(gesture,f.state.act,f.t);
+        if(advance)for(const leg of limbs)leg.toe.getWorldPosition(leg.last);
+      }
       for(let i=0;i<2;i++){
         const eye=f.eyes[i], closed=clamp(Math.max(f.blink,f.sleep,eye.closure||0,1-eye.group.scale.y),0,1);
         lids[i].material.opacity=Math.max(lie,smooth(.55,.88,f.sleep))*smooth(.86,.99,closed);
@@ -514,7 +631,10 @@
           faceMorph(layer,'Dilate',dilation);faceMorph(layer,'Constrict',-dilation);
         }
       }
-      faceMorph(jaw,'Open',Math.max(f.open,.45*f.lick));
+      const opening=Math.max(f.open,.45*f.lick);
+      faceMorph(jaw,'Open',opening);
+      faceMorph(skull,'Open',opening);
+      updateMeal(f);
       wear(lie);
       initialized=true;
     }
@@ -565,7 +685,7 @@
       return {left,right,top,bottom,depth:-p1.z};
     }
     return {
-      root,surfaces,attach(){
+      root,surfaces,gestureDuration:name=>gestures.get(name)?.duration,attach(){
         neck.add(neckWear);
         strap.layers.disable(0);bell.traverse(part=>part.layers.disable(0));
         body.add(root);root.matrixAutoUpdate=false;root.matrix.makeTranslation(seat.x,seat.y,seat.z);initialized=false;},
@@ -580,7 +700,7 @@
         yaw=lead=sideRoll=0;lastFrame=null;
       },
       colors(state){
-        look=state;
+        look=state;recolorPaws(look?.glove);
         for(let i=0;i<2;i++)irises[i].material.color.copy(look?.retint?.[i]?look.eyes[i]:illustratedGold);
         for(const obj of surfaces)if(/whisk/i.test(obj.name))obj.visible=look?.whiskers!==false;
       },
@@ -603,6 +723,7 @@
       screenBounds:bounds,hitRegion(hit){return /head|face|eye|mouth|muzzle|nose|ear|whisk/i.test(hit.object.name)?'pet':'drag';},
       dispose(){
         for(const lid of lids){lid.geometry.dispose();lid.material.dispose();}
+        if(dish){K.scene.remove(dish);meal.dispose();}
         fullStrap.geometry.dispose();
         this.detach();
         disposeOutline();
@@ -616,10 +737,20 @@
 
   K.createPetFigure=(head,body,original,hats,collar,onVisible)=>{
     let painted;
-    const deskZ=K.keyboard.group.position.z;
+    const deskZ=K.keyboard.group.position.z, originalNear=K.camera.near;
+    function restoreDesk(){
+      K.keyboard.group.position.z=deskZ;
+      K.camera.near=originalNear;
+      K.camera.updateProjectionMatrix();
+    }
     let selected=false,disposed=false,figure=null,load=null,look=null;
     function activate(){
       K.keyboard.group.position.z=deskZ-.36;
+      // A desk-scale near plane resolves the small separation between the
+      // eyelid, iris and socket, including in 16-bit depth capture buffers.
+      const deskDistance=K.camera.position.distanceTo(K.keyboard.group.getWorldPosition(V()));
+      K.camera.near=Math.max(originalNear,Math.min(1.2,deskDistance*.08));
+      K.camera.updateProjectionMatrix();
       figure.attach();figure.colors(look);original.visible=false;
       onVisible(true,null,true);
       window.dispatchEvent(new Event('inkpaw-desk-art'));
@@ -627,7 +758,7 @@
     function select(id,state){
       look=state;
       if(id!=='inkpaw'){
-        if(selected){selected=false;K.keyboard.group.position.z=deskZ;figure?.dispose();figure=null;original.visible=true;onVisible(false);}
+        if(selected){selected=false;restoreDesk();figure?.dispose();figure=null;original.visible=true;onVisible(false);}
         painted ??= K.createPaintedPet(head,body,original,hats,collar,onVisible);
         painted.select(id,state);return;
       }
@@ -642,7 +773,7 @@
         if(selected){original.visible=true;onVisible(false);}
       }).finally(()=>{load=null;});
     }
-    const api={select,angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)K.keyboard.group.position.z=deskZ;figure?.dispose();painted?.dispose();},
+    const api={select,gestureDuration:name=>selected && figure?.gestureDuration(name),angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)restoreDesk();figure?.dispose();painted?.dispose();},
       get mesh(){return selected?figure?.root:painted?.mesh;},
       get id(){return selected?'inkpaw':painted?.id;},
       get pending(){return selected?load:painted?.pending;},

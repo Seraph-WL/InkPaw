@@ -818,8 +818,25 @@
     record(seconds = 3) { recorder.start(seconds); },
     friend(x,y) { S.friend=Number.isFinite(x) && Number.isFinite(y) ? {x,y} : null; },
     friendEvent:encounters.receive,
-    test(name) { const run = TESTS[name]; if (run) { stopTurn();run(now()); S.busyUntil = Math.max(S.busyUntil,now()+3); } },
-    sleepNow() { stopTurn();if(S.scene)endScene(now(),true);S.sleepPose='loaf';S.asleep = true; S.lastInput = now() - opts.sleepAfter; },
+    test(name) {
+      const t=now();
+      if(typeof name==='string' && name.startsWith('inkpaw') && cat.art.id==='inkpaw'){
+        const duration=cat.art.gestureDuration(name);
+        if(!duration && !cat.art.pending)return;
+        stopTurn();wake(t);
+        const act={kind:name,t0:t,dur:duration||3};
+        S.act=act;
+        if(!duration)cat.art.pending.then(()=>{
+          if(S.act!==act)return;
+          act.dur=cat.art.gestureDuration(name)||0;
+          act.t0=now();S.busyUntil=act.t0+act.dur;
+        });
+        return;
+      }
+      const run=TESTS[name];
+      if(run){stopTurn();run(t);S.busyUntil=Math.max(S.busyUntil,t+3);}
+    },
+    sleepNow() { stopTurn();if(cat.art.gestureDuration?.(S.act?.kind))S.act=null;if(S.scene)endScene(now(),true);S.sleepPose='loaf';S.asleep = true; S.lastInput = now() - opts.sleepAfter; },
     annoyNow() { TESTS.annoy(now()); },
     curiousNow(seconds = 3) { const t = now(); S.curiousUntil = t + seconds; S.busyUntil = t + seconds + 1; wake(t); },
     reset() {
@@ -869,7 +886,7 @@
       pointer(x,y,dx,dy) { api.cursor(x,y); api.mouseMove(dx,dy); },
       curious() { api.curiousNow(1.5); },
       reaction(name,id) {
-        if(['annoy','bubble','turnaround','yawn','push','drink','snack','chew','resting','sidelying','stretch','sleeping'].includes(name))api.test(name);
+        if((typeof name==='string' && name.startsWith('inkpaw'))||['annoy','bubble','turnaround','yawn','push','drink','snack','chew','resting','sidelying','stretch','sleeping'].includes(name))api.test(name);
         if((name==='feed'||name==='play') && typeof id==='string'){
           K.reactToItem((name==='feed'?'food':'play')+':'+id);
           if(name!=='feed'||!hasFloorPose())K.shopItems?.use(id);

@@ -1,13 +1,13 @@
 const assert=require('node:assert/strict');
 const path=require('node:path'),{pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
 (async()=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   try{
     const page=await browser.newPage({viewport:{width:360,height:368}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(pathToFileURL(path.resolve(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
-    await page.waitForFunction(()=>K.cat.art.id==='inkpaw');
+    await page.waitForFunction(()=>K.cat.art.mesh?.name==='InkPawFullFigure');
     const rows=await page.evaluate(()=>{
       const ok=(v,s)=>{if(!v)throw Error(s);};
       cat.freeze();cat.options({coat:'inkpaw',cup:true,privacy:true,shopDecor:'lamp',tune:{nightOn:false}});
@@ -81,7 +81,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
       cat.step(16);
       ok(!cat.state.scene && cup.group.position.x===x,'cup moved before a quiet spell');
       cat.step(2.5);ok(cat.state.scene?.kind==='push','first idle push missed its window');
-      const tip=K.cat.art.mesh.getObjectByName('paintedFin0');
+      const tip=K.cat.art.mesh.getObjectByName('ToeContact.R');
       const px=v=>v.project(K.camera).multiply(new THREE.Vector3(innerWidth/2,innerHeight/2,0));
       let previous=x,contact=0,falling=false;
       for(let i=0;i<240;i++){
@@ -89,7 +89,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
         const current=cup.group.position.x;
         if(!cat.state.cupFall && !cat.state.cupBackAt && previous-current>.003){
           const physical=K.V(...cat.inspect().paws.L.position);
-          const gap=px(physical).distanceTo(px(tip.localToWorld(tip.userData.tip.clone())));
+          const gap=px(physical).distanceTo(px(tip.getWorldPosition(K.V())));
           ok(gap<2,'art paw lagged behind cup contact '+gap);
           contact++;
         }

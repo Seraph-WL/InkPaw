@@ -1,7 +1,7 @@
 // Exercise the native scene's WebGL materials, coloured glove controls and key targets.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {chromium} = require('./chromium-file-scene.cjs');
 
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH, args:[
