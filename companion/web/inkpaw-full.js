@@ -193,6 +193,9 @@
     // Shift weight over the working surface before using the scapula's last
     // few centimetres of travel. Keep the pelvis above the seated floor.
     const scapulaTravel=.23;
+    // Long reaches along camera depth need the chest and shoulder behind the
+    // wrist before an elbow swivel alone can preserve its visible span.
+    const forelegDepth=.53;
     const maxSpan=limb=>(.97-.095*limb.keyLoad)*(limb.lenA+limb.lenB);
     const carry=V(),flat=V(),offsets=limbs.map(()=>V());
     function fitContacts(f) {
@@ -202,6 +205,7 @@
         limb.upper.getWorldPosition(shoulder);
         const aim=limb.mode==='key'?K.keyboard.keyTop(limb.key,p2):limb.goal;
         offsets[i].copy(aim).sub(limb.offset).sub(shoulder);
+        if(limb.mode!=='gesture')carry.z=Math.max(carry.z,limb.goal.z-limb.offset.z-shoulder.z-forelegDepth-scapulaTravel);
         if(limb.mode==='key' && limbs[1-i].mode==='home')leadIn=Math.min(leadIn,clamp((f.t-limb.strikeTime)/f.paws[limb.side].dur,0,1));
       }
       // Both hands share one torso. Alternating projections find the nearest
@@ -249,7 +253,9 @@
       let best=Infinity;
       for(const [c,s] of elbowSamples){
         candidate.copy(elbowCenter).addScaledVector(pole,radius*c).addScaledVector(tangent,radius*s);
-        if((candidate.x-elbowCenter.x)*limb.sign<0 || candidate.z>elbowCenter.z)continue;
+        // Prefer an elbow outside and behind the shoulder–wrist axis. A
+        // lifted chord can require the elbow to rotate across that plane.
+        const inward=Math.max(0,(elbowCenter.x-candidate.x)*limb.sign,candidate.z-elbowCenter.z);
         screenRay(candidate,ray);
         const dx=pWrist.x-ray.x,dy=pWrist.y-ray.y;
         const length=Math.hypot(dx,dy);
@@ -257,8 +263,8 @@
         const cosine=(ax*dx+ay*dy)/(Math.hypot(ax,ay)*length);
         // Keep an outward, loaded elbow bent in the image (cos 149° ≈ -.86).
         const flatness=limb.keyLoad>.2?Math.max(0,-.86-cosine):0;
-        const error=Math.max(0,Math.abs(length/span-1)-.005);
-        const score=error + 3*flatness + .001*(1-c);
+        const error=Math.max(0,Math.abs(length/span-1)-.011);
+        const score=error + .04*flatness + .025*inward + .0007*(1-c);
         if(score<best){best=score;elbow.copy(candidate);}
         if(best===0)break;
       }
@@ -274,7 +280,15 @@
       const max=maxSpan(limb), min=Math.sqrt(a*a+b*b-2*a*b*Math.cos(Math.PI/6));
       const glide=clamp(distance-max,0,scapulaTravel);
       shoulder.addScaledVector(dir,glide);
-      distance=clamp(distance-glide,min,max);
+      if(atDesk){
+        // Spend any remaining scapula travel following the pad in depth.
+        // Starting with the radial glide keeps fully extended contacts reachable.
+        shoulder.z+=clamp(wrist.z-shoulder.z-forelegDepth,0,scapulaTravel-glide);
+        dir.subVectors(wrist,shoulder);
+        distance=Math.max(.0001,dir.length());
+        dir.divideScalar(distance);
+      }else distance-=glide;
+      distance=clamp(distance,min,max);
       wrist.copy(shoulder).addScaledVector(dir,distance);
       const along=(a*a-b*b+distance*distance)/(2*distance);
       pole.set(limb.sign*1.15,-.18,-.65);
