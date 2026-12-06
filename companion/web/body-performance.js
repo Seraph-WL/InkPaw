@@ -1,7 +1,7 @@
 // Combine support from the keyboard/mouse, ribcage motion and the sleeping rig in body space.
 'use strict';
 K.createBodyPerformance = function ({state,options,paws,springs,tail,restMotion,mousing,beatOf,
-  strike,popup,releasePlayKey}) {
+  strike,releasePlayKey}) {
   const {V,smooth,clamp,mix,cat,life,keyboard} = K;
   const v = V(), contacts = [], chin = [V(),V(),V()];
   const result = {};
@@ -27,11 +27,11 @@ K.createBodyPerformance = function ({state,options,paws,springs,tail,restMotion,
       const key = keyboard.randomLetter();
       if (key.down || keyboard.keyTop(key,v).distanceToSquared(near) >= .32**2) continue;
       const lastUserAction = state.lastKey;
-      const limb = strike(key,game.side,t);
+      const stroke = {held:true};
+      const limb = strike(key,game.side,t,stroke);
       limb.lift = 1.6;
       state.lastKey = lastUserAction;
-      if (!options.privacy) popup(key,t,limb.side);
-      game.up = {k:key,side:game.side,at:t+.09};
+      game.up = {stroke,at:t+.09};
       break;
     }
     game.side = game.side === 'L' ? 'R' : 'L';
@@ -62,13 +62,15 @@ K.createBodyPerformance = function ({state,options,paws,springs,tail,restMotion,
       compression = .07;
     } else if (striking) {
       const shoulder = cat.arms[striking.side < 0 ? 0 : 1].shoulderLocal;
-      lateral = .32*(keyboard.keyTop(striking.key,v).x-cat.home.x-shoulder.x);
-      forward = .16;
+      const span = keyboard.keyTop(striking.key,v).x - cat.home.x - shoulder.x;
+      lateral = clamp(span * .10,-.13,.13);
+      forward = .018 + .025 * busyness;
     }
     const sinceKey = t-state.lastKey;
     if (sinceKey < 1.2) {
-      forward = Math.max(forward,.12+.06*busyness);
-      compression = Math.max(compression,.09+.04*busyness);
+      const activity = (1-smooth(.16,.95,sinceKey)) * busyness;
+      forward = Math.max(forward,.038*activity);
+      compression = Math.max(compression,.03*activity);
     }
     if (t > state.nextLean) {
       state.nextLean = t+5+7*Math.random();
@@ -81,6 +83,8 @@ K.createBodyPerformance = function ({state,options,paws,springs,tail,restMotion,
     forward += .1*sleep + .06*curious + .30*stretch + .06*hunt;
     compression += (state.sleepPose === 'curl' ? .14 : .08)*sleep - .07*yawnOpen - .04*curious +
       .12*stretch + .04*hunt + (winter ? .03 : 0);
+    lateral += state.rubLean;
+    compression -= state.rubLift;
     if (beat === 'watch') { forward += .16; lateral -= .12; }
     if (state.purr > .6) compression += .015*Math.sin(4*Math.PI*state.breath);
     if (state.lying && !state.lying.up && state.lieAt === 'board') {

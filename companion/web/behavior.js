@@ -66,18 +66,16 @@
   // A held physical button owns the paw. A recent move, scroll or release grants
   // a short grip which expires even if no further input arrives.
   function mousing(t) {
-    if(opts.role==='keys')return false;
+    if(opts.role==='keys' || S.petting)return false;
     const age=t-S.lastMouse;
     if(S.mouseDown)return true;
-    if(S.mouseReleased)return age<.28 && S.lastUserKey<S.lastMouse;
-    return age<1.4 && (S.lastUserKey<=S.lastMouse || age<.22);
+    if(S.mouseInterrupted)return false;
+    return age < (S.mouseReleased ? .28 : 1.4);
   }
   // Lying over the keys to make you take a break: your keys still go in under it, its paws stay put.
   const usingController=t=>opts.deskKit?.controller==='gamepad'||(TUNING.gamepadOn&&K.gamepad.active(t));
   function releasePlayKey(play) {
-    const {k,side}=play.up;
-    k.down=false;
-    if (paws[side].key===k) paws[side].down=false;
+    if (play.up.stroke) play.up.stroke.held=false;
     play.up=null;
   }
   function endPlay() {
@@ -117,10 +115,10 @@
 
   const transient = K.createTransientArt({state:S,clock:now});
   const {fxSprite,effect,removeSprite} = transient;
-  const {key,strike,tailPat,updateTailTap} = K.createKeyPerformance({
+  const {key,strike,tailPat,updateTailTap,tickKeys,landKeys,clearKeys,forgetHints} = K.createKeyPerformance({
     state:S, options:opts, springs:P, paws, held:heldByPaw, modifiers, commandKeys:S.mods,
     tail:tailTap, clock:now, noteInput, wake, popup, effect, fxSprite,
-    removeSprite, endScene, endPlay, stopping, sleepPose:()=>lieStage, mousing, onBeat:typingPress
+    removeSprite, endScene, endPlay, stopping, sleepPose:()=>lieStage, mousing, withModifiers, onBeat:typingPress
   });
 
   const angerMark = fxSprite('anger', 45);
@@ -153,10 +151,10 @@
     for (const slot of spareHints) slot.dispose();
     spareHints.length=0;
   }
-  function popup(k,t,side,label=k.label) {
+  function popup(k,t,side,label=withModifiers(k.code,k.label)) {
     if(popups.length>=16) removeHint(popups.shift());
     const slot=spareHints.pop() || K.createKeyHint();
-    slot.draw(withModifiers(k.code,label));
+    slot.draw(label);
     const sprite=slot.sprite;
     keyboard.keyTop(k,sprite.position);
     sprite.position.y+=.02;
@@ -195,6 +193,9 @@
     pet:[['再摸一下。','One more pat?','もっとなでて。']],
     food:[['好香！','Yum!','おいしい！']],play:[['接住啦！','Got it!','つかまえた！']],
   };
+  function petOffset(x) {
+    return clamp((x-S.petCenterX)/(innerWidth*.14),-1,1);
+  }
   function petLanguage() {
     const locale=opts.language==='auto'||opts.language==='system'||!opts.language ? opts.systemLanguage||navigator.language : opts.language;
     return String(locale||'zh').toLowerCase();
@@ -208,6 +209,10 @@
   }
   function angry(t,reason='angry') {
     S.angerReason=reason;S.yawn=null;S.yawnAt=0;
+    if(S.petting){
+      S.petRefused=true;S.petUntil=0;S.blinkAskAt=0;
+      S.purr=0;P.purr.set(0);
+    }
     P.cross.set(Math.max(.25,P.cross.x));
     S.cross=true; S.crossSince=t; S.thumpPhase=0; S.act=null; S.curiousUntil=-1;
     S.angerReady=t+(reason==='woken'?3:13); S.nextChatter=t+32;
@@ -263,7 +268,7 @@
   const {catchPush,beatOf,updateCup} = cupPlay;
 
   const encounters = K.createIdleEncounters({state:S,options:opts,springs:P,paws,held:heldByPaw,tail:tailTap,
-    clock:now,startScene,hasFloorPose,floorTime,mousing,strike,tailPat,popup,say,post});
+    clock:now,startScene,hasFloorPose,floorTime,mousing,strike,tailPat,say,post});
 
   const rhythm = K.createCompanionRhythm(S,opts,{
     springs:P, badge, mousing, poke, speak, say, heart, startScene, endScene, endNag,
@@ -272,14 +277,17 @@
   const advanceRest = K.createRestTransition(S,P,floorTime);
   const social = K.createSocialMotion(S,P,opts,{heart,say,startScene});
   const bodyPerformance = K.createBodyPerformance({state:S,options:opts,paws,springs:P,tail:tailTap,
-    restMotion,mousing,beatOf,strike,popup,releasePlayKey});
+    restMotion,mousing,beatOf,strike,releasePlayKey});
   const turnMatrix=new THREE.Matrix4(),turnOrigin=V(),turnYaw=new THREE.Matrix4();
   const gestureFace = K.createGestureFace({cat,keyboard,cup,paws,tailTap,state:S,springs:P,screen,lick});
   function update(t, dt) {
     K.turnPose.restore();
     K.shopItems?.step(t);
     const {idle,pet} = rhythm.sleepAndTouch(t,dt);
-    for(const paw of Object.values(paws)) if(!paw.down && t-paw.t0>1.25) paw.key=null;
+    tickKeys(t);
+    for(const paw of Object.values(paws)) {
+      if(!paw.down && (t-paw.releasedAt>.60 || paw===paws.L && mousing(t))) paw.key=null;
+    }
     const slamAge=t-(S.boardSlam??-100);
     const lifting=slamAge>=0&&slamAge<.52;
     const broken=slamAge>=.52&&slamAge<1.52;
@@ -287,7 +295,6 @@
     K.gamepad.show(usingPad);mouseProp.setVisible(opts.role!=='keys'&&!usingPad);keyboard.group.visible=opts.role!=='mouse'&&!broken&&!usingPad;
     keyboard.breakApart(broken?slamAge-.52:-1);
     if (S.boardSlam && slamAge>=1.52)S.boardSlam=null;
-    keyboard.update(dt);
     mouseProp.update(dt, S.mouseDown, S.asleep);
     K.deskOrnament.update(dt);
     updatePaw('L', paws.L, t, dt);
@@ -355,6 +362,8 @@
       cupPaw:pushing?paws.L.pos:null, actingLeft:pushing||(S.scene?.kind==='swat'&&S.scene.paw==='L'),
       actingRight:!!K.shopItems?.swat||S.act?.kind==='groom'||(S.scene?.kind==='swat'&&S.scene.paw==='R'),gaze:[P.gazeX.x,P.gazeY.x],open:Math.max(yawnOpen,hiss),lick:tongueOut,blush:cat.blushMat.opacity,sleep:S.sleep,lie:cat.lying.amount});
 
+    landKeys(t);
+    keyboard.update(dt);
     K.shopItems?.fitWear();
     if(S.turnAt!=null){
       const age=t-S.turnAt;
@@ -604,7 +613,7 @@
       if(shot||(S.hidden&&!(performance.now()<S.obsUntil)))return;
       const t = now();
       if (Math.abs(dx) + Math.abs(dy) < 0.5) return;
-      S.lastMouse = t;S.mouseReleased=false;
+      S.lastMouse = t;S.mouseReleased=false;S.mouseInterrupted=false;
       // Distance travelled, for the pointer speed that makes the cat curious.
       S.moves.push([t, Math.hypot(dx, dy)]);
       const gain=.00072*TUNING.mouseGain/100*(TUNING.catMouse?-1:1);
@@ -615,7 +624,7 @@
     wheel(direction=1) {
       if(shot || !direction || (S.hidden && !(performance.now()<S.obsUntil)))return;
       const t=now();
-      if(opts.role!=='keys'){mouseProp.scroll(direction);K.deskOrnament.wheel(direction);S.lastMouse=t;S.mouseReleased=false;}
+      if(opts.role!=='keys'){mouseProp.scroll(direction);K.deskOrnament.wheel(direction);S.lastMouse=t;S.mouseReleased=false;S.mouseInterrupted=false;}
       noteInput('mouse');wake(t,true);
     },
     mouseButton(down, button=0) {
@@ -624,7 +633,7 @@
       if(down)mouseButtons.add(button);else mouseButtons.delete(button);
       const t=now();
       S.mouseDown=mouseButtons.size>0 && opts.role!=='keys';
-      S.lastMouse=t;
+      S.lastMouse=t;S.mouseInterrupted=false;
       S.mouseReleased=!down&&!mouseButtons.size;
       if(opts.role!=='keys')mouseProp.button(down,button);
       if(down && opts.role!=='keys')K.deskOrnament.click();
@@ -637,27 +646,35 @@
       const t=now(), prior=S.cursor;
       if (!prior || Math.abs(x-prior.x)+Math.abs(y-prior.y)>3) S.cursorSeen=t;
       S.cursor={x,y};
+      if(S.petting)S.petX=petOffset(x);
       S.busyUntil=Math.max(S.busyUntil,t+.6);
     },
     pet(pressed,x) {
-      if (shot) return;
+      if (shot || (!pressed && !S.petting)) return;
       const t=now(),start=!!pressed && !S.petting;
       S.petting=!!pressed;
       if (!pressed) {
-        S.petStart=-1;
-        if (S.rub>0) S.petUntil=Math.max(S.petUntil,t+.25);
-        return;
-      }
-      if (start || S.petStart<0) S.petStart=t;
-      S.petUntil=t+.65;
-      const head=screen(cat.head.getWorldPosition(tmp2),tmp2);
-      S.petX=Number.isFinite(x) ? (x-head.x)/120 : 0;
-      if (start) {
-        if (!K.deskPreview && opts.persist && !bubble && !S.pomo && !S.cross && t>=(S.nextPetLine||0)) {
+        const stroked=S.petStart>=0 && t-S.petStart>=.55;
+        if(stroked && !S.petRefused && !S.cross && !K.deskPreview && opts.persist && !bubble && !S.pomo && t>=(S.nextPetLine||0)){
           speak('pet',2.35);
           S.nextPetLine=t+30;
           S.nextChatter=Math.max(S.nextChatter,t+30);
         }
+        S.petStart=-1;
+        if(S.petRefused)S.petUntil=0;
+        else if(S.rub>0)S.petUntil=Math.max(S.petUntil,t+.25);
+        S.petRefused=false;
+        return;
+      }
+      if (start || S.petStart<0) {
+        S.petStart=t;
+        if(!cat.art.eyeCenter(tmp2))cat.head.getWorldPosition(tmp2);
+        S.petCenterX=screen(tmp2,tmp2).x;
+      }
+      S.petUntil=t+.65;
+      S.petX=Number.isFinite(x) ? petOffset(x) : 0;
+      if (start) {
+        S.petRefused=S.cross;
         noteInput('pet');
         life.add('pets');
         if (S.lastPetDown>t-.45) S.blinkAskAt=t+1;
@@ -669,11 +686,12 @@
     options(o) {
       if(Object.keys(o).some(k=>k in cat.look && cat.look[k]!==o[k]))stopTurn();
       const wasPomo = opts.pomodoro, oldWardrobe=opts.wardrobe, oldSpecies=cat.species;
+      if ('role' in o && opts.role !== o.role) clearKeys();
       Object.assign(opts, o);
       if('language' in o || 'systemLanguage' in o)mouseProp.setLanguage(petLanguage());
       K.updateGreeting?.(opts);
       if('shopDecor' in o)K.shopItems?.decor(o.shopDecor);
-      if(opts.privacy){discardHints();}
+      if(opts.privacy){forgetHints();discardHints();}
       if('groupSize' in o||'powerSave' in o){const ratio=Math.min(opts.powerSave||opts.groupSize>4?1:opts.groupSize>2?1.25:1.5,window.devicePixelRatio||1);
         if(renderer.getPixelRatio()!==ratio){renderer.setPixelRatio(ratio);K.resize();}}
       // `tune` holds only the settings that differ from the defaults, so start from those.
@@ -687,9 +705,9 @@
       }
       if('deskKit' in o){
         opts.deskKit=DeskStudio.clean(o.deskKit);
-        if(keyboard.layout!==(opts.deskKit.layout||'auto')){
+        if(keyboard.layout!==(opts.deskKit.layout||'auto') || opts.deskKit.controller==='gamepad'){
           discardHints();
-          for(const [side,paw] of Object.entries(paws)){heldByPaw[side].clear();paw.key=null;paw.down=false;}
+          clearKeys();
           Object.assign(tailTap,{key:null,down:false,reach:0,from:0});
         }
         keyboard.setKit(opts.deskKit);K.setClockImage(opts.deskKit.clockImage);
@@ -775,10 +793,9 @@
     },
     releaseInputs() {
       S.typingBeats.length=0;S.fastSince=null;S.typingSince=undefined;S.lastMash=-100;
-      heldByPaw.L.clear(); heldByPaw.R.clear(); S.mods.clear(); modifiers.clear(); mouseButtons.clear();
-      for(const paw of Object.values(paws)) paw.down=false;
-      tailTap.down=false; S.mouseDown=false; mouseProp.clearFeedback();
-      S.petting=false; S.petStart=-1; keyboard.releaseAll(); K.gamepad.release();
+      clearKeys(); S.mods.clear(); modifiers.clear(); mouseButtons.clear();
+      S.mouseDown=false;mouseProp.clearFeedback();
+      S.petting=false; S.petStart=-1; S.petUntil=0; S.petRefused=false; keyboard.releaseAll(); K.gamepad.release();
     },
     record(seconds = 3) { recorder.start(seconds); },
     friend(x,y) { S.friend=Number.isFinite(x) && Number.isFinite(y) ? {x,y} : null; },
@@ -794,7 +811,7 @@
       stopTurn();
       S.asleep = false; S.sleep = 0; S.lastInput = now(); S.busyUntil = now() + 2;
       S.strokes = []; S.typingBeats=[]; S.fastSince=null; S.lastMash=-100; S.excite = 0; S.act = null; S.nextAct = now() + 4;
-      S.annoy = 0; S.cross = false; S.crossSince=-100; S.angerReason=null; S.angerReady=-100; S.nextChatter=now()+7; S.nextPointerLine=S.nextPetLine=S.treatUntil=0; S.petStart = -1; S.thumpLift = 0;
+      S.annoy = 0; S.cross = false; S.crossSince=-100; S.angerReason=null; S.angerReady=-100; S.nextChatter=now()+7; S.nextPointerLine=S.nextPetLine=S.treatUntil=0; S.petStart = -1; S.petRefused=false; S.rub=S.rubLean=S.rubLift=0; S.rubSide=1; S.thumpLift = 0;
       S.moves = []; S.mouseSpeed = 0; S.curiousUntil = -100;
       S.scene = null; encounters.reset();S.nextPush = 0; S.cupIn = 0; S.yawn = null; S.yawnAt = 0; S.stretchUntil = 0; S.sleepPose = 'loaf';
       S.purr = 0; S.blinkAskAt = 0; S.nag = null; S.sulkUntil = 0; S.cupFall = null; S.cupBackAt = 0; S.cupV = 0;

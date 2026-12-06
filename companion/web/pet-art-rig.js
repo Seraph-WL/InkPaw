@@ -863,12 +863,12 @@ ${paintCheeks}
         part.dx=0;part.dy=0;
         part.mesh.material.dispose();
         part.mesh.material=new THREE.ShaderMaterial({
-          uniforms:{art:{value:part.tex},socketFur:{value:surroundingFur(pixels,[...layer.base,.012,.009])},undercoat:{value:uncovered||texture},socket:{value:new THREE.Vector4(...layer.base,width,height)},glove:{value:new THREE.Color()},gloveOn:{value:0},opacity:{value:1},crop:{value:new THREE.Vector4(...layer.box)},toes:{value:meta.anatomy?layer.tip[1]-.060:.84}},
+          uniforms:{art:{value:part.tex},socketFur:{value:surroundingFur(pixels,[...layer.base,.012,.009])},undercoat:{value:uncovered||texture},socket:{value:new THREE.Vector4(...layer.base,width,height)},glove:{value:new THREE.Color()},gloveOn:{value:0},boundLeg:{value:0},opacity:{value:1},crop:{value:new THREE.Vector4(...layer.box)},toes:{value:meta.anatomy?layer.tip[1]-.060:.84}},
           // Only blend the joint where it overlaps opaque, matching chest fur.
           // Across the flank or outside the torso, the arm keeps its painted alpha.
           vertexShader:'uniform vec4 socket; varying vec2 bodyUV;\n'+vertex.replace('imageUV=','bodyUV=socket.xy+position.xy*vec2(1.,-1.)/socket.zw; imageUV='),
           transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,
-          fragmentShader:`uniform sampler2D art,undercoat;uniform vec4 crop,socket;uniform vec3 glove,socketFur;varying vec2 bodyUV;uniform float gloveOn,toes,opacity;varying vec2 imageUV;
+          fragmentShader:`uniform sampler2D art,undercoat;uniform vec4 crop,socket;uniform vec3 glove,socketFur;varying vec2 bodyUV;uniform float gloveOn,toes,opacity,boundLeg;varying vec2 imageUV;
             void main(){vec4 c=texture2D(art,vec2(imageUV.x,1.-imageUV.y));if(c.a<.035)discard;
               float y=mix(crop.y,crop.w,imageUV.y);
               float fur=smoothstep(.16,.72,dot(c.rgb,vec3(.25,.58,.17)));
@@ -877,7 +877,7 @@ ${paintCheeks}
               vec3 pigment=socketFur;
               float match=smoothstep(.97,1.,chest.a)*(1.-smoothstep(.12,.38,distance(chest.rgb,pigment)));
               float joint=1.-smoothstep(socket.y+.006,socket.y+.079,y);
-              c.a*=opacity*(1.-match*joint);gl_FragColor=c;}`
+              c.a*=opacity*(1.-match*joint*(1.-boundLeg));gl_FragColor=c;}`
         });
       }else if(full&&species==='cat'){
         part.spine=bindTail(part);part.socket=part.mesh.position.clone();
@@ -1305,11 +1305,11 @@ ${paintCheeks}
         part.fromX=part.dx;part.fromY=part.dy;
         projectContact(K.keyboard.keyTop(p.key,diff),c.mesh,part.mesh.userData.tip.z,coords);
         const distance=Math.hypot(coords.x-rest[0]-part.dx,coords.y-rest[1]-part.dy);
-        part.travel=clamp(.056+.045*distance,.065,.135);
+        part.travel=p.dur;
         part.lift=clamp(.024+.041*distance,.025,.085);
       }
       if(!p.key)part.strikeKey=null;
-      if(p.key && (p.down || age<part.travel+.026)){
+      if(p.key && (p.down || t<=p.strikeHoldUntil || age<part.travel+.026)){
         projectContact(K.keyboard.keyTop(p.key,diff),c.mesh,part.mesh.userData.tip.z,coords);
         const u=clamp(age/part.travel,0,1),blend=u*u*(3-2*u);
         d.set(part.fromX+(coords.x-rest[0]-part.fromX)*blend,
@@ -1331,6 +1331,18 @@ ${paintCheeks}
         d.set(part.departX+dx*k,part.departY+dy*k+4*k*(1-k)*lift);
         return;
       }
+      // Lift off the cap, fold the elbow, then set the pad back on the desk.
+      // A new strike can depart from any point of this return arc.
+      if(!following && c.mousePhase===0 && p.releasedAt!=null && t-p.releasedAt<.31 && part.strikeAt===p.t0){
+        if(part.releaseAt!==p.releasedAt){
+          part.releaseAt=p.releasedAt;part.releaseX=part.dx;part.releaseY=part.dy;
+        }
+        const phase=clamp((t-p.releasedAt)/.31,0,1),ease=smooth(0,1,phase);
+        const home=(c.haunchX-(c.plantedSeat||0))*.85;
+        const lift=Math.min(.13,Math.hypot(part.releaseX-home,part.releaseY)*.14);
+        d.set(part.releaseX+(home-part.releaseX)*ease,part.releaseY*(1-ease)+4*phase*(1-phase)*lift);
+        return;
+      }
       if(part!==c.mouseHand && c.mousePhase>0 && !following){
         // Make a short supporting step early, then keep that foothold during
         // the drag. Returning from a simultaneous key strike uses the same spot.
@@ -1342,7 +1354,7 @@ ${paintCheeks}
       }
       // Park both toes back under the chest, leaving a visible strip of desk
       // between the resting forepaws and the far row of caps.
-      d.set(c.haunchX*.85,0);
+      d.set((c.haunchX-(c.plantedSeat||0))*.85,0);
       if(following){
         projectContact(p.pos,c.mesh,part.mesh.userData.tip.z,coords);
         d.set(clamp(coords.x-rest[0],-1.96,1.96),clamp(coords.y-rest[1],-1.45,c.height*.83));
@@ -1415,10 +1427,15 @@ ${paintCheeks}
     const carried=new THREE.Vector2();
     function carryChest(c,x,y,weight){
       const rx=x-c.hipX,ry=y-c.hipY;
-      return carried.set((1-weight)*c.haunchX+weight*(rx*c.leanCos-ry*c.leanSin+c.leanSlide),
+      // Keep the pads on the desk while the pelvis pivots over the hocks for
+      // an outside key. The shoulder, ribs and upper haunch still travel together.
+      const seat=c.plantedSeat||0;
+      const stance=seat ? smooth(-.03,.18,(x-c.hipX)*Math.sign(seat)) : 0;
+      const heel=seat*stance*(1-smooth(c.hipY-.1,c.hipY+.12,y));
+      return carried.set((1-weight)*(c.haunchX-heel)+weight*(rx*c.leanCos-ry*c.leanSin+c.leanSlide),
                          weight*(rx*c.leanSin+ry*c.leanCos+c.leanSink));
     }
-    function posePropReach(c,owns,cupPaw,lyingCat,headYaw,breathe,t,dt){
+    function posePropReach(c,owns,cupPaw,lyingCat,headYaw,breathe,t,dt,state){
       const left=c.mouseHand;
       if(!left)return;
       if(owns || cupPaw || c.mousePhase>0 || c.cupPhase>0)
@@ -1459,9 +1476,13 @@ ${paintCheeks}
       c.leanSlide=c.mouseShift*.36+keyLoad*.22+look*.11+c.keySlide*free;
       const compression=K.cat.bend.z*.11+K.cat.bend.squash*.17;
       c.leanSink=-Math.abs(c.mouseShift)*.46+(breathe*.81-compression+c.keySink)*free;
+      // Carry the cheek and shoulders toward the hand around planted hips.
+      c.leanSlide+=(state?.rubLean||0)*free;
+      c.leanSink+=(state?.rubLift||0)*free;
       // On a wide layout the hips follow the reaching shoulder. The free
       // forepaw takes a short supporting step instead of hanging from the ribs.
       c.haunchX=c.keySeat*free;
+      c.plantedSeat=c.blenderReach?c.haunchX:0;
       if(phase>0){
         // After the ribcage has rolled, carry it forward just far enough to
         // put the switch inside this breed's comfortable shoulder-to-pad span.
@@ -1516,14 +1537,18 @@ ${paintCheeks}
           projectContact(K.keyboard.keyTop(paw.key,diff),c.mesh,part.mesh.userData.tip.z,coords);
           const dx=coords.x-part.socket.x,dy=coords.y-part.socket.y;
           const distance=Math.hypot(dx,dy);
-          const excess=Math.max(0,1-part.length*1.04/Math.max(.001,distance));
+          // The Blender foreleg is folded towards the ribs at rest. It can unfold
+          // for the home row before the cat needs to move its seat.
+          const span=c.blenderReach?c.blenderReach.span(i,dx):part.length*1.04;
+          const excess=Math.max(0,1-span/Math.max(.001,distance));
           // A seated spine has limited travel. Beyond that point the paw
           // extends while the belly stays above its supporting feet.
           const shift=clamp(dx*excess,-.91*part.length,.91*part.length);
           slide+=shift;
           // The pads can stay planted for letter rows. Only an outer column
           // beyond that stance calls for a change of seat.
-          seat+=.77*shift*smooth(.985,1.14,Math.abs(paw.key.x));
+          seat+=c.blenderReach ? shift*.83*smooth(.41,.79,Math.abs(dx)) :
+            .77*shift*smooth(.985,1.14,Math.abs(paw.key.x));
           sink+=clamp(dy*excess,-.34*part.length,.08*part.length);
           sum+=coords.x-c.project(...fin.tip)[0];count++;
         }
@@ -1534,16 +1559,17 @@ ${paintCheeks}
         if(!count&&Math.abs(c.keySeat)<.0005)c.keySeat=0;
         c.keySink+=(sink*support-c.keySink)*tracking;
         if(!count&&Math.abs(c.keySlide)+Math.abs(c.keySink)<.0005)c.keySlide=c.keySink=0;
-        const lean=count?clamp(sum/count*.23,-.22,.22)*(1-lie):0;
+        const leanScale=c.blenderReach ? .095 : .23;
+        const lean=count ? clamp(sum/count*leanScale,-.22,.22)*(1-lie) : 0;
         c.reachLean+=(lean-c.reachLean)*(1-Math.exp(-(count?17:10)*dt));
         if(Math.abs(lean-c.reachLean)<.0003)c.reachLean=lean;
       }
       align(c,sleep,lie);
-      if(felineEars)posePropReach(c,paws.L.onMouse && lie<.025,cupPaw,lyingCat,headYaw,breathe,t,dt);
+      if(felineEars)posePropReach(c,paws.L.onMouse && lie<.025,cupPaw,lyingCat,headYaw,breathe,t,dt,state);
       let usingReach=false;
       if(c.blenderReach){
         projectContact(K.mouseProp.top(diff),c.mesh,.15,coords);
-        usingReach=c.blenderReach.update(paws.L.onMouse,coords,dt,lie>.025||!!cupPaw||!!c.turn?.root.visible);
+        usingReach=c.blenderReach.update(paws.L.onMouse,coords,dt,lie>.025||!!cupPaw||!!c.turn?.root.visible,!!(paws.L.key||paws.R.key));
       }
       if(c.full&&c.species==='cat'&&!c.restImage)restFlank(c,lie,t,sleep,cross,lift,space);
       if(whale){
@@ -1643,9 +1669,14 @@ ${paintCheeks}
           part.mesh.visible=opacity>.001;
         }
         if(part.foreleg){
-          if(usingReach && !paws[c.fins[i].side].key){
-            c.blenderReach.draw(i,part);
-            const opacity=Math.max(part.mesh.material.uniforms.opacity.value,c.blenderReach.weight);
+          const paw=paws[c.fins[i].side];
+          const striking=paw.key && (paw.down || t<=paw.strikeHoldUntil || t-paw.t0<paw.dur+.026);
+          const grip=usingReach && !striking;
+          const returningKey=part.keyboardRig && !acting && Math.hypot(d.x,d.y)>.003;
+          part.keyboardRig=!!(c.blenderReach && !lyingCat && !cupPaw && !paw.onMouse && (striking||returningKey));
+          if(grip || part.keyboardRig){
+            c.blenderReach.draw(i,part,grip?null:d);
+            const opacity=Math.max(part.mesh.material.uniforms.opacity.value,grip?c.blenderReach.weight:0);
             u.displacement.value.setComponent(i,opacity);
             part.mesh.material.uniforms.opacity.value=opacity;part.mesh.visible=opacity>.001;
             return;
@@ -1766,15 +1797,16 @@ ${paintCheeks}
     }
     // Complementary coverage keeps the transition at the front continuous
     // without a second silhouette showing through the fur.
-    function cover(material,uniform,viewport,solid){
+    function cover(material,uniform,viewport,solid,wholeFace){
       const previous=material.onBeforeCompile;
       material.onBeforeCompile=function(shader,renderer){
         previous.call(this,shader,renderer);shader.uniforms.turnCoverage=uniform;shader.uniforms.turnViewport=viewport;
         shader.fragmentShader='uniform float turnCoverage;uniform vec2 turnViewport;\n'+shader.fragmentShader.replace(/void main\s*\(\s*\)\s*\{/,
           'void main(){vec2 screen=gl_FragCoord.xy*turnViewport;float edge=clamp((screen.y+.065*screen.x-.12)/.84,.0001,.9999);'+
+          (wholeFace?'edge=mix(edge,.77,smoothstep(.53,.65,screen.y));':'')+
           (solid?'if(edge>=turnCoverage)discard;':'if(edge<turnCoverage)discard;'));
       };
-      material.customProgramCacheKey=()=>solid?'feline-turn-solid':'feline-turn-front';material.needsUpdate=true;
+      material.customProgramCacheKey=()=>'feline-turn-'+(solid?'solid':'front')+(wholeFace?'-inkpaw':'');material.needsUpdate=true;
     }
     const headTurn=new THREE.Matrix4(),bodyTurn=new THREE.Matrix4(),fromArt=new THREE.Matrix4(),offset=new THREE.Matrix4();
     function duringTurn(out){
@@ -1788,8 +1820,8 @@ ${paintCheeks}
       if(!c.turn){
         if(Math.abs(yaw)<.0001)return;
         c.turn=K.makeFelineTurn(c,requested,paintEyes,paintMouth,paintCheeks);c.mesh.add(c.turn.root);c.coverage={value:0};c.turnViewport={value:new THREE.Vector2()};
-        for(const mat of new Set([c.mesh,...c.parts.map(p=>p.mesh),...c.outlines,c.whiskers.mesh].map(o=>o.material)))cover(mat,c.coverage,c.turnViewport,false);
-        for(const mat of new Set(c.turn.surfaces.map(o=>o.material)))cover(mat,c.coverage,c.turnViewport,true);
+        for(const mat of new Set([c.mesh,...c.parts.map(p=>p.mesh),...c.outlines,c.whiskers.mesh].map(o=>o.material)))cover(mat,c.coverage,c.turnViewport,false,requested==='inkpaw');
+        for(const mat of new Set(c.turn.surfaces.map(o=>o.material)))cover(mat,c.coverage,c.turnViewport,true,requested==='inkpaw');
       }
       const away=Math.abs(Math.atan2(Math.sin(yaw),Math.cos(yaw)));
       c.coverage.value=smooth(.002,.095,away);

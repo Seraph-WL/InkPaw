@@ -1,7 +1,7 @@
 // Each desktop or preview owns its own agenda, including unplayed partner replies.
 'use strict';
 K.createIdleEncounters = function ({state, options, springs, paws, held, tail, clock,
-  startScene, hasFloorPose, floorTime, mousing, strike, tailPat, popup, say, post}) {
+  startScene, hasFloorPose, floorTime, mousing, strike, tailPat, say, post}) {
   const {keyboard} = K;
   const floorVisits = ['drink', 'resting', 'stretch'];
   // Relative frequencies are independent of how long a chosen gesture occupies the pet.
@@ -35,11 +35,8 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
 
   function releaseContact() {
     if (!keyContact) return;
-    const {key, limb, at} = keyContact;
+    keyContact.stroke.held = false;
     keyContact = null;
-    if (held.L.has(key) || held.R.has(key)) return;
-    key.down = false;
-    if (limb.key === key && limb.t0 === at) limb.down = false;
   }
   function tapKeyboard(t) {
     if (Math.random() < .4) {
@@ -49,10 +46,10 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
     const key = keyboard.randomLetter();
     if (!key || key.down) return;
     const side = mousing(t) || keyboard.leftHand(key.code) ? 'R' : 'L';
-    if (held[side].size) return;
-    const limb = strike(key, side, t);
-    keyContact = {key, limb, at:t};
-    if (!options.privacy) popup(key, t, limb.side);
+    if (held[side].size || paws[side].stroke) return;
+    const stroke = {held:true};
+    strike(key,side,t,stroke);
+    keyContact = {stroke,at:t};
   }
   function runCues(t, head) {
     if (keyContact && t >= keyContact.at + .13) releaseContact();

@@ -35,6 +35,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
         for(const dt of [.12,.06,.06,.16]){
           cat.step(dt);const actualArm=frame();
           arm.visible=false;const underneath=frame();arm.visible=true;
+          // The Blender sleeve is a closed mesh. Compare the same visible faces
+          // when it takes over from the double-sided seated illustration.
+          solid.side=mat.side;
           arm.material=solid;const fullyPainted=frame();arm.material=mat;
           for(let i=0;i<actualArm.length;i+=4){
             const onDark=underneath[i+3]>245 && underneath[i]<65;

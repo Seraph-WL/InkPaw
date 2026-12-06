@@ -3,26 +3,152 @@
 K.createKeyPerformance = function (ctx) {
   const {state, options, springs, paws, held, modifiers, commandKeys, tail, clock,
     noteInput, wake, popup, effect, fxSprite, removeSprite, endScene, endPlay, stopping,
-    sleepPose, mousing, onBeat} = ctx;
+    sleepPose, mousing, withModifiers, onBeat} = ctx;
   const {keyboard, V, clamp, smooth, mix, approach, cat} = K;
   const contact = V(), head = V();
   const releaseTimers = new Map();
 
-  function strike(key, side, t) {
-    const arm = paws[side];
-    const distance = keyboard.keyTop(key, contact).distanceTo(arm.pos);
-    Object.assign(arm, {key, t0:t, dur:clamp(.09 * distance, .05, .1), down:true, lift:.8 + .45 * Math.random()});
+  const queued = {L:[], R:[], tail:[]};
+  const physical = new Map();
+  // A timing mark contains no key or links. A queued stroke can reference at
+  // most its own mark and the preceding mark, even during an OS input backlog.
+  let previousMark = null;
+  function enqueue(entry, side) {
+    entry.after = previousMark;
+    entry.mark = previousMark = {side,arrival:null,skipped:false};
+    const queue = queued[side];
+    if (queue.length >= 8) {
+      const omitted = queue.shift();
+      omitted.mark.skipped = true;
+      omitted.after = null;
+    }
+    queue.push(entry);
+  }
+  function ready(entry, t) {
+    const after = entry.after;
+    return t >= entry.readyAt && (!after || after.arrival !== null || after.skipped ||
+      state.mouseDown && after.side === 'L');
+  }
+  function duration(entry, t, travel) {
+    const seconds = Math.max(travel,(entry?.after?.arrival ?? t) + .017 - t);
+    if (entry?.mark) {
+      entry.mark.arrival ??= t + seconds;
+      entry.after = null;
+    }
+    return seconds;
+  }
+  function announce(entry) {
+    if (entry?.mark === previousMark) previousMark = null;
+  }
+  const pad = V();
+  function strike(key, side, t, entry = {}) {
+    const arm = paws[side], distance = keyboard.keyTop(key, contact).distanceTo(arm.pos);
+    const travel = clamp(.055 + .052 * distance, .065, .135);
+    const seconds = duration(entry,t,travel);
+    Object.assign(arm, {key,t0:t,dur:seconds,down:true,lift:key.code === 'Enter' ? 1.4 : 1,
+      stroke:entry,contactAt:null,strikeHoldUntil:Infinity});
     arm.from.copy(arm.pos);
-    key.down = true;
     state.lastPaw = side;
     state.lastKey = t;
-    springs.pitch.kick(.65 + .45 * Math.random());
-    springs.squash.kick(.35);
     return arm;
   }
 
-  function tailPat(key, t, down) {
-    Object.assign(tail, {key, down, t0:t, landAt:-Infinity, from:tail.reach, dur:mix(.18,.07,tail.reach)});
+  // Assign hands in the current desk layout. An extended paw covers its column,
+  // so the other paw can take an inner key without crossing in front of it.
+  function workingSide(key, t) {
+    for (const side of ['L','R']) {
+      if ((paws[side].stroke && paws[side].key === key) || queued[side].some(entry => entry.key === key)) return side;
+    }
+    const x = keyboard.keyTop(key, contact).project(K.camera).x;
+    const column = name => {
+      const paw = paws[name], pending = queued[name].at(-1);
+      const target = pending?.key || (paw.stroke && paw.key);
+      if (target) return keyboard.keyTop(target, pad).project(K.camera).x;
+      if (name === 'L' && mousing(t)) return K.mouseProp.top(pad).project(K.camera).x;
+      return pad.copy(paw.pos).project(K.camera).x;
+    };
+    return x >= (column('L') + column('R')) * .5 ? 'R' : 'L';
+  }
+
+  function tickKeys(t) {
+    for (const side of ['L','R']) {
+      const arm = paws[side], queue = queued[side];
+      const mouseOwns = side === 'L' && state.mouseDown;
+      if (arm.stroke) {
+        if (arm.contactAt === null || t < arm.strikeHoldUntil) continue;
+        if (arm.stroke.held && !queue.length && !mouseOwns && !(side === 'L' && mousing(t))) continue;
+        arm.key.down = false;
+        arm.down = false;
+        arm.stroke = null;
+        arm.releasedAt = t;
+        arm.from.copy(arm.pos);
+      }
+      if (mouseOwns || state.lying && !state.nag || state.asleep) continue;
+      let next = queue[0];
+
+      // The free hand can lift as soon as the preceding stroke has a landing
+      // time. A mouse-held hand must never block the other side of the desk.
+      if (next && !ready(next,t)) continue;
+      if (next) queue.shift();
+      else if (held[side].size && (!mousing(t) || side === 'R')) {
+        for (const key of held[side]) next = physical.get(key);
+      }
+      if (next) strike(next.key,side,t,next);
+    }
+  }
+
+  // Run after the artwork has posed. The cap, lettering and impact are driven
+  // by one landing, including a tap whose hardware key-up arrived in flight.
+  function landKeys(t) {
+    for (const side of ['L','R']) {
+      const arm = paws[side], stroke = arm.stroke;
+      if (!stroke || arm.contactAt !== null || t - arm.t0 < arm.dur) continue;
+      arm.contactAt = t;
+      arm.strikeHoldUntil = t + .035;
+      arm.key.down = true;
+      if (!stroke.announced) {
+        if (!options.privacy && stroke.label !== null) popup(arm.key,t,arm.side,stroke.label);
+        if (stroke.user && options.persist && options.keySound && options.keySound !== 'off') {
+          K.sound.keystroke(options.keySound, options.keyVolume ?? .35);
+        }
+        if (stroke.user) shortcut(arm.key,t,stroke.command);
+        stroke.announced = true;
+        announce(stroke);
+      }
+      springs.pitch.kick(.12);
+      springs.squash.kick(.06);
+    }
+  }
+
+  function forgetHints() {
+    for (const side of ['L','R','tail']) {
+      const active = side === 'tail' ? tail.stroke : paws[side].stroke;
+      if (active) active.label = null;
+      for (const entry of queued[side]) entry.label = null;
+    }
+    for (const entry of physical.values()) entry.label = null;
+  }
+
+  function clearKeys() {
+    for (const timer of releaseTimers.values()) clearTimeout(timer);
+    releaseTimers.clear();
+    physical.clear();
+    previousMark = null;
+    queued.tail.length = 0;
+    if (tail.key) tail.key.down = false;
+    Object.assign(tail,{key:null,down:false,stroke:null});
+    for (const side of ['L','R']) {
+      queued[side].length = 0;
+      held[side].clear();
+      const arm = paws[side];
+      if (arm.key) arm.key.down = false;
+      Object.assign(arm,{stroke:null,key:null,down:false,contactAt:null,strikeHoldUntil:0});
+    }
+  }
+
+  function tailPat(key, t, down, stroke) {
+    const travel = duration(stroke,t,mix(.18,.07,tail.reach));
+    Object.assign(tail,{key,down,stroke,t0:t,landAt:-Infinity,from:tail.reach,dur:travel});
   }
   function updateTailTap(t, dt) {
     if (state.asleep && tail.key) {
@@ -33,29 +159,39 @@ K.createKeyPerformance = function (ctx) {
     if (!tail.key) {
       tail.reach *= Math.exp(-10 * dt);
       if (tail.reach < .0005) tail.reach = 0;
-      return;
+      const next = queued.tail[0];
+      if (!next || state.asleep || state.lying || !ready(next,t) || tail.reach > .82) return;
+      queued.tail.shift();
+      tailPat(next.key,t,next.held,next);
     }
     const phase = clamp((t - tail.t0) / tail.dur, 0, 1);
     tail.reach = mix(tail.from, 1, smooth(0, 1, phase));
     if (phase === 1 && tail.landAt < tail.t0) {
       tail.landAt = t;
-      if (!options.privacy) popup(tail.key,t,1);
+      announce(tail.stroke);
+      if (!options.privacy && tail.stroke?.label !== null) popup(tail.key,t,1,tail.stroke?.label);
+      if (tail.stroke?.user && options.persist && options.keySound && options.keySound !== 'off') {
+        K.sound.keystroke(options.keySound, options.keyVolume ?? .35);
+      }
       springs.pitch.kick(.4);
       springs.squash.kick(.15);
     }
     const touching = phase === 1;
-    const pressed = touching && (tail.down || t - tail.landAt < .09);
+    const dwell = queued.tail.length ? .045 : .09;
+    const pressed = touching && (tail.down || t - tail.landAt < dwell);
     tail.key.down = pressed;
     const height = pressed ? 0 : .12 + .1 * (1-tail.from) * Math.sin(phase * Math.PI);
     tail.hover = mix(tail.hover, height, approach(pressed ? 70 : touching ? 18 : 60, dt));
-    if (touching && !pressed && t - tail.landAt > .16) tail.key = null;
+    if (touching && !pressed && t - tail.landAt > dwell + .035) {
+      tail.key = null;
+      tail.stroke = null;
+    }
     else state.busyUntil = Math.max(state.busyUntil, t + 1);
   }
 
-  function shortcut(key, paw, t) {
+  function shortcut(key, t, command) {
     switch (key.code) {
       case 'Enter':
-        paw.lift = 2.2;
         springs.desk.kick(.12);
         springs.squash.kick(.5);
         keyboard.keyTop(key, contact).y += .12;
@@ -71,12 +207,12 @@ K.createKeyPerformance = function (ctx) {
         effect('sweat', cat.head.getWorldPosition(head).add(V(.5,.35,.1)), 1.2, .2, V(0,-.12,0), 44);
         break;
       case 'KeyS':
-        if (!commandKeys.size) return;
+        if (!command) return;
         state.act = {kind:'nod', t0:t+.05, dur:.7, side:1};
         effect('check', cat.head.getWorldPosition(head).add(V(-.55,.4,.1)), .9, .2, V(0,.2,0), 44);
         break;
       case 'KeyC': {
-        if (!commandKeys.size) return;
+        if (!command) return;
         if (state.clip) removeSprite(state.clip.sprite);
         const card = fxSprite('card', 44);
         keyboard.keyTop(key, card.position);
@@ -85,28 +221,23 @@ K.createKeyPerformance = function (ctx) {
         break;
       }
       case 'KeyV':
-        if (commandKeys.size && state.clip && state.clip.pasteAt < 0) {
+        if (command && state.clip && state.clip.pasteAt < 0) {
           Object.assign(state.clip, {pasteAt:t, from:state.clip.sprite.position.clone(), to:keyboard.keyTop(key,V())});
         }
         break;
     }
   }
-  function release(key, t) {
-    if (key === tail.key) { tail.down = false; return; }
-    key.down = false;
-    for (const side of ['L','R']) {
-      held[side].delete(key);
-      if (paws[side].key !== key) continue;
-      let last;
-      for (const stillHeld of held[side]) last = stillHeld;
-      if (last) strike(last, side, t);
-      else paws[side].down = false;
+  function release(key) {
+    const press = physical.get(key);
+    if (press) {
+      press.held = false;
+      physical.delete(key);
+      if (press.side) held[press.side].delete(key);
     }
+    if (key === tail.key && tail.stroke === press) tail.down = false;
   }
-  function occupiedBoard(key,t) {
-    key.down = true;
+  function occupiedBoard(t) {
     state.lastKey = t;
-    if (!options.privacy) popup(key,t,1);
     if (state.lieAt !== 'board' || !state.lying || springs.lie.x <= .6) return;
     if (!stopping(t)) {
       state.stop = {t0:t,last:t};
@@ -148,21 +279,25 @@ K.createKeyPerformance = function (ctx) {
       releaseTimers.delete(code);
       if (down) releaseTimers.set(code,setTimeout(() => key(code,false),120));
     }
-    if (!down) { release(cap,t); return; }
+    if (!down) { release(cap); return; }
     if (state.scene?.kind === 'push') endScene(t,true);
+    const waking = state.asleep;
     wake(t,timely);
     state.keysQuietSince = t;
-    if (cap.code === 'Space' ? tail.down : cap.down) return;
+    if (physical.has(cap)) return;
+    const stroke = {key:cap,held:true,user:true,command:commandKeys.size>0,
+      label:options.privacy ? null : withModifiers(code,/^F\d+$/.test(code) ? code : cap.label),readyAt:waking ? t+.14 : t};
+    physical.set(cap,stroke);
     if (timely && !modifiers.size) onBeat(t-Math.max(0,lag),t);
-    if (options.persist && options.keySound && options.keySound !== 'off') K.sound.keystroke(options.keySound, options.keyVolume ?? .35);
     state.strokes.push(t);
-    if (state.nag) { occupiedBoard(cap,t); return; }
-    if (cap.code === 'Space') { tailPat(cap,t,true); return; }
-    const side = keyboard.leftHand(code) || (mousing(t) && cap.x > -.48) ? 'R' : 'L';
+    if (state.nag) { occupiedBoard(t); return; }
+    if (cap.code === 'Space') { enqueue(stroke,'tail'); return; }
+    const side = workingSide(cap,t);
+    stroke.side = side;
+    if (side === 'L') state.mouseInterrupted = true;
     held[side].add(cap);
-    const arm = strike(cap, side, t);
-    if (!options.privacy) popup(cap,t,arm.side,/^F\d+$/.test(code) ? code : cap.label);
-    shortcut(cap,arm,t);
+    enqueue(stroke,side);
+    tickKeys(t);
   }
-  return {key,strike,tailPat,updateTailTap};
+  return {key,strike,tailPat,updateTailTap,tickKeys,landKeys,clearKeys,forgetHints};
 };

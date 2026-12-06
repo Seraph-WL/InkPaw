@@ -25,23 +25,35 @@
     geom.boundingSphere=new THREE.Sphere(V(),3);
     const lastOrigin=V(Infinity,0,0),lastPad=V(Infinity,0,0),padTurn=new THREE.Quaternion(),normal=V(0,0,1);
     const previous=part.mesh.geometry,side=part.mesh.material.side;
+    let lastKeyboard=false;
     const now=[V(),V(),V()],quats=[new THREE.Quaternion(),new THREE.Quaternion()];
     const skin=src.vertices.map((p,i)=>({
       weight:src.weights[Math.floor(i/src.sides)],
       v:[0,1,2].map(j=>V(...p).sub(joints[j]))
     }));
+    // Linear skinning narrows a fur sleeve as the tucked elbow unfolds towards
+    // the camera. Preserve the transverse profile of each authored mesh ring.
+    const ringSide=new Float32Array(skin.length);
+    for(let ring=0;ring<src.rings;ring++){
+      const start=ring*src.sides;
+      let mid=0;
+      for(let k=0;k<src.sides;k++)mid+=src.vertices[start+k][0]/src.sides;
+      for(let k=0;k<src.sides;k++)ringSide[start+k]=src.vertices[start+k][0]-mid;
+    }
     const dir=V(),bend=V(),segment=V(),v=V(),sum=V();
     function restore(){
       if(part.mesh.geometry!==geom)return;
-      part.mesh.geometry=previous;part.mesh.material.side=side;
+      part.mesh.geometry=previous;part.mesh.material.side=side;part.mesh.material.uniforms.boundLeg.value=0;
       lastOrigin.x=Infinity;part.lastRootX=NaN;part.mesh.userData.reachJoints=null;
     }
-    function pose(pad){
+    function pose(pad,keyboard){
       const origin=now[0].set(part.mesh.position.x,part.mesh.position.y,root.z);
-      if(lastOrigin.distanceToSquared(origin)<1e-10 && lastPad.distanceToSquared(pad)<1e-10)return;
+      if(lastKeyboard===keyboard && lastOrigin.distanceToSquared(origin)<1e-10 && lastPad.distanceToSquared(pad)<1e-10)return;
+      lastKeyboard=keyboard;
       lastOrigin.copy(origin);lastPad.copy(pad);
       // Turn the toes with the forearm while keeping the pad itself over the switch.
-      const reach=clamp((toe.x-pad.x)/1.10,0,1);
+      const reach=clamp((toe.x-pad.x)/1.10,-1,1);
+      const fur=keyboard ? .16*smooth(.18,.84,Math.abs(pad.x-toe.x)) : 0;
       padTurn.setFromAxisAngle(normal,-.37*reach);
       now[2].subVectors(wrist,toe).applyQuaternion(padTurn).add(pad);
       dir.subVectors(now[2],origin);
@@ -54,11 +66,14 @@
       now[1].copy(origin).addScaledVector(dir,along).addScaledVector(bend,Math.sqrt(Math.max(0,lengths[0]**2-along**2)));
       for(let j=0;j<2;j++)quats[j].setFromUnitVectors(bindAxes[j],segment.subVectors(now[j+1],now[j]).normalize());
       part.mesh.geometry=geom;part.mesh.material.side=THREE.FrontSide;
+      // The closed skin carries its own edge. Its socket can now be in front
+      // of black flank or empty desk, far from the sampled seated chest texel.
+      part.mesh.material.uniforms.boundLeg.value=1;
       for(let i=0;i<skin.length;i++){
         const s=skin[i];sum.set(0,0,0);
         for(let j=0;j<3;j++){
           if(!s.weight[j])continue;
-          v.copy(s.v[j]);v.applyQuaternion(j<2?quats[j]:padTurn);
+          v.copy(s.v[j]);if(j<2)v.x+=ringSide[i]*fur;v.applyQuaternion(j<2?quats[j]:padTurn);
           sum.addScaledVector(v.add(now[j]),s.weight[j]);
         }
         // Orthographic ink over the live perspective desk. Keep the relief of each
@@ -89,7 +104,7 @@
       mode='sit';weight=0;row.fill(0);
       for(const leg of legs)leg.restore();
     }
-    function update(owns,contact,dt,disabled){
+    function update(owns,contact,dt,disabled,keyTravel){
       if(disabled){if(mode!=='sit')stop();return false;}
       if(owns && (mode==='sit'||mode==='return')){
         from.set(row);
@@ -105,7 +120,7 @@
       if(mode==='sit')return false;
       age+=dt;
       if(mode==='grip'){
-        const frame=Math.min(22,1+age*53);
+        const frame=Math.min(22,1+age*59);
         read(frame);const reach=smooth(2,22,frame),lead=smooth(1,17,frame);
         const dx=contact.x-legs[0].toe.x,dy=contact.y-legs[0].toe.y;
         const extra=clamp((dx-near[4])/(far[4]-near[4]),-.85,1.8);
@@ -124,7 +139,10 @@
         weight=releaseFrom*(1-smooth(45,73,frame));
         if(frame===73){stop();return false;}
       }
-      c.haunchX=row[0];c.leanSin=Math.sin(row[3]);c.leanCos=Math.cos(row[3])-1;
+      // A key can take over while the mouse arm is still releasing.
+      // Let the chest track the new contact instead of finishing a stale drag.
+      if (keyTravel && mode==='return') return false;
+      c.plantedSeat=0;c.haunchX=row[0];c.leanSin=Math.sin(row[3]);c.leanCos=Math.cos(row[3])-1;
       // carryChest rotates around the pelvis. Put the middle of the ribs at the
       // authored control point, then protract the shoulder only within that envelope.
       const lever=.86-c.hipY;
@@ -133,18 +151,32 @@
       return true;
     }
     const vOffset=V(),wrist=V();
-    function fitShoulder(i,part){
+    function fitShoulder(i,part,target){
       // Keep the mouse within the two-bone envelope even on the widest keyboard.
       // Move the scapula before IK runs. The brace stays in its authored footprint.
       const leg=legs[i],j=asset.legs[i].joints;
-      wrist.copy(pad[i]).add(vOffset.fromArray(j[2])).sub(leg.toe);
+      wrist.copy(target).add(vOffset.fromArray(j[2])).sub(leg.toe);
       const sx=part.mesh.position.x,sy=part.mesh.position.y;
       const dx=wrist.x-sx,dy=wrist.y-sy;
       const available=(leg.lengths[0]+leg.lengths[1])*.982;
       const d=Math.hypot(dx,dy);
       if(d>available){part.mesh.position.x+=dx*(1-available/d);part.mesh.position.y+=dy*(1-available/d);}
     }
-    return {update,draw(i,part){fitShoulder(i,part);legs[i].pose(pad[i]);},
+    // Keyboard travel supplies a point on the same contact plane as the mouse.
+    // Reuse the bound leg through release so the elbow never switches to a stretched strip mid-stroke.
+    const keyPad=V();
+    function draw(i,part,delta){
+      const target=delta?keyPad.copy(legs[i].toe).add(vOffset.set(delta.x,delta.y,0)):pad[i];
+      fitShoulder(i,part,target);legs[i].pose(target,!!delta);
+    }
+    function span(i,lateral){
+      const leg=legs[i];
+      const unfolded=(leg.lengths[0]+leg.lengths[1])*.975+leg.toe.distanceTo(assetWrist[i]);
+      const sideStep=smooth(.57,.94,Math.abs(lateral));
+      return unfolded+(leg.toe.distanceTo(leg.root)*1.19-unfolded)*sideStep;
+    }
+    const assetWrist=asset.legs.map(src=>V(...src.joints[2]));
+    return {update,draw,span,
       restore(i){legs[i].restore();},get weight(){return weight;},
       dispose(){for(const leg of legs)leg.dispose();}};
   };

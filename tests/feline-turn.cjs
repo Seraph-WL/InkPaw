@@ -38,7 +38,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
         cat.reset();cat.options({coat:id,privacy:true,persist:false,festival:false,wardrobe:'none',collar:'none'});await K.cat.art.pending;
         // Measure the turn's listening gesture without an unrelated idle flick
         // starting on the comparison frame.
-        cat.state.twitch=null;cat.state.nextTwitch=Infinity;
+        cat.state.twitch=null;cat.state.nextTwitch=Infinity;cat.state.nextBlink=Infinity;
         const art=K.cat.art.mesh;
         check(!art.getObjectByName('turningCat'),id+' allocated before use');
         cat.test('turnaround');cat.step(1.22);
@@ -58,6 +58,28 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
           const view=projectedSkull(head,degrees);
           check(view.height>=front.height*.95,id+' lost cranium height at '+degrees);
           check(view.width<=front.width*(wedge?1.12:1.06),id+' stretched skull at '+degrees);
+        }
+        if(id==='inkpaw'){
+          // Sample an open eye independently of the turn's deliberate blinks.
+          const {poseL,poseR}=head.material.uniforms;
+          const closures=[poseL.value.z,poseR.value.z];
+          poseL.value.z=poseR.value.z=0;
+          for(const degrees of [8,45,90]){
+            K.cat.art.turnFrame(degrees*Math.PI/180,0);
+            const headBox=new THREE.Box2(),p=new THREE.Vector3(),positions=head.geometry.attributes.position;
+            head.updateWorldMatrix(true,false);
+            for(let i=0;i<positions.count;i++)headBox.expandByPoint(p.fromBufferAttribute(positions,i).applyMatrix4(head.matrixWorld).project(K.camera));
+            const frame=renderedFrame();
+            let gold=0;
+            const x0=Math.max(0,Math.floor((1+headBox.min.x)*innerWidth/2)),x1=Math.min(innerWidth,Math.ceil((1+headBox.max.x)*innerWidth/2));
+            const y0=Math.max(0,Math.floor((1+headBox.min.y)*innerHeight/2)),y1=Math.min(innerHeight,Math.ceil((1+headBox.max.y)*innerHeight/2));
+            for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+              const k=(y*innerWidth+x)*4;
+              if(frame[k+3]>235 && frame[k]>105 && frame[k+1]-frame[k+2]>38 && frame[k]-frame[k+2]>51)gold++;
+            }
+            check(gold>=10,'Inkpaw lost its painted eye at '+degrees+' degrees ('+gold+' iris pixels)');
+          }
+          [poseL.value.z,poseR.value.z]=closures;
         }
         cat.step(2);check(Math.abs(rig.rotation.y-Math.PI)<.015,id+' rear');
         const coat=rig.getObjectByName('turnBody').material.uniforms.mapAround.value.image;

@@ -6,7 +6,8 @@ K.createPerformer = function (start) {
     moves:[],mouseSpeed:0,curiousUntil:before};
   const typing = {lastUserKey:before,lastKey:before,keysQuietSince:start,typingBeats:[],fastSince:null,
     lastMash:before,mods:new Set(),backs:[],lastOops:before,clip:null,lastPaw:'R',strokes:[]};
-  const mood = {petting:false,petUntil:0,petStart:-1,petX:0,lastPetDown:before,rub:0,purr:0,
+  const mood = {petting:false,petUntil:0,petStart:-1,petCenterX:0,petX:0,petRefused:false,lastPetDown:before,
+    rub:0,rubSide:1,rubLean:0,rubLift:0,purr:0,
     breath:0,rubCursor:false,nextHeart:0,sulkUntil:0,sulkPet:0,blinkAskAt:0,annoy:0,
     cross:false,crossSince:before,angerReady:before,angerReason:null,excite:0};
   const sleep = {asleep:false,sleep:0,sleepPose:'loaf',lying:null,lieAt:'board',wakeAt:before,
