@@ -25,7 +25,7 @@
     geom.boundingSphere=new THREE.Sphere(V(),3);
     const lastOrigin=V(Infinity,0,0),lastPad=V(Infinity,0,0),padTurn=new THREE.Quaternion(),normal=V(0,0,1);
     const previous=part.mesh.geometry,side=part.mesh.material.side;
-    let lastKeyboard=false;
+    let lastKeyboard=false,lastFold=0;
     const now=[V(),V(),V()],quats=[new THREE.Quaternion(),new THREE.Quaternion()];
     const skin=src.vertices.map((p,i)=>({
       weight:src.weights[Math.floor(i/src.sides)],
@@ -46,21 +46,23 @@
       part.mesh.geometry=previous;part.mesh.material.side=side;part.mesh.material.uniforms.boundLeg.value=0;
       lastOrigin.x=Infinity;part.lastRootX=NaN;part.mesh.userData.reachJoints=null;
     }
-    function pose(pad,keyboard){
+    function pose(pad,keyboard,edge){
       const origin=now[0].set(part.mesh.position.x,part.mesh.position.y,root.z);
-      if(lastKeyboard===keyboard && lastOrigin.distanceToSquared(origin)<1e-10 && lastPad.distanceToSquared(pad)<1e-10)return;
+      const fold=edge*smooth(.15,.88,Math.abs(pad.x-toe.x));
+      if(lastKeyboard===keyboard && lastFold===fold && lastOrigin.distanceToSquared(origin)<1e-10 && lastPad.distanceToSquared(pad)<1e-10)return;
       lastKeyboard=keyboard;
+      lastFold=fold;
       lastOrigin.copy(origin);lastPad.copy(pad);
       // Turn the toes with the forearm while keeping the pad itself over the switch.
       const reach=clamp((toe.x-pad.x)/1.10,-1,1);
       const fur=keyboard ? .16*smooth(.18,.84,Math.abs(pad.x-toe.x)) : 0;
-      padTurn.setFromAxisAngle(normal,-.37*reach);
+      padTurn.setFromAxisAngle(normal,-.37*reach*(1-.45*fold));
       now[2].subVectors(wrist,toe).applyQuaternion(padTurn).add(pad);
       dir.subVectors(now[2],origin);
       const distance=Math.max(.001,dir.length());dir.divideScalar(distance);
       const span=clamp(distance,Math.abs(lengths[0]-lengths[1])+.0001,lengths[0]+lengths[1]-.0001);
       now[2].copy(origin).addScaledVector(dir,span);
-      bend.copy(pole);bend.x+=.46*reach;
+      bend.copy(pole);bend.x+=(.46+.48*fold)*reach;
       bend.addScaledVector(dir,-bend.dot(dir)).normalize();
       const along=(lengths[0]**2-lengths[1]**2+span**2)/(2*span);
       now[1].copy(origin).addScaledVector(dir,along).addScaledVector(bend,Math.sqrt(Math.max(0,lengths[0]**2-along**2)));
@@ -165,14 +167,14 @@
     // Keyboard travel supplies a point on the same contact plane as the mouse.
     // Reuse the bound leg through release so the elbow never switches to a stretched strip mid-stroke.
     const keyPad=V();
-    function draw(i,part,delta){
+    function draw(i,part,delta,edge=0){
       const target=delta?keyPad.copy(legs[i].toe).add(vOffset.set(delta.x,delta.y,0)):pad[i];
-      fitShoulder(i,part,target);legs[i].pose(target,!!delta);
+      fitShoulder(i,part,target);legs[i].pose(target,!!delta,edge);
     }
-    function span(i,lateral){
+    function span(i,lateral,edge){
       const leg=legs[i];
       const unfolded=(leg.lengths[0]+leg.lengths[1])*.975+leg.toe.distanceTo(assetWrist[i]);
-      const sideStep=smooth(.57,.94,Math.abs(lateral));
+      const sideStep=Math.max(edge,smooth(.57,.94,Math.abs(lateral)));
       return unfolded+(leg.toe.distanceTo(leg.root)*1.19-unfolded)*sideStep;
     }
     const assetWrist=asset.legs.map(src=>V(...src.joints[2]));

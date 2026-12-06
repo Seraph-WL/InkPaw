@@ -151,7 +151,7 @@
     for (const slot of spareHints) slot.dispose();
     spareHints.length=0;
   }
-  function popup(k,t,side,label=withModifiers(k.code,k.label)) {
+  function popup(k,t,side,label=withModifiers(k.code,k.label),edgeLoad=0) {
     if(popups.length>=16) removeHint(popups.shift());
     const slot=spareHints.pop() || K.createKeyHint();
     slot.draw(label);
@@ -160,7 +160,7 @@
     sprite.position.y+=.02;
     sprite.userData.base.copy(sprite.position);
     scene.add(sprite);
-    popups.push({key:k,sprite,slot,t0:t});
+    popups.push({key:k,sprite,slot,t0:t,edgeLoad});
   }
 
   // What the cat says, in a bubble by its head. One at a time.
@@ -413,6 +413,8 @@
       p.sprite.scale.set(p.sprite.userData.aspect*h,h,1);
       p.sprite.position.copy(p.sprite.userData.base);
       p.sprite.position.y+=.68*(1-Math.exp(-2.7*age));
+      // Lift the label out of the planted toes' silhouette after impact.
+      p.sprite.position.y+=p.edgeLoad*.21*(1-Math.exp(-22*age));
       const ndc=tmp.copy(p.sprite.position).project(camera);
       const half=0.5*p.sprite.scale.x*camera.projectionMatrix.elements[0]/(-tmp2.copy(p.sprite.position).applyMatrix4(camera.matrixWorldInverse).z);
       const inset=Math.min(.9,half+2*6/window.innerWidth);

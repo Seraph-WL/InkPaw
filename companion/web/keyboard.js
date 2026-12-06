@@ -234,6 +234,7 @@
   const boardPoint = V();
   K.keyboard = {
     group:board, hitMeshes:[caseMesh,plate],
+    get width() { return W; },
     get layout() { return layout.id; },
     get count() { return keys.size; },
     releaseAll() {

@@ -43,9 +43,10 @@ K.createKeyPerformance = function (ctx) {
   const pad = V();
   function strike(key, side, t, entry = {}) {
     const arm = paws[side], distance = keyboard.keyTop(key, contact).distanceTo(arm.pos);
-    const travel = clamp(.055 + .052 * distance, .065, .135);
+    const edgeLoad = cat.art?.outerKeyLoad(key, side) || 0;
+    const travel = clamp(.055 + .052 * distance, .065, .135) + .072 * edgeLoad * smooth(.25,1,distance);
     const seconds = duration(entry,t,travel);
-    Object.assign(arm, {key,t0:t,dur:seconds,down:true,lift:key.code === 'Enter' ? 1.4 : 1,
+    Object.assign(arm, {key,t0:t,dur:seconds,edgeLoad,down:true,lift:key.code === 'Enter' ? 1.4 : 1,
       stroke:entry,contactAt:null,strikeHoldUntil:Infinity});
     arm.from.copy(arm.pos);
     state.lastPaw = side;
@@ -107,7 +108,7 @@ K.createKeyPerformance = function (ctx) {
       arm.strikeHoldUntil = t + .035;
       arm.key.down = true;
       if (!stroke.announced) {
-        if (!options.privacy && stroke.label !== null) popup(arm.key,t,arm.side,stroke.label);
+        if (!options.privacy && stroke.label !== null) popup(arm.key,t,arm.side,stroke.label,arm.edgeLoad);
         if (stroke.user && options.persist && options.keySound && options.keySound !== 'off') {
           K.sound.keystroke(options.keySound, options.keyVolume ?? .35);
         }
@@ -142,7 +143,7 @@ K.createKeyPerformance = function (ctx) {
       held[side].clear();
       const arm = paws[side];
       if (arm.key) arm.key.down = false;
-      Object.assign(arm,{stroke:null,key:null,down:false,contactAt:null,strikeHoldUntil:0});
+      Object.assign(arm,{stroke:null,key:null,edgeLoad:0,down:false,contactAt:null,strikeHoldUntil:0});
     }
   }
 

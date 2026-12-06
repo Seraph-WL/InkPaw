@@ -57,5 +57,58 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       assert(row.jointOverlap>=20,row.code+' foreleg does not overlap the painted shoulder');
     }
     assert(result[0].faceTravel<8,'a single G moved the face more than eight desktop pixels');
+    // Compare the actual projected joints, from a settled seat to the next
+    // settled seat. The F row is on the far right of a cat-facing 108-key desk.
+    const edges=await page.evaluate(async()=>{
+      const results=[];
+      for(const code of ['F1','NumpadEnter']){
+        cat.reset();cat.options({coat:'inkpaw',deskKit:{layout:'108'},persist:false,tune:{nightOn:false}});
+        await K.cat.art.pending;cat.state.nextAct=cat.state.nextTwitch=cat.state.nextBlink=1e7;cat.step(.65);
+        const mesh=K.cat.art.mesh,cap=K.keyboard.resolve(code);
+        const limbs=[0,1].map(i=>mesh.getObjectByName('paintedFin'+i));
+        const px=v=>{v.project(K.camera);return new THREE.Vector2(v.x*innerWidth/2,v.y*innerHeight/2);};
+        const toes=limbs.map(m=>px(m.localToWorld(m.userData.tip.clone())));
+        const roots=limbs.map(m=>px(m.getWorldPosition(K.V())));
+        const aim=px(K.keyboard.keyTop(cap,K.V()));
+        const side=toes[1].distanceTo(aim)<toes[0].distanceTo(aim)?1:0;
+        const arm=limbs[side],support=limbs[1-side];
+        const shoulder=()=>px(arm.getWorldPosition(K.V()));
+        const pad=m=>px(m.localToWorld(m.userData.tip.clone()));
+        let firstShift=0,drift=0,bend=0,peak=0,braced=false,landedAt=0;
+        cat.key(code,true);
+        for(let n=0;n<21;n++){
+          cat.step(1/60);
+          const shift=shoulder().distanceTo(roots[side]);peak=Math.max(peak,shift);
+          drift=Math.max(drift,pad(support).distanceTo(toes[1-side]));
+          if(n===0)firstShift=shift;
+          if(cap.down && !landedAt){
+            const [s,e,w]=arm.userData.reachJoints.map(v=>px(mesh.localToWorld(v.clone())));
+            const axis=w.sub(s);bend=Math.abs(e.sub(s).cross(axis))/axis.length();
+            braced=!!support.userData.reachJoints && support.visible;
+            landedAt=n+1;
+          }
+        }
+        const contact=pad(arm),loaded=shoulder();
+        cat.key(code,false);
+        let lift=0,recoil=0;
+        for(let n=0;n<64;n++){
+          cat.step(1/60);
+          drift=Math.max(drift,pad(support).distanceTo(toes[1-side]));
+          if(n===3){lift=pad(arm).y-contact.y;recoil=shoulder().distanceTo(loaded);}
+        }
+        results.push({code,firstShift,peak,braced,landedAt,bend,drift,lift,recoil,
+          home:pad(arm).distanceTo(toes[side]),released:!cap.down});
+      }
+      return results;
+    });
+    for(const row of edges){
+      console.log(row);
+      assert(row.landedAt>0 && row.landedAt<=14 && row.released,row.code+' missed its strike');
+      assert(row.firstShift<7 && row.peak>16,row.code+' needs a progressive shoulder lead');
+      assert(row.braced && row.drift<1.6,row.code+' support paw lost its footing');
+      assert(row.bend>12,row.code+' straightened the projected elbow at contact');
+      assert(row.lift>4 && row.recoil<row.lift*.7,row.code+' unloaded the shoulder before lifting the pad');
+      assert(row.home<2,row.code+' did not plant the working paw back under the breast');
+    }
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
