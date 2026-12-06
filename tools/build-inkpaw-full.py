@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "companion/web/pet-art"
 SOURCE = ART / "inkpaw.png"
 SCALE = 400
+# Fore-aft offset of the skull relative to the planted forepaws, in portrait pixels.
+HEAD_CARRY = 60
 TAU = 2 * math.pi
 INK = np.array([26, 20, 23])
 CREAM = np.array([250, 245, 244])
@@ -175,7 +177,7 @@ def muzzle_depth(x, y):
 def head_surface(x,y):
     l,r,d,rad = profile(HEAD,y)
     cosq=np.sqrt(np.maximum(0,1-((2*x-l-r)/(r-l))**2))
-    return d + rad*cosq + muzzle_depth(x,y)*cosq**2
+    return HEAD_CARRY + d + rad*cosq + muzzle_depth(x,y)*cosq**2
 
 
 def base_ink(x, y, angle):
@@ -355,15 +357,15 @@ def weights(kind, y, angle):
     if kind=='Torso':
         core = (blend_weights(y,'Chest','Spine',475,53) if y<522 else
                 blend_weights(y,'Spine','Pelvis',690,110))
-        # Move just the shoulder cap with its humerus. The sternum and
+        # Move just the shoulder cap with its scapula. The sternum and
         # spinal midline stay on the axial skeleton during one-paw support.
-        cap = .10 * math.exp(-((y-535)/85)**2 - ((abs(angle)-1.10)/.40)**2)
+        cap = .42 * math.exp(-((y-472)/77)**2 - ((abs(angle)-1.73)/.49)**2)
         side = 'L' if angle>0 else 'R'
-        return {**{bone:w*(1-cap) for bone,w in core.items()}, 'ForeUpper.'+side:cap}
+        return {**{bone:w*(1-cap) for bone,w in core.items()}, 'Scapula.'+side:cap}
     if kind.startswith('Foreleg'):
         # The shoulder cap travels with the scapula. Spread the bend through
         # the elbow and carpus so their outer contours turn over several rings.
-        if y<620:return blend_weights(y,'Chest','ForeUpper.'+s,559,56)
+        if y<620:return blend_weights(y,'Scapula.'+s,'ForeUpper.'+s,580,60)
         if y<820:return blend_weights(y,'ForeUpper.'+s,'ForeLower.'+s,714,66)
         return blend_weights(y,'ForeLower.'+s,'ForePaw.'+s,895,38)
     if kind.startswith('Haunch'):
@@ -395,13 +397,44 @@ def mesh_object(name, verts, faces, uvs, vertex_weights):
 
 
 def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=False):
-    tile(name,width,height,color)
     verts,faces,coords,vweights=[],[],[],[]
     for s in bands:
         for k in range(sides):
             angle = (k/sides-.5)*TAU
             verts.append(point(*pos(s,angle)))
             vweights.append(weight(s,angle))
+    # Bake broad light and shade into the illustration using the actual curved
+    # surface. The desktop samples its existing atlas, including while asleep.
+    rings = np.asarray(verts).reshape(len(bands), sides, 3)
+    around = np.roll(rings,-1,axis=1)-np.roll(rings,1,axis=1)
+    normals = np.cross(np.gradient(rings,bands,axis=0),around)
+    normals /= np.maximum(np.linalg.norm(normals,axis=2,keepdims=True),1e-9)
+    # Short cheek tufts interrupt the outline but should not cast a stripe
+    # across the head. Filter in UV distance, independent of ring density.
+    weights = np.exp(-.5*((np.subtract.outer(bands,bands))/.045)**2)
+    weights *= np.gradient(bands)[None,:]
+    light = (weights @ (normals @ np.array([-.55,-.41,.73]))) / weights.sum(axis=1)[:,None]
+    if reverse_winding:
+        light = -light
+
+    def paint_volume(u,v):
+        # Interpolate periodically across the atlas seam and along nonuniform rings.
+        rows = np.stack([np.interp(v[:,0],bands,column) for column in light.T],axis=1)
+        phase = u[0]*sides
+        index = phase.astype(int)
+        diffuse = rows[:,index]*(1-phase%1) + rows[:,(index+1)%sides]*(phase%1)
+        plane = .55*smooth(-.30,.30,diffuse)+.45*smooth(.35,.80,diffuse)
+        pigment = color(u,v)
+        dark = 1-smooth(52,167,np.mean(pigment,axis=2))
+        strength = smooth(.54,1.35,np.abs(u-.5)*TAU) if name=='Head' else 1
+        # Across the frontal bib and shoulder cap retain the pale fur that
+        # joins these volumes. The deeper three-quarter planes carry the shade.
+        if name == 'Torso' or name.startswith('Foreleg'):
+            strength = .28 + .72*smooth(.48,1.65,np.abs(u-.5)*TAU)
+        shade = (plane*dark*34 - (1-plane)*(1-dark)*32)*strength
+        return pigment + shade[...,None]*np.array([1,.93,.97])
+
+    tile(name,width,height,paint_volume)
     for j,(a,b) in enumerate(zip(bands[:-1],bands[1:])):
         for k in range(sides):
             nxt=(k+1)%sides
@@ -429,16 +462,16 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
 # crown, eyes, chin and soles. Each skull slice has two depths, muzzle to nape.
 SKULL = [
     (62,60,49),(67,96,12),(75,123,-24),(89,149,-53),
-    (110,172,-77),(136,193,-98),(165,208,-115),(191,211,-127),
-    (225,208,-135),(241,211,-138),(255,218,-138),(274,261,-136),
-    (286,259,-130),(305,251,-122),(328,245,-111),(348,228,-101),
-    (363,204,-88),(374,165,-55),(380,129,22),(383.5,115,113)]
-WITHERS = [(303,-70),(323,-85),(347,-94),(370,-101),(399,-112),
-           (431,-135),(470,-174),(515,-208),(572,-239),(635,-260),
-           (695,-273),(757,-272),(803,-252),(849,-223),(884,-190),(899,-148)]
+    (110,172,-77),(136,193,-98),(165,218,-112),(191,222,-121),
+    (225,221,-128),(241,226,-130),(255,244,-128),(274,293,-123),
+    (286,286,-117),(305,277,-108),(328,267,-98),(348,245,-92),
+    (363,215,-81),(374,171,-53),(380,129,22),(383.5,115,113)]
+WITHERS = [(303,-70),(323,-85),(347,-90),(370,-98),(399,-116),
+           (431,-149),(470,-195),(515,-230),(572,-253),(635,-282),
+           (695,-299),(757,-300),(803,-281),(849,-245),(884,-190),(899,-148)]
 BIB = [(303,82),(325,100),(348,115),(370,125),(405,146),
-       (445,164),(481,174),(505,177),(544,176),(568,172),
-       (593,165),(642,145),(701,112),(757,69),(812,18),(863,-44),(899,-137)]
+       (445,165),(481,185),(505,189),(544,177),(568,160),
+       (593,145),(642,110),(701,73),(757,35),(812,18),(863,-44),(899,-137)]
 # On a lifted leg the radius tapers below the elbow and opens back into
 # the pad. Preserve the socket center, toe width and ground contact.
 for side, rows in FORE.items():
@@ -447,7 +480,9 @@ for side, rows in FORE.items():
         factor = np.interp(y,[552,624,682,747,852,893,926,976],
                             [1,1,.97,.88,.80,.80,1,1])
         inset = .5*(right-left)*(1-factor)
-        tapered.append((y,left+inset,right-inset,depth,radius*factor))
+        # The elbow is caudal to the shoulder and wrist in a planted limb.
+        elbow_setback = np.interp(y,[552,624,714,777,852,895],[0,12,34,23,7,0])
+        tapered.append((y,left+inset,right-inset,depth-elbow_setback,radius*factor))
     FORE[side] = tapered
 
 # The side drawing places the grounded hind toes just behind the forepaws.
@@ -455,7 +490,7 @@ for side, rows in FORE.items():
 for side in FEET:
     FEET[side] = [(y,l,r,d+91,rad*1.08) for y,l,r,d,rad in FEET[side]]
 for side in EARS:
-    EARS[side] = [(y,l,r,d-57,rad*1.42) for y,l,r,d,rad in EARS[side]]
+    EARS[side] = [(y,l,r,d-57+HEAD_CARRY,rad*1.42) for y,l,r,d,rad in EARS[side]]
 
 
 
@@ -480,7 +515,12 @@ def loft(name,rows,width,height,sides):
                 depth=meridian+(fore-meridian)*cosine**(1.7+2.6*orbital_plane)+relief*cosine**2
             else:
                 depth=meridian+(meridian-aft)*cosine
+            depth += HEAD_CARRY
         if name=='Torso':
+            # Carry the neck forward over the sternum, then sweep the back
+            # toward the seated pelvis. Keep the feet in their planted position.
+            depth += np.interp(row(s),[303,375,445,515,635,730,899],
+                               [HEAD_CARRY,42,25,6,-15,-35,-35])
             front=max(0,math.cos(q))
             back=max(0,-math.cos(q))
             depth+=(np.interp(row(s),*zip(*BIB))-(d+rad))*front**1.5
@@ -494,7 +534,7 @@ def loft(name,rows,width,height,sides):
             depth += dorsal * max(0,math.cos(q))
         if name.startswith('Haunch'):
             # Give the seated hip depth under the loin, tapering into the hock.
-            depth+=float(np.interp(row(s),[500,620,755,843,910,962],[0,14,33,52,75,91]))
+            depth+=float(np.interp(row(s),[500,620,755,843,910,962],[-20,-18,-6,20,67,91]))
             depth-=float(np.interp(row(s),[500,620,755,843,910,962],[0,8,42,71,66,0]))*max(0,-math.cos(q))
         return x,row(s),depth
     # Keep contour inflections and camera-facing depth landmarks. Linear spans
@@ -511,7 +551,7 @@ def loft(name,rows,width,height,sides):
         t = (span/(heights[last]-heights[first]))[:,None]
         err = np.max(abs(samples[first+1:last] - (samples[first]*(1-t)+samples[last]*t)),axis=1)
         k = int(err.argmax())
-        tolerance = {'Head': 3.4, 'Torso': 2.8}.get(name, 5.0)
+        tolerance = {'Head': 3.8, 'Torso': 3.8}.get(name, 5.0)
         if err[k] < tolerance:
             return [first,last]
         mid = first+1+k
@@ -695,7 +735,7 @@ def open_jaw(position):
     depth=-y*SCALE
     weight=smooth(297,327,row)*smooth(70,181,depth)
     angle=.16*weight
-    hinge_y,hinge_z=-38/SCALE,(976-296)/SCALE
+    hinge_y,hinge_z=-(38+HEAD_CARRY)/SCALE,(976-296)/SCALE
     dy,dz=y-hinge_y,z-hinge_z
     return (x,hinge_y+dy*math.cos(angle)-dz*math.sin(angle),
             hinge_z+dy*math.sin(angle)+dz*math.cos(angle))
@@ -779,19 +819,21 @@ def make_rig():
     bone('Root',(350,976,0),(350,900,0))
     bone('Pelvis',(350,821,-214),(350,689,-152),'Root')
     bone('Spine',(350,689,-152),(350,492,-27),'Pelvis')
-    bone('Chest',(350,492,-27),(350,375,47),'Spine')
-    bone('Neck',(350,375,47),(351,315,93),'Chest')
-    bone('Head',(351,315,93),(351,131,106),'Neck')
+    bone('Chest',(350,492,-27),(350,375,89),'Spine')
+    bone('Neck',(350,375,89),(351,315,93+HEAD_CARRY),'Chest')
+    bone('Head',(351,315,93+HEAD_CARRY),(351,131,106+HEAD_CARRY),'Neck')
     for side in ('L','R'):
         sign=1 if side=='L' else -1
+        socket=(350+sign*90,535,80)
+        scapula=bone('Scapula.'+side,(350+sign*111,412,-44),socket,'Chest')
         def limb(prefix,seq,parent):
             for label,a,b in zip(('Upper','Lower','Paw'),seq,seq[1:]):
                 parent=bone(prefix+label+'.'+side,a,b,parent)
-        limb('Fore',[(350+sign*90,535,80),(350+sign*79,714,82),(350+sign*64,895,123),
-                     (350+sign*65,968,168)],'Chest')
+        limb('Fore',[socket,(350+sign*79,714,48),(350+sign*64,895,123),
+                     (350+sign*65,968,168)],scapula)
         limb('Hind',[(350+sign*103,681,-182),(350+sign*180,803,-63),
                      (350+sign*175,891,-123),(350+sign*174,968,-6)],'Pelvis')
-        bone('Ear.'+side,(350+sign*127,137,30),(350+sign*139,62,59),'Head')
+        bone('Ear.'+side,(350+sign*127,137,30+HEAD_CARRY),(350+sign*139,62,59+HEAD_CARRY),'Head')
     for i,(a,b) in enumerate(zip([0,5,8,11,14],[5,8,11,14,18])):
         bone(f'Tail.{i+1:02d}',TAIL[a,:3],TAIL[b,:3],
              'Pelvis' if i==0 else f'Tail.{i:02d}')
@@ -950,7 +992,7 @@ def build():
         loft('Ear.'+s,EARS[s],140,53,12)
         loft('Foreleg.'+s,FORE[s],192,216,12)
         loft('Haunch.'+s,HAUNCH[s],160,150,12)
-        loft('HindPaw.'+s,FEET[s],170,59,12)
+        loft('HindPaw.'+s,FEET[s],170,59,10)
     make_tail()
     eye_patch('Eye.R',(237,190,327,254))
     eye_patch('Eye.L',(382,190,473,254))
@@ -968,8 +1010,8 @@ def build():
         mod=ob.modifiers.new('Full-body skin','ARMATURE');mod.object=RIG
     for name,p,b in [
         ('ToeContact.L',(399,975,171),'ForePaw.L'),('ToeContact.R',(272,975,171),'ForePaw.R'),
-        ('Mount.Crown',(352,61,111),'Head'),('Mount.Collar',(350,377,175),'Chest'),
-        ('Mount.Bib',(350,432,135),'Chest'),('Mark.Eyes',(350,218,220),'Head'),
+        ('Mount.Crown',(352,61,111+HEAD_CARRY),'Head'),('Mount.Collar',(350,377,217),'Chest'),
+        ('Mount.Bib',(350,432,161),'Chest'),('Mark.Eyes',(350,218,220+HEAD_CARRY),'Head'),
         ('Mark.Mouth',(355,307,feature_depth(355,307)),'Head'),('TailContact',TAIL[-1,:3],'Tail.05')]:
         marker(name,p,b)
     camera()

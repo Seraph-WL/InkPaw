@@ -27,9 +27,16 @@ const {chromium} = require('./chromium-file-scene.cjs');
       const lengths=p=>p.slice(1).map((v,i)=>v.distanceTo(p[i]));
       const bind=chains.map(chain=>lengths(points(chain)));
       const rest=chains.map(chain=>points(chain)[3]);
+      // Slide relative to the ribcage, independent of how far the whole cat leans.
+      const chest=figure.getObjectByName('Chest');
+      const blades=chains.map(([upper])=>upper.parent);
+      if(blades.some((bone,i)=>bone.name!=='Scapula.'+['R','L'][i] || bone.parent!==chest))
+        throw Error('The upper legs must attach to separate shoulder blades');
+      const bladeInChest=bone=>chest.worldToLocal(bone.getWorldPosition(K.V()));
+      const bladeRest=blades.map(bladeInChest);
       let frame=0,notes=0,checkMouse=false;
       const pending=new Map();
-      const metrics={lengthError:0,angleMin:180,angleMax:0,extension:0,contactError:0,mouseError:0,
+      const metrics={bladeTravel:[0,0],lengthError:0,angleMin:180,angleMax:0,extension:0,contactError:0,mouseError:0,
         visibleForearmPx:[[Infinity,0],[Infinity,0]],crossings:0,landings:[],syncErrors:0,releaseFrames:0,chordFrames:[0,0],heldSamples:0};
       const orient=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
       K.sound.keystroke=()=>{notes++;};
@@ -53,6 +60,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
         let landed=0;
         for(const [i,joints] of legs.entries()){
           const [upper,elbow,wrist,toe]=joints;
+          metrics.bladeTravel[i]=Math.max(metrics.bladeTravel[i],bladeInChest(blades[i]).distanceTo(bladeRest[i]));
           const [,e,w]=projected[i],span=metrics.visibleForearmPx[i];
           const pixels=Math.hypot((e.x-w.x)*innerWidth/2,(e.y-w.y)*innerHeight/2);
           span[0]=Math.min(span[0],pixels);span[1]=Math.max(span[1],pixels);
@@ -120,6 +128,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
       assert(result.angleMin>=29.99 && result.angleMax<=170.01);
       assert(result.contactError<.002 && result.mouseError<.005);
       assert.equal(result.crossings,0);
+      assert(result.bladeTravel.every(d=>d>.02),'Both shoulders should slide over the ribs during reach');
       for(const [min,max] of result.visibleForearmPx)assert(max/min<1.05,JSON.stringify(result.visibleForearmPx));
       if(stress){
         assert(result.chordFrames.every(count=>count>0),'Both problem chords must be sampled in motion');

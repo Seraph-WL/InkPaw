@@ -129,7 +129,7 @@
     const limbs=['R','L'].map((side,i)=>{
       const upper=req('ForeUpper.'+side),lower=req('ForeLower.'+side),paw=req('ForePaw.'+side),toe=req('ToeContact.'+side);
       const sole=toe.getWorldPosition(V()),p=original.get(paw).at;
-      return {side:i?'R':'L',sign:i?1:-1,upper,lower,paw,toe,bind:sole,offset:sole.clone().sub(p),
+      return {side:i?'R':'L',sign:i?1:-1,scapula:req('Scapula.'+side),upper,lower,paw,toe,bind:sole,offset:sole.clone().sub(p),
         lenA:original.get(upper).at.distanceTo(original.get(lower).at),lenB:original.get(lower).at.distanceTo(p),
         keyLoad:0,padYaw:0,padPitch:0,brace:0,goal:V(),home:V(),from:V(),last:V(),key:null,strikeTime:-Infinity,mode:'home',age:0};
     });
@@ -466,10 +466,12 @@
         if(best===0)break;
       }
     }
+    const bladeOrigin=V(), restingShoulder=V();
     function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0){
       const {upper,lower,paw}=limb;
       orientPad(yawAngle,mix(limb.padPitch,-.48,tuck));
       upper.getWorldPosition(shoulder);
+      restingShoulder.copy(shoulder);
       wrist.copy(goal).sub(p1.copy(limb.offset).applyQuaternion(padRotation));
       dir.subVectors(wrist,shoulder);
       let distance=Math.max(.0001,dir.length());dir.divideScalar(distance);
@@ -507,6 +509,12 @@
       }
       elbow.copy(elbowCenter).addScaledVector(pole,radius);
       if(atDesk)fitVisibleForearm(limb,radius);
+      // The scapula slides over the ribs while its socket follows the paw.
+      // Its upper edge travels less, allowing the blade to rotate under the coat.
+      const blade=limb.scapula;
+      blade.getWorldPosition(bladeOrigin);
+      bladeOrigin.addScaledVector(p1.subVectors(shoulder,restingShoulder),.42);
+      placeSegment(blade,bladeOrigin,shoulder,original.get(upper).at);
       placeSegment(upper,shoulder,elbow,original.get(lower).at);
       placeSegment(lower,elbow,wrist,original.get(paw).at);
       lower.updateWorldMatrix(true,false);
