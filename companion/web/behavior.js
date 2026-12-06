@@ -70,7 +70,7 @@
     const age=t-S.lastMouse;
     if(S.mouseDown)return true;
     if(S.mouseInterrupted)return false;
-    return age < (S.mouseReleased ? .28 : 1.4);
+    return age < (S.mouseReleased ? .28 : .50);
   }
   // Lying over the keys to make you take a break: your keys still go in under it, its paws stay put.
   const usingController=t=>opts.deskKit?.controller==='gamepad'||(TUNING.gamepadOn&&K.gamepad.active(t));
@@ -877,7 +877,7 @@
   if (K.dev) {
     window.cat.inspect = () => ({
       smash:S.boardSlam,speech:bubble?.text||null,angerMark:angerMark.visible,
-      paws:Object.fromEntries(Object.entries(paws).map(([name,p])=>[name,{key:p.key?.code,down:p.down,position:p.pos.toArray()}])),
+      paws:Object.fromEntries(Object.entries(paws).map(([name,p])=>[name,{key:p.key?.code,down:p.down,onMouse:!!p.onMouse,position:p.pos.toArray()}])),
       hints:popups.map(p=>({key:p.key.code,screen:screen(p.sprite.position,V()).toArray(),origin:screen(p.sprite.userData.base,V()).toArray(),width:p.sprite.scale.x})),
       tailKey:tailTap.key?.code,tailReach:tailTap.reach,ear:P.ears.x,thump:S.thumpLift,
       pupils:cat.eyes.map(e=>e.pupil.scale.x),gaze:[P.yaw.x,P.pitch.x,P.gazeX.x],sleep:S.sleep,

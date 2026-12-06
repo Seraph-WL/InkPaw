@@ -1,4 +1,4 @@
-// Follow the painted pads, live keycap geometry and visible hint on the same frame.
+// Follow the skinned GLB pads, live keycap geometry and visible hint on the same frame.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -18,22 +18,26 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         tune:{nightOn:false}});
       await K.cat.art.pending;
       const art = K.cat.art.mesh;
-      const limbs = ['paintedFin0','paintedFin1'].map(n => art.getObjectByName(n));
+      const limbs = ['ToeContact.R','ToeContact.L'].map(n => art.getObjectByName(n));
       const pixel = v => {
         v.project(K.camera);
         return new THREE.Vector2((1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2);
       };
-      const pads = () => limbs.map(arm => pixel(arm.localToWorld(arm.userData.tip.clone())));
+      const pads = () => limbs.map(arm => pixel(arm.getWorldPosition(K.V())));
       const cap = code => pixel(K.keyboard.keyTop(K.keyboard.resolve(code),K.V()));
       const target = new THREE.WebGLRenderTarget(innerWidth,innerHeight);
-      const scene = new THREE.Scene(), solid = new Uint8Array(5*5*4);
-      const painted = new THREE.Mesh();
-      painted.matrixAutoUpdate = false;painted.frustumCulled = false;scene.add(painted);
-      function inkAt(mesh, point) {
-        painted.geometry = mesh.geometry;painted.material = mesh.material;
-        painted.matrix.copy(mesh.matrixWorld);painted.matrixWorldNeedsUpdate = true;
+      const solid = new Uint8Array(5*5*4);
+      // Render only the full character with the actual skinning, alpha and camera.
+      function inkAt(point) {
+        const hidden=[];
+        for(let node=art;node.parent;node=node.parent){
+          for(const sibling of node.parent.children){
+            if(sibling!==node && sibling.visible){sibling.visible=false;hidden.push(sibling);}
+          }
+        }
         K.renderer.setRenderTarget(target);
-        K.renderer.render(scene,K.camera);
+        K.renderer.render(K.scene,K.camera);
+        for(const node of hidden)node.visible=true;
         const x = Math.round(point.x)-2, y = innerHeight-Math.round(point.y)-2;
         K.renderer.readRenderTargetPixels(target,x,y,5,5,solid);K.renderer.setRenderTarget(null);
         let count = 0;
@@ -55,7 +59,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           const target = cap(code), distances = pads().map(pos => pos.distanceTo(target));
           const side = distances[0] < distances[1] ? 0 : 1;
           const k = K.keyboard.resolve(code);
-          landing.push({frame,code,side,gap:+distances[side].toFixed(2),ink:inkAt(limbs[side],target),down:k.down,depth:k.depth});
+          landing.push({frame,code,side,gap:+distances[side].toFixed(2),ink:inkAt(target),down:k.down,depth:k.depth});
         }
         return landing;
       }
@@ -94,14 +98,14 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       }
       reset();
       cat.test('board');await K.cat.art.prepareRest();cat.step(2.7);
-      const lying = K.cat.art.hitMeshes[0]?.name;
+      const lying = !!cat.state.lying;
       cat.key('KeyF',true);cat.key('KeyF',false);
       let restingFeedback = false;
       const wake = [], fHints = {};
       for(let frame=0;frame<190;frame++) {
         cat.step(1/60);
         const landed = observe(['KeyF'],fHints,frame);
-        if (K.cat.art.hitMeshes[0]!==art && (landed.length || K.keyboard.resolve('KeyF').glow>.01)) {
+        if (cat.state.lying && !cat.state.nag && (landed.length || K.keyboard.resolve('KeyF').glow>.01)) {
           restingFeedback = true;
         }
         wake.push(...landed);
@@ -116,14 +120,14 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       const saved = cat.inspect().pose==='nod';
       chord('KeyC');
       const copied = cat.inspect().copy;
-      const spaces = [], tail = art.getObjectByName('paintedTail');
+      const spaces = [], tail = art.getObjectByName('TailContact');
       let before = false;
       for (let frame=0;frame<90;frame++) {
         if (frame<24 && frame%6===0) {cat.key('Space',true);cat.key('Space',false);}
         cat.step(1/60);
         const pressed = K.keyboard.resolve('Space').down;
         if (pressed && !before) {
-          spaces.push(pixel(tail.localToWorld(tail.userData.tip.clone())).distanceTo(cap('Space')));
+          spaces.push(pixel(tail.getWorldPosition(K.V())).distanceTo(cap('Space')));
         }
         before = pressed;
       }
@@ -164,12 +168,12 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert(metrics.drained && metrics.drainedAfterWake && metrics.quietWhileRising,'buffered inputs leaked across mouse release or waking');
     assert(metrics.privateAtInput && metrics.privateInFlight,'a pending hint revealed a private input');
     assert.equal(metrics.early,0);
-    assert(landed(metrics.g) && metrics.g.frame>=3 && metrics.g.frame<=10,'G must land before its hint');
+    assert(landed(metrics.g) && metrics.g.frame>=1 && metrics.g.frame<=3,'G must land before its hint');
     assert(metrics.largestReturn<.30 && metrics.settled<3,'pad must return through intermediate positions');
     assert.deepEqual(metrics.burst.map(e=>e.code),['KeyA','KeyQ','KeyL','KeyP']);
     assert(metrics.burst.every(landed) && new Set(metrics.burst.map(e=>e.side)).size===2,'fast sequence missed its cap or left a paw idle');
     assert(metrics.handoff.length===1 && landed(metrics.handoff[0]) && metrics.clearance>0,'mouse handoff crossed or missed J');
-    assert.equal(metrics.lying,'restingDrawing');
+    assert.equal(metrics.lying,true);
     assert(!metrics.restingFeedback && metrics.wake.length===1 && landed(metrics.wake[0]),'sleeping paw produced an early or missing key');
   } finally { await browser.close(); }
 })().catch(err => {console.error(err);process.exitCode=1;});

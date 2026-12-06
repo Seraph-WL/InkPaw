@@ -44,19 +44,21 @@ const path=require('node:path'),assert=require('node:assert/strict');
   reset();for(let i=0;i<65&&!snap().cross;i++){cat.key('KeyF',true);cat.step(.03);cat.key('KeyF',false);cat.step(.05);}
   ok(snap().cross,'持续高速打字会生气');const thump=snap().thump;cat.step(.18);ok(Math.abs(snap().thump-thump)>.001,'生气时尾巴捶桌');
   reset();const eye=snap().pupils[0];cat.cursor(-90,-20);cat.mouseMove(-320,120);cat.step(.20);
-  ok(snap().pupils[0]>eye*1.1,'快速晃动瞳孔放大');const yaw=snap().gaze[0];cat.cursor(900,430);cat.step(.6);ok(Math.abs(snap().gaze[0]-yaw)>.05,'头和眼睛追视指针');
+  const iris=K.cat.art.mesh.getObjectByName('Iris.R'), morph=name=>iris.morphTargetInfluences[iris.morphTargetDictionary[name]];
+  ok(snap().pupils[0]>eye*1.1 && morph('Dilate')>.1 && morph('LookLeft')>0 && morph('LookUp')>0,'快速晃动放大可见瞳孔，并看向左上方');const yaw=snap().gaze[0];cat.cursor(900,430);cat.step(.6);ok(Math.abs(snap().gaze[0]-yaw)>.05 && morph('LookRight')>0 && morph('LookDown')>0,'头和眼睛追视指针');
   reset();cat.state.nextBlink=1e6;cat.options({sleepAfter:.15});cat.step(.19);
-  const seatedLid=K.cat.art.mesh.material.uniforms.poseL.value.z;
+  const actor=K.cat.art.mesh, eyelid=actor.getObjectByName('Eye.R');
+  const closure=()=>eyelid.morphTargetInfluences[eyelid.morphTargetDictionary.Blink];
+  const seatedLid=closure();
   ok(snap().asleep&&seatedLid>.30&&seatedLid<.80&&K.cat.lying.amount<.025,'闲置入睡时先坐着垂下眼皮');
   cat.step(.42);
-  const cel=K.cat.art.mesh.getObjectByName('settlingDrawing');
-  ok(cel.visible&&cel.material.uniforms.poseL.value.z>.85,'身体伏下的过渡帧沿用困眼表情');
+  ok(K.cat.art.mesh===actor && closure()>.85,'身体伏下的过渡帧沿用困眼表情');
   for(let elapsed=0;elapsed<8 && snap().sleep<=.6;elapsed+=.25)cat.step(.25);
   ok(snap().sleep>.6,'伏姿落稳后进入熟睡');
   cat.options({sleepAfter:60});cat.mouseMove(24,3);ok(!snap().asleep,'移动鼠标立即唤醒');
   for(let i=0;i<8;i++){cat.mouseMove(3,0);cat.step(.15);}
   ok(new THREE.Vector3(...snap().paws.L.position).distanceTo(new THREE.Vector3(...snap().front))<.2,'起身后爪子回到移动中的鼠标');
-  reset();cat.pet(true,160);cat.step(.3);ok(K.cat.eyes.every(e=>e.arc.visible&&!e.iris.visible),'摸头眯眼');cat.step(2);ok(snap().purr>.3,'长摸呼噜踩奶');cat.step(5);ok(snap().cross,'摸得太久会烦');cat.pet(false);
+  reset();cat.pet(true,160);cat.step(.3);ok(closure()>.8,'摸头眯眼');cat.step(2);ok(snap().purr>.3,'长摸呼噜踩奶');cat.step(5);ok(snap().cross,'摸得太久会烦');cat.pet(false);
   reset();
   const originalHint=K.createKeyHint, slots=[];
   K.createKeyHint=()=>{

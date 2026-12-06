@@ -44,7 +44,8 @@ K.createKeyPerformance = function (ctx) {
   function strike(key, side, t, entry = {}) {
     const arm = paws[side], distance = keyboard.keyTop(key, contact).distanceTo(arm.pos);
     const edgeLoad = cat.art?.outerKeyLoad(key, side) || 0;
-    const travel = clamp(.055 + .052 * distance, .065, .135) + .072 * edgeLoad * smooth(.25,1,distance);
+    const travel = cat.art?.id === 'inkpaw' ? .028 + .010*smooth(.15,1.4,distance) :
+      clamp(.055 + .052 * distance, .065, .135) + .072 * edgeLoad * smooth(.25,1,distance);
     const seconds = duration(entry,t,travel);
     Object.assign(arm, {key,t0:t,dur:seconds,edgeLoad,down:true,lift:key.code === 'Enter' ? 1.4 : 1,
       stroke:entry,contactAt:null,strikeHoldUntil:Infinity});
@@ -61,6 +62,13 @@ K.createKeyPerformance = function (ctx) {
       if ((paws[side].stroke && paws[side].key === key) || queued[side].some(entry => entry.key === key)) return side;
     }
     const x = keyboard.keyTop(key, contact).project(K.camera).x;
+    if (!state.mouseDown && (mousing(t) || state.mouseInterrupted) && cat.art?.seatedPad) {
+      // Use this cat's seated footprint. The keyboard centre can be well to one
+      // side of its chest, especially with a number pad on a cat-facing desk.
+      const left = cat.art.seatedPad('L',pad) && pad.project(K.camera).x;
+      const right = cat.art.seatedPad('R',pad) && pad.project(K.camera).x;
+      if (Number.isFinite(left) && Number.isFinite(right)) return x >= (left+right)*.5 ? 'R' : 'L';
+    }
     const column = name => {
       const paw = paws[name], pending = queued[name].at(-1);
       const target = pending?.key || (paw.stroke && paw.key);
@@ -295,7 +303,7 @@ K.createKeyPerformance = function (ctx) {
     if (cap.code === 'Space') { enqueue(stroke,'tail'); return; }
     const side = workingSide(cap,t);
     stroke.side = side;
-    if (side === 'L') state.mouseInterrupted = true;
+    if (side === 'L' || (!state.mouseDown && mousing(t))) state.mouseInterrupted = true;
     held[side].add(cap);
     enqueue(stroke,side);
     tickKeys(t);

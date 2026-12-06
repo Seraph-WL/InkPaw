@@ -703,7 +703,7 @@
   const seatedSculpt=[bodyMesh,bodyRim,...hind,...hind.map(p=>p.userData.rim),...hindLegs.flatMap(p=>p.all)];
   const hiddenWithFullFigure=[...seatedSculpt,...arms.flatMap(a=>[a.paw,a.rim,...a.limb.meshes,...a.limb.rims])];
   let fullFigure=false,paintedTail=false;
-  const art=K.createPaintedPet(head,body,originalFace,hats,collar,(enabled,anchors,full)=>{
+  const art=K.createPetFigure(head,body,originalFace,hats,collar,(enabled,anchors,full)=>{
     fullFigure=Boolean(enabled && full);
     paintedTail=Boolean(enabled && (speciesParts.whale || full));
     speciesParts.reanchor(anchors);

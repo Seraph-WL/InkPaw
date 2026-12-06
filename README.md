@@ -2,9 +2,11 @@
 
 墨爪是一只坐在键盘后面的黑白桌宠。你按下哪个键，它就伸爪拍哪颗键帽，按空格时改用尾巴。移动鼠标，它会转头追着指针看，把爪子搭到小鼠标上。桌宠使用本地插画，支持 macOS 和 Windows。
 
-![墨爪在当前开发版中伸爪按键](docs/images/inkpaw.png)
+![墨爪伸爪按键的插画](docs/images/inkpaw.png)
 
-当前开发版为 `0.9.0-dev.43`，首个正式版计划为 `1.0.0`。
+当前开发版为 `0.9.0-dev.44`，首个正式版计划为 `1.0.0`。墨爪使用全身 Blender 骨骼模型，运行时从本机加载。
+
+可以在 Blender 中打开[墨爪源模型](assets/blender/inkpaw-full.blend)调整网格、骨骼、表情和贴图。桌宠使用[导出的 GLB](companion/web/pet-art/inkpaw-full.glb)。修改模型并导出到这个位置后，运行 `python3 tools/embed-inkpaw-glb.py` 同步离线加载资源。
 
 ## 第一次使用
 

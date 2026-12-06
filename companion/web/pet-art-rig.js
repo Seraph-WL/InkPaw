@@ -1071,7 +1071,6 @@ ${paintCheeks}
       pending=fetchArt(id).then(image=>{
         if(n!==serial||disposed)return;
         current=meshFor(image,manifest[id],lookState.species);
-        if(id==='inkpaw')current.blenderReach=K.makeInkPawReach(current);
         (current.full?body:head).add(current.mesh);original.visible=false;onVisible(true,current.attachmentAnchors,current.full);colors(); align(current,0,0);
         window.dispatchEvent(new Event('inkpaw-desk-art'));
       }).catch(()=>{if(n===serial)remove();}).finally(()=>{if(n===serial)pending=null;});
