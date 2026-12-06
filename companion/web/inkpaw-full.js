@@ -89,6 +89,32 @@
     const eyes=['R','L'].map(s=>req('Eye.'+s)), jaw=req('Mouth');
     const irises=['R','L'].map(s=>req('Iris.'+s));
     irises[1].material=irises[1].material.clone();
+    // The closed-eye keys collapse the irises to subpixel curves. Trace the
+    // folded lids on the same head surface so they remain legible on black fur.
+    const lids=eyes.map(eye=>{
+      const geometry=eye.geometry,position=geometry.attributes.position;
+      const blink=geometry.morphAttributes.position[eye.morphTargetDictionary.Blink];
+      const closed=[];
+      for(let i=0;i<position.count;i++){
+        const v=V().fromBufferAttribute(blink,i);
+        if(geometry.morphTargetsRelative)v.add(p1.fromBufferAttribute(position,i));
+        closed.push(v);
+      }
+      const box=new THREE.Box3().setFromPoints(closed);
+      const points=[];
+      for(let i=0;i<11;i++){
+        const t=i/10,x=mix(box.min.x,box.max.x,.10+.80*t);
+        const nearest=closed.reduce((a,b)=>Math.abs(a.x-x)<Math.abs(b.x-x)?a:b);
+        const v=nearest.clone();
+        v.y+=.015*Math.sin(Math.PI*t);
+        v.z+=.009;
+        points.push(head.worldToLocal(eye.localToWorld(v)));
+      }
+      const curve=new THREE.CatmullRomCurve3(points);
+      const material=new THREE.MeshBasicMaterial({color:0x584448,transparent:true,depthWrite:false});
+      const stroke=new THREE.Mesh(new THREE.TubeGeometry(curve,16,.007,6,false),material);
+      head.add(stroke);stroke.visible=false;return stroke;
+    });
     const illustratedGold=irises[0].material.color.clone().convertLinearToSRGB();
     let lastFrame=null,yaw=0,lead=0,sideRoll=0,look=null,initialized=false;
     const position=(node,out)=>{node.getWorldPosition(out);return true;};
@@ -122,11 +148,17 @@
     }
     const neutral=Q(),mountOffset=V();
     function wear(lie){
-      // A folded neck raises the rear of the strap. Let the bell slide
-      // around the loop as the chin approaches the desk.
-      neckWear.position.copy(mountOffset.set(0,.23*lie,-.16*lie).applyQuaternion(neckWear.quaternion));
-      neckWear.scale.set(1+.12*lie,1,1+.20*lie);
-      const angle=.14+2.74*lie;
+      neckWear.quaternion.copy(original.get(neck).world).invert();
+      neckWear.position.set(0,0,0);
+      if(lie>0){
+        const headDelta=head.getWorldQuaternion(qa).multiply(qb.copy(original.get(head).world).invert());
+        mouth.getWorldPosition(p1).add(mountOffset.set(.10,-.15,-.49).applyQuaternion(headDelta));
+        neckWear.position.copy(neck.worldToLocal(p1)).multiplyScalar(lie);
+        neck.getWorldQuaternion(qb).invert().multiply(headDelta);
+        neckWear.quaternion.slerp(qb,lie);
+      }
+      neckWear.scale.set(1-.21*lie,1,1+.03*lie);
+      const angle=.14+.07*lie;
       fullBell.position.set(.476*Math.sin(angle),-.133,.052+.37*Math.cos(angle));
       for(const {node,p,q} of hatHomes)if(node.visible){
         mountOffset.set(p.x,p.y-.40,p.z);
@@ -223,7 +255,7 @@
         if(best===0)break;
       }
     }
-    function solveLeg(limb,goal,yawAngle=0,atDesk=false){
+    function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0){
       const {upper,lower,paw}=limb;
       padRotation.setFromAxisAngle(upright,yawAngle);
       upper.getWorldPosition(shoulder);
@@ -241,6 +273,16 @@
       pole.applyQuaternion(padRotation).addScaledVector(dir,-pole.dot(dir)).normalize();
       const radius=Math.sqrt(Math.max(0,a*a-along*along));
       elbowCenter.copy(shoulder).addScaledVector(dir,along);
+      if(tuck>0 && Math.abs(dir.y)<.999 && radius>.001){
+        // The elbow can rotate on a circle about the shoulder–wrist axis.
+        // Pick its low point beside the ribs while keeping the pad planted.
+        const up=p1.copy(upright).addScaledVector(dir,-dir.y).normalize();
+        const sideways=p2.crossVectors(dir,up);
+        const support=Math.max(goal.y,K.keyboard.surfaceAt(elbowCenter.x,elbowCenter.z))+.075;
+        const height=clamp((support-elbowCenter.y)/(radius*up.y),-1,1);
+        const lateral=Math.sign(sideways.dot(pole))*Math.sqrt(1-height*height);
+        pole.lerp(up.multiplyScalar(height).addScaledVector(sideways,lateral),tuck).normalize();
+      }
       elbow.copy(elbowCenter).addScaledVector(pole,radius);
       if(atDesk)fitVisibleForearm(limb,radius);
       placeSegment(upper,shoulder,elbow,original.get(lower).at);
@@ -363,47 +405,57 @@
       const reach=Math.hypot(lean,forward);
       const reachPitch=clamp(.31*forward+.17*carried,0,Math.PI/18);
       const reachYaw=clamp(.20*lean-.25*transfer,-Math.PI/12,Math.PI/12);
-      const pitch=.99*lie;
-      rotation.setFromEuler(angles.set(pitch,yaw-.85*lie,-.10*lean+.60*sideRoll*lie,'YXZ'));
+      const pitch=.77*lie;
+      rotation.setFromEuler(angles.set(pitch,yaw-.87*lie,-.10*lean+.60*sideRoll*lie,'YXZ'));
       pivot.copy(hip);pivot.z+=.49*(1-lie);
       base.copy(seat).add(pivot);
       // At the desk edges the haunches scoot with the shoulder while the
       // opposite sole keeps its world-space contact. Central taps stay small.
-      base.x+=(.11+.17*edge)*lean+.49*lie+.025*transfer;
-      base.y+=-.055*reach-.20*lie-.015*carried+f.breathe*.34;
-      base.z+=.17*forward+.025*carried+(f.state.lieAt==='board'?.58:.20)*lie;
+      base.x+=(.11+.17*edge)*lean+.63*lie+.025*transfer;
+      base.y+=-.055*reach-.16*lie-.015*carried+f.breathe*.34;
+      base.z+=.17*forward+.025*carried+(f.state.lieAt==='board'?.58:-.17)*lie;
       base.sub(p1.copy(pivot).applyQuaternion(rotation));
       matrix.compose(base,rotation,scale);
       body.updateWorldMatrix(true,false);
       root.matrix.copy(inverse.copy(body.matrixWorld).invert()).multiply(matrix);
       root.matrixWorldNeedsUpdate=true;
-      rotateBone(spine,.45*reachPitch+.13*lie,.45*reachYaw,-lean*.18-.10*transfer);
-      rotateBone(chest,.55*reachPitch,.55*reachYaw,-lean*.11);
-      rotateBone(neck,-.23*forward-.45*lie-.18*carried,.18*transfer,lean*.26+.12*transfer);
-      rotateBone(head,-.30-.06*f.gaze[1]-.42*lie+.14*f.sleep+.16*f.open,
-        f.headYaw*.60+lead, K.cat.head.rotation.z*.72+lean*.23-.20*sideRoll*lie);
+      rotateBone(spine,.45*reachPitch-.26*lie,.45*reachYaw,-lean*.18-.10*transfer);
+      rotateBone(chest,.55*reachPitch,.55*reachYaw+.40*lie,-lean*.11);
+      rotateBone(neck,-.23*forward-.30*lie-.18*carried,.31*lie+.18*transfer,lean*.26+.12*transfer);
+      rotateBone(head,-.30-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
+        f.headYaw*.60+lead+.40*lie, K.cat.head.rotation.z*.72+lean*.23-.20*sideRoll*lie);
+      if(lie>0){
+        // Keep the resting face directed toward the desk viewer as the torso
+        // settles obliquely behind it. Blend from the animated head rotation.
+        head.parent.getWorldQuaternion(qa).invert();
+        qb.setFromEuler(angles.set(-.16+.03*f.open,yaw-.06,-.045,'YXZ'));
+        qa.multiply(qb).multiply(original.get(head).world);
+        head.quaternion.slerp(qa,lie);
+      }
       for(const [i,ear] of earBones.entries()){
         const control=f.ears[i].group.rotation;
-        rotateBone(ear,control.x*.7,0,control.z+(i?1:-1)*f.ears[i].tilt);
+        rotateBone(ear,control.x*.7+.44*lie,0,control.z+(i?1:-1)*(f.ears[i].tilt-.20*lie));
       }
       for(const [i,s] of ['R','L'].entries()){
         const sign=i?1:-1;
-        rotateBone(req('HindUpper.'+s),-.30*lie,sign*.12*lie,sign*.22*lie);
-        rotateBone(req('HindLower.'+s),.44*lie,0,0);
+        rotateBone(req('HindUpper.'+s),-.48*lie,sign*.07*lie,sign*.15*lie);
+        rotateBone(req('HindLower.'+s),.72*lie,0,0);
         rotateBone(req('HindPaw.'+s),-.55*lie,0,0);
       }
       for(const [i,b] of tail.entries()){
-        const wave=Math.sin(f.t*1.7-i*.46);
-        rotateBone(b,.045*wave+.12*f.lift,.075*wave+.075*lie,-.04*wave-.06*lie);
+        const wave=Math.sin(f.t*1.7-i*.46)*(1-.91*lie);
+        rotateBone(b,.045*wave+.12*f.lift+(i===1?-.05:0)*lie,.075*wave+(i>1?-.09:.08)*lie,-.04*wave+(i>1?-.05:-.06)*lie);
       }
       const turning=Math.abs(Math.sin(yaw/2))>.0001;turnCenter.copy(pivot).add(seat);
       if(!turning && lie<.001)fitContacts(f);
       for(const [i,leg] of limbs.entries()){
         const goal=p3.copy(leg.goal);
         if(lie>.0001){
-          const at=K.cat.lying.at==='board'?.82:.37;
-          p2.set(leg.sign*.28-.30,.06,.42+at);
-          p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.015;
+          // Plant the pads under the live chin, slightly staggered in depth.
+          mouth.getWorldPosition(p2);
+          p2.x+=leg.sign*.123;
+          p2.z+=-.15-leg.sign*.060;
+          p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.036+(i===0?.028:0);
           goal.lerp(p2,lie);
         }
         if(turning){
@@ -415,7 +467,7 @@
           goal.sub(turnCenter).applyAxisAngle(upright,footYaw).add(turnCenter);
           goal.y+=.11*lift;
         }
-        solveLeg(leg,goal,turning?yaw:0,!turning && lie<.001);
+        solveLeg(leg,goal,(turning?yaw:0)-leg.sign*.25*lie,!turning && lie<.001,lie);
         if(advance)leg.toe.getWorldPosition(leg.last);
       }
       if(f.space>.0001){
@@ -427,7 +479,9 @@
         p3.copy(f.tailTip);reachTail(p3,f.thump);
       }
       for(let i=0;i<2;i++){
-        const eye=f.eyes[i], closed=clamp(Math.max(f.blink,eye.closure||0,1-eye.group.scale.y),0,1);
+        const eye=f.eyes[i], closed=clamp(Math.max(f.blink,f.sleep,eye.closure||0,1-eye.group.scale.y),0,1);
+        lids[i].material.opacity=Math.max(lie,smooth(.55,.88,f.sleep))*smooth(.86,.99,closed);
+        lids[i].visible=lids[i].material.opacity>.002;
         const radius=eye.round ? .068 : eye.softEye ? .071 : .044;
         const dilation=(eye.pupil.scale.x/radius-1)*(1-closed);
         const x=f.gaze[0]*(1-closed), y=-f.gaze[1]*(1-closed);
@@ -526,6 +580,7 @@
       angerScreenBounds,
       screenBounds:bounds,hitRegion(hit){return /head|face|eye|mouth|muzzle|nose|ear|whisk/i.test(hit.object.name)?'pet':'drag';},
       dispose(){
+        for(const lid of lids){lid.geometry.dispose();lid.material.dispose();}
         fullStrap.geometry.dispose();
         this.detach();
         disposeOutline();
