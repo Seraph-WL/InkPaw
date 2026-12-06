@@ -71,6 +71,20 @@
     const seat=V(.23-bindC.x,.022-bindC.y,.18-bindC.z);
     const hatHomes=Object.values(hats).map(node=>({node,p:node.position.clone(),q:node.quaternion.clone(),s:node.scale.clone()}));
     const collarHome={p:collar.position.clone(),q:collar.quaternion.clone(),s:collar.scale.clone()};
+    // Fit the red/blue/etc. strap to the full neck circumference. The sculpt's
+    // open front band and its other outfits keep their own geometry and mounts.
+    const [strap, bell] = collar.children;
+    const neckWear = new THREE.Group();
+    neckWear.name = 'InkPaw neckwear';
+    neckWear.quaternion.copy(original.get(neck).world).invert();
+    const loop = new THREE.CatmullRomCurve3(Array.from({length:40}, (_,i)=>{
+      const a = i/40 * Math.PI*2;
+      return V(.467*Math.sin(a),-.05-.027*Math.cos(a),.046+.354*Math.cos(a));
+    }),true);
+    const fullStrap = new THREE.Mesh(new THREE.TubeGeometry(loop,64,.023,10,true),strap.material);
+    const fullBell = bell.clone();
+    fullBell.visible=true;
+    neckWear.add(fullStrap,fullBell);
     const earBones=['R','L'].map(s=>req('Ear.'+s));
     const eyes=['R','L'].map(s=>req('Eye.'+s)), jaw=req('Mouth');
     const irises=['R','L'].map(s=>req('Iris.'+s));
@@ -107,11 +121,18 @@
       node.scale.set(amount/p2.x,amount/p2.y,amount/p2.z);
     }
     const neutral=Q(),mountOffset=V();
-    function wear(){
+    function wear(lie){
+      // A folded neck raises the rear of the strap. Let the bell slide
+      // around the loop as the chin approaches the desk.
+      neckWear.position.copy(mountOffset.set(0,.23*lie,-.16*lie).applyQuaternion(neckWear.quaternion));
+      neckWear.scale.set(1+.12*lie,1,1+.20*lie);
+      const angle=.14+2.74*lie;
+      fullBell.position.set(.476*Math.sin(angle),-.133,.052+.37*Math.cos(angle));
       for(const {node,p,q} of hatHomes)if(node.visible){
         mountOffset.set(p.x,p.y-.40,p.z);
         placed(node,crown,mountOffset,q,.90);
       }
+      neckWear.visible = collar.visible && strap.visible;
       if(collar.visible)placed(collar,band,zero,neutral,.87);
     }
     // World-space segments keep the foreleg rigid even under an animated
@@ -418,7 +439,7 @@
         }
       }
       faceMorph(jaw,'Open',Math.max(f.open,.45*f.lick));
-      wear();
+      wear(lie);
       initialized=true;
     }
 
@@ -436,9 +457,47 @@
       }
       return {left,right,top,bottom};
     }
+    // The head and ears are rigidly weighted. Keep silhouette samples in each
+    // driving bone's local frame so a turned or folded ear keeps its own bounds.
+    const headSamples = [];
+    for(const bone of [head,...earBones]){
+      const mesh = surfaces.find(part=>part.name===bone.name+' Mesh');
+      const positions=mesh.geometry.attributes.position;
+      const supports=new Set();
+      for(const x of [-1,0,1])for(const y of [-1,0,1])for(const z of [-1,0,1]){
+        if(!x && !y && !z)continue;
+        let best=-Infinity,index=0;
+        for(let i=0;i<positions.count;i++){
+          const dot=x*positions.getX(i)+y*positions.getY(i)+z*positions.getZ(i);
+          if(dot>best){best=dot;index=i;}
+        }
+        supports.add(index);
+      }
+      for(const i of supports){
+        const local=mesh.localToWorld(V().fromBufferAttribute(positions,i));
+        headSamples.push({bone,local:bone.worldToLocal(local)});
+      }
+    }
+    function angerScreenBounds(){
+      let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity;
+      for(const {bone,local} of headSamples){
+        p1.copy(local).applyMatrix4(bone.matrixWorld).project(K.camera);
+        left=Math.min(left,p1.x);right=Math.max(right,p1.x);
+        top=Math.max(top,p1.y);bottom=Math.min(bottom,p1.y);
+      }
+      eyePin.getWorldPosition(p1).applyMatrix4(K.camera.matrixWorldInverse);
+      return {left,right,top,bottom,depth:-p1.z};
+    }
     return {
-      root,surfaces,attach(){body.add(root);root.matrixAutoUpdate=false;root.matrix.makeTranslation(seat.x,seat.y,seat.z);initialized=false;},
+      root,surfaces,attach(){
+        neck.add(neckWear);
+        strap.layers.disable(0);bell.traverse(part=>part.layers.disable(0));
+        body.add(root);root.matrixAutoUpdate=false;root.matrix.makeTranslation(seat.x,seat.y,seat.z);initialized=false;},
       detach(){
+        if(neckWear.parent){
+          neck.remove(neckWear);
+          strap.layers.enable(0);bell.traverse(part=>part.layers.enable(0));
+        }
         root.parent?.remove(root);
         for(const {node,p,q,s} of hatHomes){node.position.copy(p);node.quaternion.copy(q);node.scale.copy(s);}
         collar.position.copy(collarHome.p);collar.quaternion.copy(collarHome.q);collar.scale.copy(collarHome.s);
@@ -464,9 +523,10 @@
       mouthPosition:out=>position(mouth,out),eyeCenter:out=>position(eyePin,out),
       groomContact(out){position(mouth,out);out.x+=.06;return true;},
       speechAnchor:out=>position(crown,out),tailImpact:out=>position(tailTip,out),
-      angerLandmarks(center,edge){position(eyePin,center);position(earBones[1],edge);return true;},
+      angerScreenBounds,
       screenBounds:bounds,hitRegion(hit){return /head|face|eye|mouth|muzzle|nose|ear|whisk/i.test(hit.object.name)?'pet':'drag';},
       dispose(){
+        fullStrap.geometry.dispose();
         this.detach();
         disposeOutline();
         for(const mat of new Set(surfaces.flatMap(m=>[].concat(m.material))))mat.dispose();
@@ -506,7 +566,7 @@
       }).finally(()=>{load=null;pending=null;});
       pending=load;
     }
-    const api={select,seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)K.keyboard.group.position.z=deskZ;figure?.dispose();painted.dispose();},
+    const api={select,angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)K.keyboard.group.position.z=deskZ;figure?.dispose();painted.dispose();},
       get mesh(){return selected?figure?.root:painted.mesh;},
       get id(){return selected?'inkpaw':painted.id;},
       get pending(){return selected?pending:painted.pending;},

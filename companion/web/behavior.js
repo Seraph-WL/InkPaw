@@ -389,21 +389,36 @@
     angerMark.visible = cross > 0.1 || P.flinch.x > 0.3;
     if (angerMark.visible) {
       const center=angerMark.position, edge=tmp;
-      if (!cat.art.angerLandmarks(center,edge)) {
-        // Editable sculpt: build the same two points in the head's local eye space.
-        const eye=cat.eyes[0].group.position;
-        const span=cat.eyes[1].group.position.x-eye.x;
-        center.copy(eye);center.x-=span*.20;center.y+=span*.58;center.z-=span*.18;
-        edge.copy(center);edge.x+=span*.52;
-        cat.head.localToWorld(center);cat.head.localToWorld(edge);
-      }
-      tmp2.copy(center).applyMatrix4(camera.matrixWorldInverse);
-      edge.applyMatrix4(camera.matrixWorldInverse).sub(tmp2);
       const strength=clamp(Math.max(cross,P.flinch.x),0,1);
       const pulse=1+.12*(1-smooth(0,.24,t-S.lastSlam));
-      const size=Math.hypot(edge.x,edge.y)*(.82+.18*strength)*pulse;
-      angerMark.scale.set(size,size,1);
-      angerMark.material.rotation=Math.atan2(edge.y,edge.x)-.12;
+      const bounds=cat.art.angerScreenBounds?.();
+      if(bounds){
+        const halfW=innerWidth/2,halfH=innerHeight/2;
+        const width=(bounds.right-bounds.left)*halfW;
+        const height=(bounds.top-bounds.bottom)*halfH;
+        const size=Math.min(width,height)*.23*(.82+.18*strength)*pulse;
+        const x=Math.min(innerWidth-size/2-2,(1+bounds.right)*halfW+size*.72);
+        const y=Math.max(size/2+2,(1-bounds.top)*halfH+size*.73);
+        const worldSize=size*bounds.depth/(camera.projectionMatrix.elements[5]*halfH);
+        center.set(0,0,-bounds.depth).applyMatrix4(camera.projectionMatrix);
+        center.set(x/halfW-1,1-y/halfH,center.z).unproject(camera);
+        angerMark.scale.set(worldSize,worldSize,1);
+        angerMark.material.rotation=-.12;
+      }else{
+        if (!cat.art.angerLandmarks(center,edge)) {
+          // Editable sculpt: build the same two points in the head's local eye space.
+          const eye=cat.eyes[0].group.position;
+          const span=cat.eyes[1].group.position.x-eye.x;
+          center.copy(eye);center.x-=span*.20;center.y+=span*.58;center.z-=span*.18;
+          edge.copy(center);edge.x+=span*.52;
+          cat.head.localToWorld(center);cat.head.localToWorld(edge);
+        }
+        tmp2.copy(center).applyMatrix4(camera.matrixWorldInverse);
+        edge.applyMatrix4(camera.matrixWorldInverse).sub(tmp2);
+        const size=Math.hypot(edge.x,edge.y)*(.82+.18*strength)*pulse;
+        angerMark.scale.set(size,size,1);
+        angerMark.material.rotation=Math.atan2(edge.y,edge.x)-.12;
+      }
       angerMark.material.opacity=strength;
     }
 
