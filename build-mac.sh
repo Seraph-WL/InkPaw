@@ -2,8 +2,13 @@
 set -eu
 cd "$(dirname "$0")"
 package=$(python3 tools/package-name.py)
-mkdir -p build/package "$(dirname "$package")"
-stage=$(mktemp -d build/package/.build-XXXXXX)
+case "$#:${1:-}" in
+  0:) target_dir=build/package ;;
+  1:--preview) target_dir=build/review ;;
+  *) echo "Usage: $0 [--preview]" >&2; exit 2 ;;
+esac
+mkdir -p "$target_dir"
+stage=$(mktemp -d "$target_dir/.build-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/墨爪键盘猫.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/web" build/arch
@@ -15,11 +20,14 @@ cp Info.plist "$app/Contents/"
 cp assets/InkPaw.icns companion/NOTICE.txt "$app/Contents/Resources/"
 cp -R companion/web/* "$app/Contents/Resources/web/"
 ./tools/sign-mac.sh "$app"
-ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/macOS.zip"
-target="build/package/墨爪键盘猫.app"
+if [ "$target_dir" = build/package ]; then
+  mkdir -p "$(dirname "$package")"
+  ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/macOS.zip"
+fi
+target="$target_dir/墨爪键盘猫.app"
 if [ -d "$target" ]; then mv "$target" "$stage/previous.app"; fi
 if ! mv "$app" "$target"; then
   if [ -d "$stage/previous.app" ]; then mv "$stage/previous.app" "$target"; fi
   exit 1
 fi
-mv "$stage/macOS.zip" "$package-macOS.zip"
+if [ -f "$stage/macOS.zip" ]; then mv "$stage/macOS.zip" "$package-macOS.zip"; fi

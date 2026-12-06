@@ -43,7 +43,7 @@
 
 ## 从源码构建
 
-- **macOS 通用包。** 安装 Xcode 命令行工具、OpenSSL 和 rcodesign，在仓库根目录运行 `./build-mac.sh`。默认本地签名密钥保存在用户目录 `~/Library/Application Support/InkPawBuild/`。
+- **macOS 通用包。** 安装 Xcode 命令行工具、OpenSSL 和 rcodesign，在仓库根目录运行 `./build-mac.sh`。本机预览运行 `./build-mac.sh --preview`，然后打开 `build/review/墨爪键盘猫.app`。预览和通用包共用签名身份，以便系统在更新后识别原有的输入监控授权。默认本地签名密钥保存在用户目录 `~/Library/Application Support/InkPawBuild/`。
 - **Windows x64 包。** 在 Mac 上安装 Rust 的 `x86_64-pc-windows-gnu` 目标，将 llvm-mingw 的 `x86_64-w64-mingw32` 工具加入 PATH，再运行 `./build-windows.sh`。两个平台的开发包均输出到 `build/development/`。
 - **验证。** `./tests/check-mac.sh` 检查 Mac 原生窗口与穿透。`node tests/scene-check.cjs` 检查键位落爪、唤醒、摸头等场景交互；需要 Playwright 和 Chromium，可通过 `PLAYWRIGHT_MODULE` 与 `CHROME_PATH` 指定安装位置。Windows 的全局输入与窗口行为仍待真机验证。
 
