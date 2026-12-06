@@ -357,13 +357,14 @@
     for (const arm of cat.arms) { const p = arm.s < 0 ? paws.L : paws.R; cat.updateArm(arm, p.pos, p.limp, p.elbow, p.aim); }
     const hiss=cat.species==='cat'&&S.cross&&!shot
       ? .48*smooth(.12,.30,t-S.crossSince)*(1-smooth(.68,1.02,t-S.crossSince)) : 0;
+    const fullFigure=cat.art.id==='inkpaw' && cat.art.mesh;
+    if(fullFigure){landKeys(t);keyboard.update(dt);}
     if(cat.art.mesh)cat.art.animate({state:S,eyes:cat.eyes,ears:cat.ears,paws,tailTip:cat.tailTip(tmp3),tailWeight:Math.max(reach,cross),space:reach,tailPhase:S.tailPhase,thump:smooth(0,.60,cross)*(1-reach)*(1-lie),lift:S.thumpLift,t,dt,breathe,headYaw:P.yaw.x+shake,
       blink,cross,mouse:mousing(t)||S.rub>.02,acting:usingPad||lifting||S.lying||S.scene?.kind==='stretch'||S.purr>.6||t<S.friendTapUntil,
       cupPaw:pushing?paws.L.pos:null, actingLeft:pushing||(S.scene?.kind==='swat'&&S.scene.paw==='L'),
       actingRight:!!K.shopItems?.swat||S.act?.kind==='groom'||(S.scene?.kind==='swat'&&S.scene.paw==='R'),gaze:[P.gazeX.x,P.gazeY.x],open:Math.max(yawnOpen,hiss),lick:tongueOut,blush:cat.blushMat.opacity,sleep:S.sleep,lie:cat.lying.amount});
 
-    landKeys(t);
-    keyboard.update(dt);
+    if(!fullFigure){landKeys(t);keyboard.update(dt);}
     K.shopItems?.fitWear();
     if(S.turnAt!=null){
       const age=t-S.turnAt;

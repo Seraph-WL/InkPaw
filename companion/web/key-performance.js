@@ -12,25 +12,31 @@ K.createKeyPerformance = function (ctx) {
   const physical = new Map();
   // A timing mark contains no key or links. A queued stroke can reference at
   // most its own mark and the preceding mark, even during an OS input backlog.
-  let previousMark = null;
+  let previousMark = null, eventOrder = 0;
   function enqueue(entry, side) {
     entry.after = previousMark;
     entry.mark = previousMark = {side,arrival:null,skipped:false};
-    const queue = queued[side];
-    if (queue.length >= 8) {
+    entry.order = ++eventOrder;
+    queueStroke(entry,side);
+  }
+  function queueStroke(entry, side) {
+    const queue=queued[side];
+    const later=queue.findIndex(waiting=>waiting.order>entry.order);
+    queue.splice(later<0?queue.length:later,0,entry);
+    if (queue.length > 8) {
       const omitted = queue.shift();
       omitted.mark.skipped = true;
       omitted.after = null;
     }
-    queue.push(entry);
   }
   function ready(entry, t) {
     const after = entry.after;
+    if(cat.art?.id==='inkpaw' && after?.arrival!=null && t+.028<after.arrival+.017)return false;
     return t >= entry.readyAt && (!after || after.arrival !== null || after.skipped ||
       state.mouseDown && after.side === 'L');
   }
   function duration(entry, t, travel) {
-    const seconds = Math.max(travel,(entry?.after?.arrival ?? t) + .017 - t);
+    const seconds = cat.art?.id==='inkpaw' && entry?.mark?.side!=='tail' ? travel : Math.max(travel,(entry?.after?.arrival ?? t) + .017 - t);
     if (entry?.mark) {
       entry.mark.arrival ??= t + seconds;
       entry.after = null;
@@ -44,7 +50,7 @@ K.createKeyPerformance = function (ctx) {
   function strike(key, side, t, entry = {}) {
     const arm = paws[side], distance = keyboard.keyTop(key, contact).distanceTo(arm.pos);
     const edgeLoad = cat.art?.outerKeyLoad(key, side) || 0;
-    const travel = cat.art?.id === 'inkpaw' ? .028 + .010*smooth(.15,1.4,distance) :
+    const travel = cat.art?.id === 'inkpaw' ? .028 + .004*smooth(.15,1.4,distance) :
       clamp(.055 + .052 * distance, .065, .135) + .072 * edgeLoad * smooth(.25,1,distance);
     const seconds = duration(entry,t,travel);
     Object.assign(arm, {key,t0:t,dur:seconds,edgeLoad,down:true,lift:key.code === 'Enter' ? 1.4 : 1,
@@ -60,6 +66,28 @@ K.createKeyPerformance = function (ctx) {
   function workingSide(key, t) {
     for (const side of ['L','R']) {
       if ((paws[side].stroke && paws[side].key === key) || queued[side].some(entry => entry.key === key)) return side;
+    }
+    if (cat.art?.id==='inkpaw' && cat.art.mesh) {
+      const x=keyboard.keyTop(key,contact).project(K.camera).x;
+      const column=side=>{
+        cat.art.playPad(side,pad);
+        return pad.project(K.camera).x;
+      };
+      const left=column('L'),right=column('R');
+      if(state.mouseDown)return x>left+.015?'R':'L';
+      // Reserve the landing column of a travelling paw as well as its
+      // current column. A chord can arrive before either pad lands.
+      const landing=side=>{
+        const key=queued[side].at(-1)?.key || (paws[side].down && paws[side].key);
+        return key && keyboard.keyTop(key,pad).project(K.camera).x;
+      };
+      const reservedLeft=landing('L'),reservedRight=landing('R');
+      if(Number.isFinite(reservedLeft) && x<reservedLeft+.03)return 'L';
+      if(Number.isFinite(reservedRight) && x>reservedRight-.03)return 'R';
+      const mid=(left+right)*.5;
+      if(x<=left || x<mid-.08)return 'L';
+      if(x>=right || x>mid+.08)return 'R';
+      return state.lastPaw;
     }
     const x = keyboard.keyTop(key, contact).project(K.camera).x;
     if (!state.mouseDown && (mousing(t) || state.mouseInterrupted) && cat.art?.seatedPad) {
@@ -84,7 +112,8 @@ K.createKeyPerformance = function (ctx) {
       const arm = paws[side], queue = queued[side];
       const mouseOwns = side === 'L' && state.mouseDown;
       if (arm.stroke) {
-        if (arm.contactAt === null || t < arm.strikeHoldUntil) continue;
+        const nextTap=cat.art.id==='inkpaw' && queue.length && t>arm.contactAt;
+        if (arm.contactAt === null || t < arm.strikeHoldUntil && !nextTap) continue;
         if (arm.stroke.held && !queue.length && !mouseOwns && !(side === 'L' && mousing(t))) continue;
         arm.key.down = false;
         arm.down = false;
@@ -101,6 +130,23 @@ K.createKeyPerformance = function (ctx) {
       if (next) queue.shift();
       else if (held[side].size && (!mousing(t) || side === 'R')) {
         for (const key of held[side]) next = physical.get(key);
+      }
+      if(next && cat.art.id==='inkpaw'){
+        const other=side==='L'?'R':'L', working=paws[other];
+        if(working.down && working.key){
+          const dest=keyboard.keyTop(next.key,contact).project(K.camera).x;
+          const occupied=keyboard.keyTop(working.key,pad).project(K.camera).x;
+          if((side==='L'?occupied-dest:dest-occupied)<.03){
+            if(physical.get(next.key)===next){
+              held[side].delete(next.key);
+              held[other].add(next.key);
+            }
+            next.side=other;
+            if(next.mark)next.mark.side=other;
+            queueStroke(next,other);
+            continue;
+          }
+        }
       }
       if (next) strike(next.key,side,t,next);
     }

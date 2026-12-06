@@ -68,7 +68,7 @@
     const zero=V(),p1=V(),p2=V(),p3=V(),dir=V(),pole=V(),elbow=V(),wrist=V(),shoulder=V();
     const qa=Q(),qb=Q(),angles=new THREE.Euler(),matrix=m4(),inverse=m4(),rotation=Q(),scale=V(1,1,1);
     const bindC=V().lerpVectors(limbs[0].bind,limbs[1].bind,.5);
-    const seat=V(.02-bindC.x,.022-bindC.y,.04-bindC.z);
+    const seat=V(.23-bindC.x,.022-bindC.y,.18-bindC.z);
     const hatHomes=Object.values(hats).map(node=>({node,p:node.position.clone(),q:node.quaternion.clone(),s:node.scale.clone()}));
     const collarHome={p:collar.position.clone(),q:collar.quaternion.clone(),s:collar.scale.clone()};
     const earBones=['R','L'].map(s=>req('Ear.'+s));
@@ -114,14 +114,14 @@
       }
       if(collar.visible)placed(collar,band,zero,neutral,.87);
     }
-    // Author each segment in world space. Independent longitudinal scales keep
-    // the painted sleeve continuous while preserving its transverse fur profile.
+    // World-space segments keep the foreleg rigid even under an animated
+    // parent. Only the tail spline uses a longitudinal scale.
     const segmentMatrix=m4(),segmentScale=V(),restDir=V(),newDir=V();
-    function placeSegment(bone,start,end,restEnd){
+    function placeSegment(bone,start,end,restEnd,stretch=false){
       const rest=original.get(bone);
       restDir.subVectors(restEnd,rest.at);
       newDir.subVectors(end,start);
-      segmentScale.set(1,newDir.length()/restDir.length(),1);
+      segmentScale.set(1,stretch?newDir.length()/restDir.length():1,1);
       qa.setFromUnitVectors(restDir.normalize(),newDir.normalize()).multiply(rest.world);
       segmentMatrix.compose(start,qa,segmentScale);
       bone.parent.updateWorldMatrix(true,false);
@@ -129,27 +129,99 @@
       bone.matrixAutoUpdate=false;bone.matrixWorldNeedsUpdate=true;
     }
     const padRotation=Q();
-    function solveLeg(limb,goal,yawAngle=0){
+    // Shift weight over the working surface before using the scapula's last
+    // few centimetres of travel. Keep the pelvis above the seated floor.
+    const scapulaTravel=.23;
+    const maxSpan=limb=>(.97-.095*limb.keyLoad)*(limb.lenA+limb.lenB);
+    const carry=V(),flat=V(),offsets=limbs.map(()=>V());
+    function fitContacts(f) {
+      let leadIn=1;
+      carry.set(0,0,0);
+      for(const [i,limb] of limbs.entries()){
+        limb.upper.getWorldPosition(shoulder);
+        const aim=limb.mode==='key'?K.keyboard.keyTop(limb.key,p2):limb.goal;
+        offsets[i].copy(aim).sub(limb.offset).sub(shoulder);
+        if(limb.mode==='key' && limbs[1-i].mode==='home')leadIn=Math.min(leadIn,clamp((f.t-limb.strikeTime)/f.paws[limb.side].dur,0,1));
+      }
+      // Both hands share one torso. Alternating projections find the nearest
+      // stance inside both reach envelopes when holding a mouse and a key.
+      for(let pass=0;pass<16;pass++){
+        let adjusted=false;
+        for(const [i,limb] of limbs.entries()){
+          if(limb.mode==='gesture')continue;
+          dir.copy(offsets[i]).sub(carry);
+          const limit=maxSpan(limb)+scapulaTravel-.005;
+          if(dir.lengthSq()<=limit*limit+.000001)continue;
+          const drop=Math.max(-.19-carry.y,Math.min(0,dir.y*(1-limit/dir.length())));
+          carry.y+=drop;
+          flat.set(dir.x,0,dir.z);
+          const radius=Math.sqrt(Math.max(0,limit*limit-(dir.y-drop)**2));
+          if(flat.length()>radius)carry.addScaledVector(flat,1-radius/flat.length());
+          adjusted=true;
+        }
+        if(!adjusted)break;
+      }
+      if(carry.lengthSq()>0){
+        base.addScaledVector(carry,leadIn);
+        matrix.compose(base,rotation,scale);
+        root.matrix.copy(inverse.copy(body.matrixWorld).invert()).multiply(matrix);
+        root.matrixWorldNeedsUpdate=true;
+      }
+    }
+    const elbowSamples=Array.from({length:80},(_,i)=>{
+      const angle=i*2*Math.PI/80;
+      return [Math.cos(angle),Math.sin(angle)];
+    });
+    const elbowCenter=V(),tangent=V(),candidate=V(),ray=V(),pShoulder=V(),pWrist=V();
+    function screenRay(point,out){
+      out.copy(point).applyMatrix4(K.camera.matrixWorldInverse);
+      return out.multiplyScalar(-1/out.z);
+    }
+    function fitVisibleForearm(limb,radius){
+      // The elbow can swivel on a circle without moving either contact or
+      // changing either bone. Measure spans in the camera's image plane.
+      const restWrist=ray.copy(original.get(limb.paw).at).add(seat);
+      const restDepth=-restWrist.applyMatrix4(K.camera.matrixWorldInverse).z;
+      const span=.985*limb.lenB/restDepth;
+      screenRay(wrist,pWrist);screenRay(shoulder,pShoulder);
+      tangent.crossVectors(dir,pole);
+      let best=Infinity;
+      for(const [c,s] of elbowSamples){
+        candidate.copy(elbowCenter).addScaledVector(pole,radius*c).addScaledVector(tangent,radius*s);
+        if((candidate.x-elbowCenter.x)*limb.sign<0 || candidate.z>elbowCenter.z)continue;
+        screenRay(candidate,ray);
+        const dx=pWrist.x-ray.x,dy=pWrist.y-ray.y;
+        const length=Math.hypot(dx,dy);
+        const ax=pShoulder.x-ray.x,ay=pShoulder.y-ray.y;
+        const cosine=(ax*dx+ay*dy)/(Math.hypot(ax,ay)*length);
+        // Keep an outward, loaded elbow bent in the image (cos 149° ≈ -.86).
+        const flatness=limb.keyLoad>.2?Math.max(0,-.86-cosine):0;
+        const error=Math.max(0,Math.abs(length/span-1)-.005);
+        const score=error + 3*flatness + .001*(1-c);
+        if(score<best){best=score;elbow.copy(candidate);}
+        if(best===0)break;
+      }
+    }
+    function solveLeg(limb,goal,yawAngle=0,atDesk=false){
       const {upper,lower,paw}=limb;
       padRotation.setFromAxisAngle(upright,yawAngle);
       upper.getWorldPosition(shoulder);
       wrist.copy(goal).sub(p1.copy(limb.offset).applyQuaternion(padRotation));
       dir.subVectors(wrist,shoulder);
       let distance=Math.max(.0001,dir.length());dir.divideScalar(distance);
-      const reach=limb.lenA+limb.lenB;
-      const glide=Math.min(.075,Math.max(0,distance-.94*reach));
-      shoulder.addScaledVector(dir,glide);distance-=glide;
-      // Keep flexion in the loaded elbow; the shoulder girdle has already
-      // turned and moved forward over the planted paw before solving here.
-      const extension=.96-.055*limb.keyLoad;
-      const stretch=Math.max(1,distance/(reach*extension));
-      const a=limb.lenA*stretch,b=limb.lenB*stretch;
-      const along=clamp((a*a-b*b+distance*distance)/(2*distance),-a,a);
-      // Fold back beside the ribs on an outward strike. Keep the neutral
-      // pole for the planted leg, mouse, and turns.
-      pole.set(limb.sign*(.49-1.32*limb.keyLoad),-.30-.25*limb.keyLoad,-.82-.04*limb.keyLoad);
+      const a=limb.lenA,b=limb.lenB;
+      const max=maxSpan(limb), min=Math.sqrt(a*a+b*b-2*a*b*Math.cos(Math.PI/6));
+      const glide=clamp(distance-max,0,scapulaTravel);
+      shoulder.addScaledVector(dir,glide);
+      distance=clamp(distance-glide,min,max);
+      wrist.copy(shoulder).addScaledVector(dir,distance);
+      const along=(a*a-b*b+distance*distance)/(2*distance);
+      pole.set(limb.sign*1.15,-.18,-.65);
       pole.applyQuaternion(padRotation).addScaledVector(dir,-pole.dot(dir)).normalize();
-      elbow.copy(shoulder).addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+      const radius=Math.sqrt(Math.max(0,a*a-along*along));
+      elbowCenter.copy(shoulder).addScaledVector(dir,along);
+      elbow.copy(elbowCenter).addScaledVector(pole,radius);
+      if(atDesk)fitVisibleForearm(limb,radius);
       placeSegment(upper,shoulder,elbow,original.get(lower).at);
       placeSegment(lower,elbow,wrist,original.get(paw).at);
       lower.updateWorldMatrix(true,false);
@@ -182,7 +254,7 @@
         if(tailPoints[last].distanceToSquared(tailTarget)<.000001)break;
       }
       for(let i=0;i<last;i++)
-        placeSegment(tail[i],tailPoints[i],tailPoints[i+1],tailBind[i+1]);
+        placeSegment(tail[i],tailPoints[i],tailPoints[i+1],tailBind[i+1],true);
     }
     function prepareGoal(limb,f){
       const p=f.paws[limb.side];
@@ -215,15 +287,34 @@
       }else if(mode==='gesture'){
         target.copy(p.pos).lerp(limb.from,1-smooth(0,.12,limb.age));
       }else{
-        const u=initialized?smooth(0,.23,limb.age):1;
+        const u=initialized?smooth(0,.25,limb.age):1;
         target.copy(limb.home).lerp(limb.from,1-u);target.y+=.14*Math.sin(Math.PI*u);
       }
+    }
+    const columns=[V(),V()];
+    function separateGoals(){
+      const [left,right]=limbs;
+      if(left.mode==='gesture' || right.mode==='gesture')return;
+      limbs.forEach((leg,i)=>columns[i].copy(leg.goal).project(K.camera));
+      const stance=left.mode==='home' || right.mode==='home' ? .065 : .03;
+      const gap=stance-(columns[1].x-columns[0].x);
+      if(gap<=0)return;
+      // A releasing foot yields its track to the working foot. During a
+      // chord the planted contact has precedence over a newer stroke.
+      const yieldLeft=right.mode==='mouse' || left.mode!=='mouse' &&
+        (left.mode==='home' || right.mode!=='home' && left.strikeTime>right.strikeTime);
+      const i=yieldLeft?0:1;
+      columns[i].x+=yieldLeft?-gap:gap;
+      limbs[i].goal.copy(columns[i].unproject(K.camera));
     }
     const hip=original.get(pelvis).at,pivot=V(),shift=V(),base=V(),turnCenter=V();
     let bodyLean=0,bodyForward=0;
     function pose(f,advance){
       for(const b of bones)restoreBone(b);
-      if(advance)for(const leg of limbs)prepareGoal(leg,f);
+      if(advance){
+        for(const leg of limbs)prepareGoal(leg,f);
+        if(f.lie<.001 && Math.abs(yaw)<.001)separateGoals();
+      }
       const lie=smooth(0,1,f.lie);
       if(advance)sideRoll+=((f.state.scene?.kind==='sidelying'?1:0)-sideRoll)*K.approach(3,f.dt);
       shift.set(0,0,0);
@@ -249,7 +340,9 @@
       const transfer=(limbs[1].keyLoad-limbs[0].keyLoad)*free;
       const carried=Math.abs(transfer);
       const reach=Math.hypot(lean,forward);
-      const pitch=.99*lie+.07*forward;
+      const reachPitch=clamp(.31*forward+.17*carried,0,Math.PI/18);
+      const reachYaw=clamp(.20*lean-.25*transfer,-Math.PI/12,Math.PI/12);
+      const pitch=.99*lie;
       rotation.setFromEuler(angles.set(pitch,yaw-.85*lie,-.10*lean+.60*sideRoll*lie,'YXZ'));
       pivot.copy(hip);pivot.z+=.49*(1-lie);
       base.copy(seat).add(pivot);
@@ -263,8 +356,8 @@
       body.updateWorldMatrix(true,false);
       root.matrix.copy(inverse.copy(body.matrixWorld).invert()).multiply(matrix);
       root.matrixWorldNeedsUpdate=true;
-      rotateBone(spine,.19*forward+.13*lie+.08*carried,lean*.10,-lean*.18-.10*transfer);
-      rotateBone(chest,.09*forward+.12*carried,lean*.10-.25*transfer,-lean*.11);
+      rotateBone(spine,.45*reachPitch+.13*lie,.45*reachYaw,-lean*.18-.10*transfer);
+      rotateBone(chest,.55*reachPitch,.55*reachYaw,-lean*.11);
       rotateBone(neck,-.23*forward-.45*lie-.18*carried,.18*transfer,lean*.26+.12*transfer);
       rotateBone(head,-.30-.06*f.gaze[1]-.42*lie+.14*f.sleep+.16*f.open,
         f.headYaw*.60+lead, K.cat.head.rotation.z*.72+lean*.23-.20*sideRoll*lie);
@@ -283,6 +376,7 @@
         rotateBone(b,.045*wave+.12*f.lift,.075*wave+.075*lie,-.04*wave-.06*lie);
       }
       const turning=Math.abs(Math.sin(yaw/2))>.0001;turnCenter.copy(pivot).add(seat);
+      if(!turning && lie<.001)fitContacts(f);
       for(const [i,leg] of limbs.entries()){
         const goal=p3.copy(leg.goal);
         if(lie>.0001){
@@ -300,8 +394,8 @@
           goal.sub(turnCenter).applyAxisAngle(upright,footYaw).add(turnCenter);
           goal.y+=.11*lift;
         }
-        solveLeg(leg,goal,turning?yaw:0);
-        if(advance)leg.last.copy(goal);
+        solveLeg(leg,goal,turning?yaw:0,!turning && lie<.001);
+        if(advance)leg.toe.getWorldPosition(leg.last);
       }
       if(f.space>.0001){
         const spaceKey=K.keyboard.resolve('Space');
@@ -385,8 +479,10 @@
 
   K.createPetFigure=(head,body,original,hats,collar,onVisible)=>{
     const painted=K.createPaintedPet(head,body,original,hats,collar,onVisible);
+    const deskZ=K.keyboard.group.position.z;
     let selected=false,disposed=false,figure=null,load=null,pending=null,look=null;
     function activate(){
+      K.keyboard.group.position.z=deskZ-.36;
       figure.attach();figure.colors(look);original.visible=false;
       onVisible(true,null,true);
       window.dispatchEvent(new Event('inkpaw-desk-art'));
@@ -394,7 +490,7 @@
     function select(id,state){
       look=state;
       if(id!=='inkpaw'){
-        if(selected){selected=false;pending=null;figure?.detach();original.visible=true;onVisible(false);}
+        if(selected){selected=false;K.keyboard.group.position.z=deskZ;pending=null;figure?.detach();original.visible=true;onVisible(false);}
         painted.select(id,state);return;
       }
       if(selected){figure?.colors(state);return;}
@@ -410,7 +506,7 @@
       }).finally(()=>{load=null;pending=null;});
       pending=load;
     }
-    const api={select,seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;figure?.dispose();painted.dispose();},
+    const api={select,seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)K.keyboard.group.position.z=deskZ;figure?.dispose();painted.dispose();},
       get mesh(){return selected?figure?.root:painted.mesh;},
       get id(){return selected?'inkpaw':painted.id;},
       get pending(){return selected?pending:painted.pending;},
