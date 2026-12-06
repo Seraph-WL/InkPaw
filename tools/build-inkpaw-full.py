@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 import bpy
 import numpy as np
 from mathutils import Vector
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "companion/web/pet-art"
@@ -184,6 +184,52 @@ def base_ink(x, y, angle):
     return INK + shift[...,None]*np.array([1.1,.83,1.02])
 
 
+# Closed cubic brush shapes in part-local UVs. The horizontal axis runs from
+# the face (0) across the lateral plane (.5) to the back seam (1). The
+# vertical axis runs from crown to chin, withers to rump, or hip to hock.
+NAPE_FOLD = [
+    (.44,.49), (.53,.59,.67,.66,.81,.65), (.78,.68,.76,.70,.74,.71),
+    (.85,.71,.94,.68,1,.68), (1,.70,1,.72,1,.74),
+    (.91,.74,.81,.78,.68,.78), (.70,.75,.72,.73,.73,.72),
+    (.59,.70,.49,.61,.44,.49)]
+EAR_FOLD = [
+    (.39,.29), (.51,.14,.71,.12,.90,.30), (.73,.23,.58,.26,.52,.38),
+    (.50,.49,.51,.58,.55,.66), (.43,.57,.39,.43,.39,.29)]
+SCAPULA = [
+    (.42,.11), (.51,.16,.63,.27,.67,.39), (.70,.45,.74,.48,.76,.50),
+    (.72,.47,.61,.42,.58,.35), (.55,.28,.48,.17,.42,.11)]
+THIGH = [
+    (.29,.29), (.42,.23,.62,.28,.70,.42), (.76,.53,.77,.65,.73,.75),
+    (.74,.58,.69,.48,.63,.42), (.54,.32,.42,.28,.29,.29)]
+HOCK = [
+    (.54,.85), (.67,.88,.77,.83,.83,.74), (.81,.84,.73,.91,.62,.93),
+    (.59,.91,.56,.87,.54,.85)]
+TAIL_BASE = [
+    (.20,.035), (.37,.08,.54,.16,.65,.31), (.50,.21,.34,.16,.22,.12),
+    (.18,.09,.18,.05,.20,.035)]
+
+
+def brush(col, path, color):
+    # Rasterize both halves directly into the island. The mirrored common edge
+    # is filled on both sides of the UV seam, including the atlas gutters.
+    height, width = col.shape[:2]
+    scale = 3
+    mask = Image.new('L', (width*scale, height*scale))
+    draw = ImageDraw.Draw(mask)
+    tip = np.array(path[0])
+    curve = [tip]
+    t = np.linspace(0, 1, 25)[1:, None]
+    for segment in path[1:]:
+        a, b, end = np.array(segment).reshape(3, 2)
+        curve.extend((1-t)**3*tip + 3*(1-t)**2*t*a + 3*(1-t)*t*t*b + t**3*end)
+        tip = end
+    for sign in (-1, 1):
+        draw.polygon([((.5+sign*x*.5)*width*scale, y*height*scale)
+                      for x,y in curve], fill=255)
+    opacity = np.asarray(mask.resize((width,height), Image.Resampling.LANCZOS))/255
+    return mix(col, np.array(color), opacity)
+
+
 def body_color(kind, rows, u, v):
     q = (u-.5)*TAU
     y = rows[0][0]+v*(rows[-1][0]-rows[0][0])
@@ -202,33 +248,54 @@ def body_color(kind, rows, u, v):
         col = mix(dark,src[:,:,:3],copied)
         col = np.where(eyes[...,None],sample(x,np.full_like(y,187))[:,:,:3],col)
         col = np.where(ears[...,None],dark,col)
-        return np.where(lip[...,None],cream,col)
+        col = np.where(lip[...,None],cream,col)
+        # Continue the white jaw from its painted silhouette into a tapered
+        # cheek. Keep the whiskers and facial markings within the face island.
+        angle = np.abs(q)
+        upper = np.interp(angle, [.85,1.1,1.35,1.6], [315,328,335,348])
+        lower = np.interp(angle, [.85,1.1,1.35,1.6], [371,363,358,348])
+        jaw = smooth(upper-1, upper+1, y)*(1-smooth(lower-1, lower+1, y))
+        side = mix(dark, cream, jaw*(1-smooth(1.56,1.6,angle)))
+        col = mix(col, side, smooth(1.02,1.18,angle))
+        return brush(col, NAPE_FOLD, (44,34,38))
     if kind.startswith('Ear'):
-        return mix(dark,src[:,:,:3],copied)
+        return brush(mix(dark,src[:,:,:3],copied), EAR_FOLD, (58,45,47))
     if kind == 'Torso':
-        bib_edge = 1.31 + .05*np.cos((y-380)/65) + .055*np.sin((y-367)/13)*np.exp(-((y-520)/112)**2)
-        bib_edge *= 1 - .96*smooth(615,811,y)
-        bib = 1-smooth(bib_edge-.010,bib_edge+.010,np.abs(q))
-        col = mix(dark,cream,bib)
-        # Use only the visible bib and its individual fur locks above the limbs.
-        use = copied*(1-smooth(664,720,y))*smooth(386,405,y)
-        return mix(col,src[:,:,:3],use)
+        # The bib narrows under the jaw, opens at the collar and tapers
+        # between the forelegs. Three locks follow the chest down either side.
+        bib_edge = np.interp(y,
+            [303,361,381,419,445,454,479,501,509,529,549,555,596,641,698,809],
+            [.74,1.24,1.61,1.50,1.51,1.46,1.43,1.47,1.39,1.38,1.41,1.34,1.32,1.22,.91,.12])
+        angle = np.abs(q)
+        ink_edge = 1-smooth(bib_edge-.013,bib_edge+.013,angle)
+        bib = 1-smooth(bib_edge-.051,bib_edge-.027,angle)
+        # Broad dorsal plane follows the two shoulders into the seated pelvis.
+        saddle_width = .40 + .55*smooth(350,650,y) - .36*smooth(702,875,y)
+        spine = (1-smooth(saddle_width*.22,saddle_width,np.pi-angle))
+        spine *= smooth(343,470,y)*(1-smooth(770,899,y))
+        back = mix(dark,np.array([46,36,40]),spine*.83)
+        col = mix(mix(back, OUTLINE, ink_edge),cream,bib)
+        use = (1-smooth(.91,1.10,angle))*(1-smooth(664,720,y))*smooth(386,405,y)
+        col = mix(col,src[:,:,:3],use)
+        return brush(col, SCAPULA, (44,34,38))
     if kind.startswith('Haunch'):
         # A single curved charcoal plane separates the folded thigh from the flank.
         flank = smooth(.48,.73,np.abs(np.sin(q))) * smooth(552,674,y)
-        return dark + flank[...,None]*np.array([8,7,8])
+        col = dark + flank[...,None]*np.array([8,7,8])
+        col = brush(col, THIGH, (47,37,41))
+        return brush(col, HOCK, (29,23,27))
     if kind.startswith('HindPaw'):
         # The front toes occlude the inner side of each hind paw in the portrait.
         clean = smooth(208,226,x) if kind.endswith('R') else 1-smooth(441,461,x)
-        copied *= 1-clean
+        copied *= (1-clean)*(1-smooth(.77,1.01,np.abs(q)))
     if kind.startswith('Foreleg'):
-        copied *= smooth(702,730,y)
-    coat = 1-smooth(1.98,2.32,np.abs(q))
+        copied *= smooth(702,730,y)*(1-smooth(.86,1.1,np.abs(q)))
+    coat = 1-smooth(1.91,1.96,np.abs(q))
     if kind.startswith('HindPaw'):
         # Rounded white socks wrap the foot, including its front and underside.
         coat = np.maximum(coat,smooth(875,913,y))
     else:
-        coat = np.maximum(coat,smooth(690,805,y)*.94)
+        coat = np.maximum(coat,smooth(560+38*np.cos(q),578+38*np.cos(q),y))
     col = mix(dark,cream,coat)
     # Carry the existing ink outline, but never print the sticker's white border onto fur.
     col = mix(col,src[:,:,:3],copied)
@@ -372,8 +439,8 @@ def make_tail():
         base=base_ink(300+100*u,450*v,q)
         # A restrained second charcoal tone describes the upper curl on black fur.
         ridge=smooth(-.22,.62,-np.sin(q))*smooth(.015,.12,v)*(1-smooth(.32,.56,v))
-        return base+ridge[...,None]*np.array([16,14,15])
-    return tube('Tail',np.linspace(0,1,91),48,at,weight,96,160,paint)
+        return brush(base+ridge[...,None]*np.array([16,14,15]), TAIL_BASE, (56,43,47))
+    return tube('Tail',np.linspace(0,1,91),48,at,weight,224,240,paint)
 
 
 def eye_deform(x, y, box, kind):
@@ -622,7 +689,7 @@ def build():
     for s in ('R','L'):
         loft('Ear.'+s,EARS[s],280,106)
         loft('Foreleg.'+s,FORE[s],384,432,80)
-        loft('Haunch.'+s,HAUNCH[s],96,168,72)
+        loft('Haunch.'+s,HAUNCH[s],320,300,72)
         loft('HindPaw.'+s,FEET[s],340,118,80)
     make_tail()
     face_patch('Eye.R',(237,190,327,254),'Blink')

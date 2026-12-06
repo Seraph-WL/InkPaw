@@ -42,10 +42,21 @@ def main(model, output):
     # Rotating along the character's vertical axis also exposes depth in asymmetric geometry.
     bounds = [obj.matrix_world @ Vector(p) for obj in rigged for p in obj.bound_box]
     center = Vector([(min(p[i] for p in bounds)+max(p[i] for p in bounds))/2 for i in range(3)])
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = [obj.evaluated_get(depsgraph) for obj in rigged]
+    vertices = [obj.matrix_world @ vertex.co for obj in evaluated for vertex in obj.data.vertices]
     # Preserve the character's baseline and original frontal framing across angles.
-    for angle in (0, 45, 90, 135, 180):
+    for angle in (0, 45, 90, 135, 180, 270):
         turn = Matrix.Translation(center) @ Matrix.Rotation(math.radians(angle), 4, 'Z') @ Matrix.Translation(-center)
         camera.matrix_world = turn @ rest_matrix
+        bpy.context.view_layer.update()
+        if angle:
+            # Preserve lens scale. Asymmetry of the tail can move its tip out
+            # of the portrait frame when the camera orbits the rig center.
+            right = camera.matrix_world.to_quaternion() @ Vector((1,0,0))
+            extent = [right.dot(v-camera.location) for v in vertices]
+            midpoint = (min(extent)+max(extent))/2
+            camera.location += right*midpoint
         scene.render.filepath = str((output / f'view-{angle:03d}.png').resolve())
         bpy.ops.render.render(write_still=True)
         print('Rendered', angle, 'degrees from', camera.name, flush=True)

@@ -74,8 +74,8 @@ def compare(source, renders, dest):
     d.text((24,391),f"轮廓 IoU  {result['silhouette_iou']:.3f}     平均 ΔE76  {result['overlap_mean_delta_e76']:.2f}     P95  {result['overlap_p95_delta_e76']:.2f}",font=font(20),fill='#242623')
     d.text((24,433),'轮廓图中，橙色为原画独有，蓝色为模型独有。色差图由浅至深，对应 ΔE76 从 0 到 35 及以上。',font=font(16),fill='#565954')
     d.line((24,482,1095,482),fill='#cccbc6'); d.text((24,506),'模型转面  /  同一姿态与光照',font=font(23),fill='#242623')
-    for i,angle in enumerate((0,45,90,135,180)):
-        x=24+219*i; tile(sheet,Image.open(renders/f'view-{angle:03d}.png'),x,553,205,258); d.text((x+82,816),f'{angle}°',font=font(18),fill='#242623')
+    for i,angle in enumerate((0,45,90,135,180,270)):
+        x=24+181*i; tile(sheet,Image.open(renders/f'view-{angle:03d}.png'),x,553,174,258); d.text((x+67,816),f'{angle}°',font=font(18),fill='#242623')
     sheet.save(dest/'墨爪-原画与全身模型对照.png'); print(json.dumps(result,ensure_ascii=False))
 
 
