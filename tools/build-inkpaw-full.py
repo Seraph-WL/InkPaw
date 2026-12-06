@@ -284,6 +284,11 @@ def body_color(kind, rows, u, v):
         jaw = smooth(upper-1, upper+1, y)*(1-smooth(lower-1, lower+1, y))
         side = mix(dark, cream, jaw*(1-smooth(1.56,1.6,angle)))
         col = mix(col, side, smooth(1.02,1.18,angle))
+        # Wrap the underside of the jaw forward from the cheek. The line
+        # follows the chin onto both visible sides when the head turns.
+        chin = np.interp(angle, [0,.38,.78,1.08,1.34,1.60], [377,375,368,359,352,348])
+        line = (1-smooth(2.0,4.0,np.abs(y-chin))) * (1-smooth(1.30,1.60,angle))
+        col = mix(col, OUTLINE, line)
         return brush(col, NAPE_FOLD, (34,26,30))
     if kind.startswith('Ear'):
         return brush(mix(dark,src[:,:,:3],copied), EAR_FOLD, (58,45,47))
@@ -320,8 +325,8 @@ def body_color(kind, rows, u, v):
     start, end = (925,970) if fore else (906,965)
     t = np.clip((y-start)/(end-start),0,1)
     for offset in ((-.42,.40) if fore else (-.63,-.08)):
-        center = offset-.14*np.sin(t*np.pi*.8)
-        width = .048*np.sin(t*np.pi)**.55
+        center = offset*(1.48 if fore else 1)-.22*np.sin(t*np.pi*.8)
+        width = (.083 if fore else .048)*np.sin(t*np.pi)**.55
         stroke = (1-smooth(width*.45,width+.009,np.abs(lateral-center)))*smooth(0,.15,t)*(1-smooth(.9,1,t))
         col = mix(col, OUTLINE, stroke)
     if fore:
@@ -338,13 +343,18 @@ def blend_weights(y, first, second, edge, width):
     return {first:1-a,second:a}
 
 
-def weights(kind, y):
+def weights(kind, y, angle):
     s=kind[-1]
     if kind=='Head': return {'Head':1}
     if kind.startswith('Ear'): return {kind:1}
     if kind=='Torso':
-        if y<522:return blend_weights(y,'Chest','Spine',475,53)
-        return blend_weights(y,'Spine','Pelvis',690,110)
+        core = (blend_weights(y,'Chest','Spine',475,53) if y<522 else
+                blend_weights(y,'Spine','Pelvis',690,110))
+        # Move just the shoulder cap with its humerus. The sternum and
+        # spinal midline stay on the axial skeleton during one-paw support.
+        cap = .10 * math.exp(-((y-535)/85)**2 - ((abs(angle)-1.10)/.40)**2)
+        side = 'L' if angle>0 else 'R'
+        return {**{bone:w*(1-cap) for bone,w in core.items()}, 'ForeUpper.'+side:cap}
     if kind.startswith('Foreleg'):
         if y<605:return blend_weights(y,'Chest','ForeUpper.'+s,575,30)
         if y<820:return blend_weights(y,'ForeUpper.'+s,'ForeLower.'+s,714,44)
@@ -377,13 +387,14 @@ def mesh_object(name, verts, faces, uvs, vertex_weights):
     return ob
 
 
-def tube(name, bands, sides, pos, weight, width, height, color):
+def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=False):
     tile(name,width,height,color)
     verts,faces,coords,vweights=[],[],[],[]
     for s in bands:
         for k in range(sides):
-            verts.append(point(*pos(s,(k/sides-.5)*TAU)))
-            vweights.append(weight(s))
+            angle = (k/sides-.5)*TAU
+            verts.append(point(*pos(s,angle)))
+            vweights.append(weight(s,angle))
     for j,(a,b) in enumerate(zip(bands[:-1],bands[1:])):
         for k in range(sides):
             nxt=(k+1)%sides
@@ -394,7 +405,14 @@ def tube(name, bands, sides, pos, weight, width, height, color):
         loop=list(range(sides))
         if rev:loop.reverse()
         faces.append(tuple(j*sides+k for k in loop))
-        coords.append([uv(name,k/sides,bands[j]) for k in loop])
+        # Map each end disk into its end-color strip instead of flattening
+        # all its UVs onto a single line at the edge of the atlas island.
+        end_v = (.75 if j == 0 else height-.75)/height
+        coords.append([uv(name,.5+.48*math.cos(TAU*k/sides),
+                          end_v+.65/height*math.sin(TAU*k/sides)) for k in loop])
+    if reverse_winding:
+        faces = [face[::-1] for face in faces]
+        coords = [face[::-1] for face in coords]
     return mesh_object(name,verts,faces,coords,vweights)
 
 
@@ -405,14 +423,14 @@ def tube(name, bands, sides, pos, weight, width, height, color):
 SKULL = [
     (62,60,49),(67,96,12),(75,123,-24),(89,149,-53),
     (110,172,-77),(136,193,-98),(165,208,-115),(191,211,-127),
-    (225,208,-135),(241,211,-138),(255,221,-138),(274,245,-136),
-    (286,245,-130),(305,238,-122),(328,233,-111),(348,217,-101),
-    (363,201,-88),(374,171,-55),(380,146,22),(383.5,115,113)]
+    (225,208,-135),(241,211,-138),(255,218,-138),(274,261,-136),
+    (286,259,-130),(305,251,-122),(328,245,-111),(348,228,-101),
+    (363,204,-88),(374,165,-55),(380,129,22),(383.5,115,113)]
 WITHERS = [(303,-70),(323,-85),(347,-94),(370,-101),(399,-112),
            (431,-135),(470,-174),(515,-208),(572,-239),(635,-260),
            (695,-273),(757,-272),(803,-252),(849,-223),(884,-190),(899,-148)]
-BIB = [(303,82),(325,112),(348,139),(370,149),(405,173),
-       (445,188),(495,195),(544,188),(593,172),(642,147),
+BIB = [(303,82),(325,100),(348,115),(370,122),(405,148),
+       (445,183),(495,207),(544,210),(593,185),(642,147),
        (701,112),(757,69),(812,18),(863,-44),(899,-137)]
 # The side drawing places the grounded hind toes just behind the forepaws.
 # Move the hock and the sock together to keep their articulation centered.
@@ -449,6 +467,13 @@ def loft(name,rows,width,height,sides):
             back=max(0,-math.cos(q))
             depth+=(np.interp(row(s),*zip(*BIB))-(d+rad))*front**1.5
             depth+=(np.interp(row(s),*zip(*WITHERS))-(d-rad))*back**1.5
+        if name.startswith('Foreleg'):
+            # Pull the carpus in, then project the dorsal toes. The plantar
+            # contact at the lowest row remains at the rigged key target.
+            y = row(s)
+            dorsal = float(np.interp(y,[552,777,852,893,907,926,941,951,961,976],
+                                      [0,0,-16,-27,-7,19,27,24,10,0]))
+            depth += dorsal * max(0,math.cos(q))
         if name.startswith('Haunch'):
             # Give the seated hip depth under the loin, tapering into the hock.
             depth+=float(np.interp(row(s),[500,620,755,843,910,962],[0,14,33,52,75,91]))
@@ -473,7 +498,7 @@ def loft(name,rows,width,height,sides):
         mid = first+1+k
         return contours(first,mid)[:-1] + contours(mid,last)
     bands=[(heights[i]-low)/(high-low) for i in contours(0,len(heights)-1)]
-    return tube(name,bands,sides,at,lambda s:weights(name,row(s)),width,height,
+    return tube(name,bands,sides,at,lambda s,q:weights(name,row(s),q),width,height,
                 lambda u,v:body_color(name,rows,u,v))
 
 
@@ -504,7 +529,7 @@ def make_tail():
         normal /= np.linalg.norm(normal)
         up = np.cross(direction,normal)
         return center[:3]+center[3]*(normal*math.sin(q)+.88*up*math.cos(q))
-    def weight(s):
+    def weight(s,angle):
         f=np.interp(s*end,[1,6,9,12,16],[0,1,2,3,4]);a=int(f);b=min(4,a+1)
         if a==b:return {'Tail.05':1}
         return {f'Tail.{a+1:02d}':1-f+a,f'Tail.{b+1:02d}':f-a}
@@ -514,7 +539,7 @@ def make_tail():
         # A restrained second charcoal tone describes the upper curl on black fur.
         ridge=smooth(-.22,.62,-np.sin(q))*smooth(.015,.12,v)*(1-smooth(.32,.56,v))
         return brush(base+ridge[...,None]*np.array([16,14,15]), TAIL_BASE, (56,43,47))
-    return tube('Tail',np.linspace(0,1,len(TAIL)),12,at,weight,112,120,paint)
+    return tube('Tail',np.linspace(0,1,len(TAIL)),12,at,weight,112,120,paint,reverse_winding=True)
 
 
 def feature_depth(x,y):
@@ -538,7 +563,7 @@ def make_whiskers(side):
         for i,(x,y,radius) in enumerate(stroke):
             t = (x-root_x)/(stroke[-1][0]-root_x)
             # Spring free of the curved cheek and sweep back toward the ear.
-            depth = root + 1.2 - sweep*t*(.65+.35*t)
+            depth = root + 1.2 - 5.2*(1-smooth(0,.12,t)) - sweep*t*(.65+.35*t)
             radius *= 1-.35*smooth(.5,1,t)
             if radius:
                 verts.extend([point(x,y-radius,depth), point(x,y+radius,depth),

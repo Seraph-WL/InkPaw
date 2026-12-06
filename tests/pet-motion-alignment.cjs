@@ -34,11 +34,16 @@ const {pathToFileURL}=require('node:url');
               if(!groups.has(v))groups.set(v,new Map());
               groups.get(v).set(u,i);
             }
+            const sideSeam=Math.min(...Array.from(groups.values(),row=>Math.min(...row.keys())));
             for(const [,row] of [...groups].sort((a,b)=>a[0]-b[0])){
+              // The end disks have planar UVs. Only a sidewall ring reaches the seam.
+              if(!row.has(sideSeam))continue;
               const ids=[...row].sort((a,b)=>a[0]-b[0]).map(pair=>pair[1]);
               // The final column of the seam duplicates the first position.
               rings.push(ids.slice(0,-1));
             }
+            check(rings.length>=2 && rings.every(ids=>ids.length===rings[0].length && ids.length>=10),
+              'Tail needs complete transverse rings for the normal and fold checks');
           }
           const ringCenter=ids=>ids.reduce((at,i)=>at.add(vertex(tail,i)),K.V()).divideScalar(ids.length);
           const contact=solid && art.getObjectByName('TailContact').getWorldPosition(K.V());

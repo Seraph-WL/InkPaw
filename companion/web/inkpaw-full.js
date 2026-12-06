@@ -783,7 +783,11 @@
       }
       cheekStrength.value=f.blush;
       for(let i=0;i<2;i++){
-        const eye=f.eyes[i], closed=clamp(Math.max(f.blink,f.sleep,eye.closure||0,1-eye.group.scale.y),0,1);
+        const eye=f.eyes[i];
+        // The late-night proxy also narrows its whole eye group. During a
+        // refused stroke the authored lid has already opened for the reaction.
+        const squint=f.state.petting && f.state.petRefused ? 0 : 1-eye.group.scale.y;
+        const closed=clamp(Math.max(f.blink,f.sleep,eye.closure||0,squint),0,1);
         lids[i].material.opacity=Math.max(lie,smooth(.55,.88,f.sleep))*smooth(.86,.99,closed);
         lids[i].visible=lids[i].material.opacity>.002;
         const radius=eye.round ? .068 : eye.softEye ? .071 : .044;
