@@ -147,7 +147,8 @@ FEET = {
      (947,446,555,38,54),(954,459,541,42,43),(958,477,521,43,25),(959,494,505,44,4)]}
 TAIL = np.array([
  # center x, center row, depth, cross-section radius
- (487,821,-165,15),(511,844,-182,37),(550,866,-182,52),
+ (352,712,-233,30),(365,742,-265,43),(407,782,-278,51),
+ (468,824,-268,54),(527,854,-239,54),
  (587,871,-166,54),(626,858,-142,55),(658,838,-130,54),
  (686,808,-119,52),(701,776,-100,49),(707,740,-81,46),
  (704,714,-63,47),(698,692,-45,48),(687,674,-33,47),
@@ -300,6 +301,18 @@ def tube(name, bands, sides, pos, weight, width, height, color):
     return mesh_object(name,verts,faces,coords,vweights)
 
 
+# Orthographic side contours in the same portrait units as HEAD and CHEST.
+# Only depth changes. Facial markings and the traced frontal widths stay registered.
+NAPE = [(62,72),(75,9),(110,-57),(145,-100),(185,-134),(225,-153),
+        (255,-159),(285,-159),(315,-157),(338,-155),(352,-150),(370,-127),(383.5,78)]
+WITHERS = [(303,-148),(324,-155),(340,-156),(351,-158),(368,-164),(405,-182),
+           (449,-198),(500,-212),(563,-232),(630,-253),(690,-268),
+           (734,-277),(765,-279),(790,-275),(810,-266),(833,-244),(850,-216),(880,-125),(899,-33)]
+BIB = [(303,38),(325,70),(347,103),(370,129),(405,151),(453,170),
+       (510,182),(553,184),(600,180),(650,168),(710,145),(760,123),
+       (815,92),(861,53),(899,-25)]
+
+
 def loft(name,rows,width,height,sides=72):
     low,high=rows[0][0],rows[-1][0]
     def row(s):return low+s*(high-low)
@@ -309,6 +322,15 @@ def loft(name,rows,width,height,sides=72):
         depth=d+rad*math.cos(q)
         if name=='Head':
             depth+=muzzle_depth(x,row(s))*max(0,math.cos(q))**2
+            depth+=(np.interp(row(s),*zip(*NAPE))-(d-rad))*max(0,-math.cos(q))**2
+        if name=='Torso':
+            front=max(0,math.cos(q))
+            back=max(0,-math.cos(q))
+            depth+=(np.interp(row(s),*zip(*BIB))-(d+rad))*front**1.5
+            depth+=(np.interp(row(s),*zip(*WITHERS))-(d-rad))*back**1.5
+        if name.startswith('Haunch'):
+            # Give the seated hip depth under the loin, tapering into the hock.
+            depth-=42*math.exp(-((row(s)-758)/122)**2)*max(0,-math.cos(q))**2
         return x,row(s),depth
     bands=sorted(set([(r[0]-low)/(high-low) for r in rows]+list(np.linspace(0,1,max(8,int((high-low)/11))))))
     return tube(name,bands,sides,at,lambda s:weights(name,row(s)),width,height,
@@ -316,21 +338,35 @@ def loft(name,rows,width,height,sides=72):
 
 
 def make_tail():
-    idx=np.arange(len(TAIL))
-    x,y,d,r=TAIL.T
-    dx,dy=np.gradient(x),np.gradient(y)
-    lens=np.hypot(dx,dy)
+    # A continuous centreline turns down from the sacrum before curling around
+    # the hip. Construct each ring across the 3D tangent, even at the root.
+    tangents = np.gradient(TAIL, axis=0)
+    end = len(TAIL)-1
     def at(s,q):
-        i=s*idx[-1]
-        xx,yy,dd,rr=[np.interp(i,idx,a) for a in (x,y,d,r)]
-        nx,ny=np.interp(i,idx,-dy/lens),np.interp(i,idx,dx/lens)
-        return xx+nx*rr*math.sin(q),yy+ny*rr*math.sin(q),dd+.88*rr*math.cos(q)
+        i = min(int(s*end), end-1)
+        t = s*end-i
+        a,b = TAIL[i:i+2]
+        da,db = tangents[i:i+2]
+        c = 3*(b-a)-2*da-db
+        d = 2*(a-b)+da+db
+        center = a+t*(da+t*(c+t*d))
+        direction = (da+t*(2*c+3*t*d))[:3]
+        direction /= np.linalg.norm(direction)
+        normal = np.array([-direction[1],direction[0],0.0])
+        normal /= np.linalg.norm(normal)
+        up = np.cross(direction,normal)
+        return center[:3]+center[3]*(normal*math.sin(q)+.88*up*math.cos(q))
     def weight(s):
-        f=np.interp(s*idx[-1],[1,4,7,10,14],[0,1,2,3,4]);a=int(f);b=min(4,a+1)
+        f=np.interp(s*end,[1,6,9,12,16],[0,1,2,3,4]);a=int(f);b=min(4,a+1)
         if a==b:return {'Tail.05':1}
         return {f'Tail.{a+1:02d}':1-f+a,f'Tail.{b+1:02d}':f-a}
-    return tube('Tail',np.linspace(0,1,57),48,at,weight,96,160,
-                lambda u,v:base_ink(300+100*u,450*v,(u-.5)*TAU))
+    def paint(u,v):
+        q=(u-.5)*TAU
+        base=base_ink(300+100*u,450*v,q)
+        # A restrained second charcoal tone describes the upper curl on black fur.
+        ridge=smooth(-.22,.62,-np.sin(q))*smooth(.015,.12,v)*(1-smooth(.32,.56,v))
+        return base+ridge[...,None]*np.array([16,14,15])
+    return tube('Tail',np.linspace(0,1,91),48,at,weight,96,160,paint)
 
 
 def eye_deform(x, y, box, kind):
@@ -488,7 +524,7 @@ def make_rig():
         limb('Hind',[(350+sign*103,681,-108),(350+sign*180,797,-29),
                      (350+sign*175,872,-54),(350+sign*174,951,56)],'Pelvis')
         bone('Ear.'+side,(350+sign*127,137,74),(350+sign*139,62,103),'Head')
-    for i,(a,b) in enumerate(zip([0,3,6,9,12],[3,6,9,12,16])):
+    for i,(a,b) in enumerate(zip([0,5,8,11,14],[5,8,11,14,18])):
         bone(f'Tail.{i+1:02d}',TAIL[a,:3],TAIL[b,:3],
              'Pelvis' if i==0 else f'Tail.{i:02d}')
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -603,8 +639,11 @@ def build():
     bpy.ops.object.select_all(action='DESELECT')
     for ob in [RIG,*OBJECTS,*MARKERS]:ob.select_set(True)
     bpy.context.view_layer.objects.active=RIG
-    out=ROOT/'assets/blender/inkpaw-full.blend'
+    model_only=os.environ.get('INKPAW_MODEL_ONLY')
+    out=Path(model_only).resolve() if model_only else ROOT/'assets/blender/inkpaw-full.blend'
     bpy.ops.wm.save_as_mainfile(filepath=str(out),compress=True)
+    if model_only:
+        return
     bpy.ops.export_scene.gltf(filepath=str(ART/'inkpaw-full.glb'),use_selection=True,
        export_format='GLB',export_animations=False,export_cameras=False,
        export_lights=False,export_yup=True,export_extras=True,export_morph=True,
