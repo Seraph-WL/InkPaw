@@ -49,7 +49,10 @@
     if(S.turnAt==null)return;
     S.turnAt=null;K.turnPose.restore();cat.art.turnFrame(0,0);
   }
+  let mouseAfterRise=false;
   function noteInput(kind) {
+    if(kind==='mouse' && S.asleep && S.lying && opts.role!=='keys')mouseAfterRise=true;
+    else if(kind!=='mouse')mouseAfterRise=false;
     if(kind!=='mouse'){stopTurn();K.shopItems?.clearUse();}
     const timestamp=Date.now(), pause=timestamp-S.lastInputWall;
     if (!S.lastInputWall || pause>180000) S.workStart=timestamp;
@@ -70,7 +73,7 @@
     const age=t-S.lastMouse;
     if(S.mouseDown)return true;
     if(S.mouseInterrupted)return false;
-    return age < (S.mouseReleased ? .28 : .50);
+    return !mouseAfterRise && age < (S.mouseReleased ? .28 : .50);
   }
   // Lying over the keys to make you take a break: your keys still go in under it, its paws stay put.
   const usingController=t=>opts.deskKit?.controller==='gamepad'||(TUNING.gamepadOn&&K.gamepad.active(t));
@@ -244,10 +247,10 @@
   }
 
   const floorTime = {drink:4.8, snack:4.1, chew:5.2, resting:5.5, sidelying:7.2, stretch:3.2};
-  function hasFloorPose(){return K.hasRestDrawing(cat.art.id);}
+  function hasFloorPose(){return cat.art.hasFloorPose;}
   function startScene(kind, t, extra = {}) {
     const floor=Object.hasOwn(floorTime,kind) && hasFloorPose();
-    if(kind==='sidelying' && !K.hasSideRest(cat.art.id))return;
+    if(kind==='sidelying' && !cat.art.hasSidePose)return;
     if(kind==='snack' && cat.species!=='cat' || kind==='chew' && cat.species!=='dog')return;
     const dur = { push: 7.2, stretch: 2.4, nudge: 2.6, swat: 1 }[kind];
     S.scene = { kind, t0: t, dur:floor?floorTime[kind]+4:dur, floor, ...extra };
@@ -284,6 +287,9 @@
     K.turnPose.restore();
     K.shopItems?.step(t);
     const {idle,pet} = rhythm.sleepAndTouch(t,dt);
+    // A wake-up move gets the same grip window as a seated move. Begin
+    // that window once the cat's rising pose has released its planted paws.
+    if(mouseAfterRise && !S.lying && !S.asleep){S.lastMouse=t;mouseAfterRise=false;}
     tickKeys(t);
     for(const paw of Object.values(paws)) {
       if(!paw.down && (t-paw.releasedAt>.60 || paw===paws.L && mousing(t))) paw.key=null;
@@ -651,7 +657,7 @@
       if(down)mouseButtons.add(button);else mouseButtons.delete(button);
       const t=now();
       S.mouseDown=mouseButtons.size>0 && opts.role!=='keys';
-      S.lastMouse=t;S.mouseInterrupted=false;
+      mouseAfterRise=false;S.lastMouse=t;S.mouseInterrupted=false;
       S.mouseReleased=!down&&!mouseButtons.size;
       if(opts.role!=='keys')mouseProp.button(down,button);
       if(down && opts.role!=='keys')K.deskOrnament.click();
@@ -810,6 +816,7 @@
       pendingPhotos.push(pose);startPhoto();
     },
     releaseInputs() {
+      mouseAfterRise=false;
       S.typingBeats.length=0;S.fastSince=null;S.typingSince=undefined;S.lastMash=-100;
       clearKeys(); S.mods.clear(); modifiers.clear(); mouseButtons.clear();
       S.mouseDown=false;mouseProp.clearFeedback();

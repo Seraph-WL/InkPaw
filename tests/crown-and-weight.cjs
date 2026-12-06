@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -19,38 +19,64 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
         const art=K.cat.art;await art.pending;
         cat.state.nextAct=cat.state.nextTwitch=cat.state.nextBlink=1e7;
         cat.cursor(164,130);cat.step(.8);
-        const meta=PET_ART[coat],mesh=art.mesh,pos=mesh.geometry.attributes.position;
-        const cols=mesh.geometry.parameters.widthSegments,rows=mesh.geometry.parameters.heightSegments;
+        const mesh=art.mesh,full=mesh.name==='InkPawFullFigure';
         const px=v=>{v.project(K.camera);return new THREE.Vector2(v.x*164,v.y*167);};
-        const at=(u,v)=>px(mesh.localToWorld(K.V().fromBufferAttribute(pos,Math.round(v*rows)*(cols+1)+Math.round(u*cols))));
-        const cx=(meta.eyes[0][0]+meta.eyes[1][0])/2;
-        const image=mesh.material.uniforms.art.value.image;
-        const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
-        const g=canvas.getContext('2d');g.drawImage(image,0,0);
-        const data=g.getImageData(0,0,image.width,image.height).data;
-        function top(u){
-          const x=Math.floor(u*image.width);let y=0;
-          while(y<image.height && data[(y*image.width+x)*4+3]<128)y++;
-          return y/image.height;
+        const mark=name=>px(mesh.getObjectByName(name).getWorldPosition(K.V()));
+        let crown,earTip,shoulder,heel,forePad,mousePad;
+        if(full){
+          function highest(name,x){
+            const part=mesh.getObjectByName(name),points=part.geometry.attributes.position;
+            let index=0,best=-Infinity;
+            for(let i=0;i<points.count;i++){
+              const score=points.getY(i)-2*Math.abs(points.getX(i)-x);
+              if(score>best){best=score;index=i;}
+            }
+            return ()=>px(part.localToWorld(part.boneTransform(index,K.V())));
+          }
+          crown=[-.11,-.05,0,.05,.11].map(x=>highest('Head Mesh',x));
+          const tips=[highest('Ear.R Mesh',-.40),highest('Ear.L Mesh',.43)];
+          earTip=i=>tips[i]();
+          shoulder=()=>mark('ForeUpper.L');heel=()=>mark('HindPaw.L');
+          forePad=()=>mark('ToeContact.L');mousePad=()=>mark('ToeContact.R');
+        }else{
+          const meta=PET_ART[coat],pos=mesh.geometry.attributes.position;
+          const cols=mesh.geometry.parameters.widthSegments,rows=mesh.geometry.parameters.heightSegments;
+          const at=(u,v)=>px(mesh.localToWorld(K.V().fromBufferAttribute(pos,Math.round(v*rows)*(cols+1)+Math.round(u*cols))));
+          const cx=(meta.eyes[0][0]+meta.eyes[1][0])/2;
+          const image=mesh.material.uniforms.art.value.image;
+          const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+          const g=canvas.getContext('2d');g.drawImage(image,0,0);
+          const data=g.getImageData(0,0,image.width,image.height).data;
+          function top(u){
+            const x=Math.floor(u*image.width);let y=0;
+            while(y<image.height && data[(y*image.width+x)*4+3]<128)y++;
+            return y/image.height;
+          }
+          const line=[-.32,-.16,0,.16,.32].map(f=>{
+            const x=cx+f*Math.min(cx-meta.ears[0][0],meta.ears[1][0]-cx);
+            return [x,top(x)];
+          });
+          crown=line.map(([x,y])=>()=>at(x,y));
+          earTip=i=>at(meta.ears[i][0],meta.ears[i][1]);
+          shoulder=()=>mark('paintedFin1');heel=()=>at(meta.foot[0]+.18,meta.foot[1]-.018);
+          const pad=i=>{const leg=mesh.getObjectByName('paintedFin'+i);return px(leg.localToWorld(leg.userData.tip.clone()));};
+          forePad=()=>pad(1);mousePad=()=>pad(0);
         }
-        const crown=[-.32,-.16,0,.16,.32].map(f=>{
-          const x=cx+f*Math.min(cx-meta.ears[0][0],meta.ears[1][0]-cx);
-          return [x,top(x)];
-        });
         let args;const native=art.animate;
         art.animate=frame=>{args=frame;native(frame);};cat.step(1/60);art.animate=native;
-        const pose=(side,turn)=>native({...args,dt:0,ears:args.ears.map((e,i)=>({...e,group:{rotation:{z:-e.s*e.tilt+(side===i?turn:0),x:-.12}}}))});
+        const pose=(side,turn)=>{
+          native({...args,dt:0,ears:args.ears.map((e,i)=>({...e,group:{rotation:{z:-e.s*e.tilt+(side===i?turn:0),x:-.12}}}))});
+          mesh.updateWorldMatrix(true,true);
+        };
         let drift=0,earMotion=Infinity;
         for(const side of [0,1]){
-          pose(-1,0);const base=crown.map(([x,y])=>at(x,y));
-          const ear=meta.ears[side],tip=at(ear[0],ear[1]);
+          pose(-1,0);const base=crown.map(point=>point());
+          const tip=earTip(side);
           pose(side,side===0?-.50:.50);
-          drift=Math.max(drift,...crown.map(([x,y],i)=>at(x,y).distanceTo(base[i])));
-          earMotion=Math.min(earMotion,tip.distanceTo(at(ear[0],ear[1])));
+          drift=Math.max(drift,...crown.map((point,i)=>point().distanceTo(base[i])));
+          earMotion=Math.min(earMotion,tip.distanceTo(earTip(side)));
         }
         pose(-1,0);
-        const shoulder=()=>px(mesh.getObjectByName('paintedFin1').getWorldPosition(K.V()));
-        const heel=()=>at(meta.foot[0]+.18,meta.foot[1]-.018);
         const initial=shoulder();
         cat.cursor(1020,130);cat.step(.85);const right=shoulder();
         cat.cursor(-660,130);cat.step(.85);const left=shoulder();
@@ -59,19 +85,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
         cat.key('KeyA',true);cat.step(.20);
         const footTravel=heel().distanceTo(planted),keyWeight=shoulder().distanceTo(chest);
         cat.key('KeyA',false);cat.step(.7);
-        const foreleg=mesh.getObjectByName('paintedFin1'),mousePaw=mesh.getObjectByName('paintedFin0');
-        const pad=leg=>px(leg.localToWorld(leg.userData.tip.clone()));
-        const armLength=()=>pad(foreleg).distanceTo(shoulder());
-        const seated=armLength(),home=pad(mousePaw);
+        const armLength=()=>forePad().distanceTo(shoulder());
+        const seated=armLength(),home=mousePad();
         cat.mouseMove(-1200,900);cat.mouseButton(true,0);cat.step(.65);
         cat.mouseButton(false,0);cat.step(.85);
-        const handHome=home.distanceTo(pad(mousePaw));
+        const handHome=home.distanceTo(mousePad());
         const a=K.keyboard.resolve('KeyA');
         cat.key('KeyA',true);
         for(let i=0;i<14 && !a.down;i++)cat.step(1/60);
         if(!a.down)throw Error(coat+' never landed after the mouse handoff');
         const keySpan=armLength()/seated;
-        const contact=pad(foreleg).distanceTo(px(K.keyboard.keyTop(K.keyboard.resolve('KeyA'),K.V())));
+        const contact=forePad().distanceTo(px(K.keyboard.keyTop(K.keyboard.resolve('KeyA'),K.V())));
         cat.key('KeyA',false);
         return {drift,earMotion,look:right.x-left.x,leadRight:right.x-initial.x,footTravel,keyWeight,handHome,keySpan,contact};
       },coat);

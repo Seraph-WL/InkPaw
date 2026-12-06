@@ -1,5 +1,5 @@
 // Exercise the same input and settings methods invoked by both native hosts.
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const web=path.resolve(__dirname,'../companion/web');
 (async()=>{
@@ -17,7 +17,7 @@ const web=path.resolve(__dirname,'../companion/web');
       };
     });
     await page.goto('file://'+path.join(web,'index.html')+'?dev&nopointer');
-    await page.waitForFunction(()=>K.cat?.art.id==='inkpaw');
+    await page.waitForFunction(()=>K.cat?.art.mesh?.getObjectByName('InkPawRig'));
     const result=await page.evaluate(()=>{
       cat.freeze();
       const reports=[],ok=(v,name)=>{if(!v)throw Error(name);reports.push(name);};
@@ -49,17 +49,21 @@ const web=path.resolve(__dirname,'../companion/web');
       ok(cat.inspect().cross&&cat.inspect().angerMark && cat.inspect().speech==='慢一点嘛！'&&!cat.inspect().hints.length,'持续快打触发生气，快速晃鼠标及隐私模式仍可看见');
       const a=K.scene.getObjectByName('petAnger'),before=frame();a.visible=false;const after=frame();a.visible=true;
       ok(before!==after,'怒纹在渲染画面中可见');
-      // Inspect the painted tail and eyelids over a full beat. Two isolated
-      // samples can coincide on opposite sides of an otherwise visible swing.
-      const art=K.cat.art.mesh,tail=art.getObjectByName('paintedTail'),start=tail.userData.tip.clone();
+      const figure=K.cat.art.mesh;
+      const tailTip=()=>figure.getObjectByName('TailContact').getWorldPosition(K.V());
+      const closure=side=>{
+        const eye=figure.getObjectByName('Eye.'+side);
+        return eye.morphTargetInfluences[eye.morphTargetDictionary.Blink];
+      };
+      const start=tailTip();
       let travel=0,squint=0;
       for(let i=0;i<36;i++){
         cat.step(1/60);
-        travel=Math.max(travel,tail.userData.tip.distanceTo(start));
-        squint=Math.max(squint,art.material.uniforms.poseL.value.z);
+        travel=Math.max(travel,tailTip().distanceTo(start));
+        squint=Math.max(squint,closure('L'));
       }
-      ok(travel>.12,'生气时原画尾尖有一次完整拍动 '+travel);
-      ok(squint>.27,'生气时原画眼睑眯起 '+squint);
+      ok(travel>.12,'生气时尾尖有一次完整拍动 '+travel);
+      ok(squint>.27,'生气时眼睑眯起 '+squint);
       cat.step(6.2);ok(!cat.state.cross,'生气在六秒后消退');
       for(let i=0;i<5;i++){cat.key('KeyQ',true);cat.step(.06);cat.key('KeyQ',false);cat.step(.06);}
       ok(!cat.state.cross && !cat.inspect().speech,'生气冷却期避免反复弹出');
@@ -72,7 +76,7 @@ const web=path.resolve(__dirname,'../companion/web');
       cat.pet(true,160);cat.step(.8);ok(!cat.inspect().speech,'手仍按住时只表现享受');
       cat.pet(false);ok(cat.inspect().speech==='再摸一下。','一次持续抚摸结束后邀请再摸');
       reset();cat.state.nextBlink=cat.state.nextTwitch=cat.state.nextAct=1e6;
-      const painted=K.cat.art.mesh,shoulder=painted.getObjectByName('paintedFin1');
+      const shoulder=figure.getObjectByName('Chest');
       const pixels=v=>{v.project(K.camera);return {x:v.x*innerWidth/2,y:v.y*innerHeight/2};};
       const chest=()=>pixels(shoulder.getWorldPosition(K.V()));
       const eyeCenter=()=>{const v=K.V();K.cat.art.eyeCenter(v);return pixels(v);};
@@ -84,13 +88,13 @@ const web=path.resolve(__dirname,'../companion/web');
       cat.step(.8);
       const heights=[];
       for(let i=0;i<30;i++){cat.step(.05);heights.push(chest().y);}
-      ok(cat.state.purr>.8 && Math.max(...heights)-Math.min(...heights)>3,'呼噜期间原画胸口反复起伏');
+      ok(cat.state.purr>.8 && Math.max(...heights)-Math.min(...heights)>3,'呼噜期间胸口反复起伏');
       for(let i=0;i<240&&!cat.state.cross;i++)cat.step(1/60);
-      const u=painted.material.uniforms,beforeTail=tail.userData.tip.clone();
+      const beforeTail=tailTip();
       ok(cat.state.petting && cat.inspect().speech==='让我歇一下。' && cat.inspect().angerMark &&
-        u.poseL.value.z<.5 && u.poseR.value.z<.5 && u.blush.value<.05 && cat.state.purr<.05,'长按拒绝的首个绘制帧已睁眼、收腮红并停止呼噜');
+        closure('L')<.5 && closure('R')<.5 && K.cat.blushMat.opacity<.05 && cat.state.purr<.05,'长按拒绝的首个绘制帧已睁眼、收腮红并停止呼噜');
       cat.step(.4);
-      ok(cat.state.petting && tail.userData.tip.distanceTo(beforeTail)>.04 && cat.state.lastSlam>cat.state.crossSince,'松手前原画尾尖已抬起并拍桌');
+      ok(cat.state.petting && tailTip().distanceTo(beforeTail)>.04 && cat.state.lastSlam>cat.state.crossSince,'松手前尾尖已抬起并拍桌');
       cat.step(6.5);ok(!cat.state.cross && !cat.state.purr && cat.state.rub<.02,'持续按住同一次被拒绝的抚摸不会重新呼噜');
       cat.mouseButton(false,0);cat.pet(false);ok(!cat.inspect().speech,'被拒绝的抚摸结束后不再索摸');
       reset();K.reactToItem('food:fish');cat.step(.14);ok(cat.inspect().speech==='好香！','喂食后的动作');

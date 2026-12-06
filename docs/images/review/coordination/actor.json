@@ -1,0 +1,21 @@
+{
+  "bootModel": [],
+  "orangeModel": [],
+  "inkpawAssets": [
+    "inkpaw-full.glb"
+  ],
+  "budget": {
+    "sitting": {
+      "mainTriangles": 8128,
+      "maskTriangles": 5994,
+      "scanTriangles": 2,
+      "total": 14124
+    },
+    "sleeping": {
+      "mainTriangles": 8512,
+      "maskTriangles": 5994,
+      "scanTriangles": 2,
+      "total": 14508
+    }
+  }
+}

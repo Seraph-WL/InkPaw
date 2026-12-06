@@ -454,7 +454,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for pet in recipients { updatePointer(for: pet, position: pointer, change: delta) }
     }
 
-    private func updatePointer(for pet: CatPanel, position: CGPoint, change: CGPoint) {
+    func updatePointer(for pet: CatPanel, position: CGPoint, change: CGPoint) {
         var commands = [String]()
         let cursor = pet.pagePoint(screen: position)
         if cursor != pet.lastCursor {

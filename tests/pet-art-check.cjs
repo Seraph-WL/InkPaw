@@ -1,5 +1,5 @@
 // Render every installed drawing through the live scene and the opaque-origin local-file loader.
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 (async()=>{
   const web=path.resolve(__dirname,'../companion/web');
@@ -22,14 +22,16 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
       function frame(){
         K.renderer.render(K.scene,K.camera);return K.renderer.domElement.toDataURL('image/png');
       }
+      const part=name=>K.cat.art.mesh.getObjectByName(name);
+      const world=name=>part(name).getWorldPosition(K.V());
+      const morph=(name,key)=>part(name).morphTargetInfluences[part(name).morphTargetDictionary[key]];
+      const gaze=()=>morph('Eye.R','LookRight')-morph('Eye.R','LookLeft');
+      const vertex=(m,i)=>m.localToWorld(m.boneTransform(i,K.V()));
       function isolated(){
-        const art=K.cat.art.mesh,cloned=art.clone(),scene=new THREE.Scene();
-        // A fixed head camera lets the image test isolate pupil, lid, or mouth pixel changes.
-        cloned.matrix.identity();cloned.matrixAutoUpdate=false;scene.add(cloned);
-        const eye=PET_ART[K.cat.art.id].eyes[0],row=Math.round(eye[1]*48),col=Math.round(eye[0]*48);
-        const at=K.V().fromBufferAttribute(art.geometry.attributes.position,row*49+col);
-        const camera=new THREE.OrthographicCamera(-.68,.68,.55,-.55,.1,20);
-        camera.position.set(0,at.y,5);camera.lookAt(0,at.y,0);K.renderer.render(scene,camera);
+        // Center a close-up on the GLB face. Individual morph weights below
+        // distinguish expression and pupil movement from movement of the head.
+        const at=world('Mark.Eyes'),camera=new THREE.OrthographicCamera(-.68,.68,.55,-.55,.1,20);
+        camera.position.copy(at);camera.position.z+=5;camera.lookAt(at);K.renderer.render(K.scene,camera);
         const canvas=K.renderer.domElement,copy=document.createElement('canvas');copy.width=256;copy.height=256;
         const g=copy.getContext('2d',{willReadFrequently:true});g.drawImage(canvas,0,0,256,256);
         return g.getImageData(0,0,256,256).data;
@@ -41,34 +43,39 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
         ok(original.visible===false&&mesh.visible,'无双层脸 '+id);
         const box=K.cat.art.screenBounds();bounds[id]=box;
         ok(box.left>1&&box.right<innerWidth-1&&box.top>1&&box.bottom<innerHeight-1,'画面裁切 '+id+' '+JSON.stringify(box));
-        ok(mesh.material.uniforms.eyePaint.value.length()===0,'默认保留插画眼色 '+id);
+        ok(id==='inkpaw' ? ['L','R'].every(s=>part('Iris.'+s).material.color.getHex()===0xbfac49) : mesh.material.uniforms.eyePaint.value.length()===0,'默认保留插画眼色 '+id);
         gallery[id]=frame();
       }
-      outputs.push(names.length+' 张透明插画均在真实窗口内；自然眼色、单一脸层通过');
+      outputs.push(names.length+' 款宠物均在真实窗口内，自然眼色与单一脸层通过');
       await choose('inkpaw');
-      const original=K.cat.exportCat('墨爪').cat,mesh=K.cat.art.mesh,u=mesh.material.uniforms;
-      const reference=isolated();
+      const original=K.cat.exportCat('墨爪').cat;
+      const reference=isolated(),natural=part('Iris.R').material.color.getHex();
       cat.options({eye:'odd'});const odd=isolated();
-      outputs.push(ok(diff(reference,odd)>70 && u.eyePaint.value.x===1&&u.eyePaint.value.y===1&&u.colorL.value.getHex()!==u.colorR.value.getHex(),'异瞳实际改变虹膜像素'));
-      cat.options({eye:'auto'});cat.cursor(-150,115);cat.step(.45);const left=isolated(),look=u.poseL.value.x;
+      outputs.push(ok(diff(reference,odd)>70 && part('Iris.L').material.color.getHex()!==part('Iris.R').material.color.getHex(),'异瞳实际改变虹膜像素'));
+      cat.options({eye:'auto'});cat.cursor(-150,115);cat.step(.45);const left=isolated(),look=gaze();
       cat.cursor(580,150);cat.step(.45);const right=isolated();
-      outputs.push(ok(diff(left,right)>28&&Math.abs(u.poseL.value.x-look)>.1,'转动指针实际移动所绘的瞳孔'));
+      outputs.push(ok(diff(left,right)>28&&Math.abs(gaze()-look)>.1,'转动指针实际移动所绘的瞳孔'));
       cat.pet(true,140);cat.step(.50);const shut=isolated();
-      outputs.push(ok(diff(right,shut)>120&&u.poseL.value.z>.97&&u.poseR.value.z>.97,'摸头闭合原画双眼'));
+      outputs.push(ok(diff(right,shut)>120&&['R','L'].every(s=>morph('Eye.'+s,'Blink')>.97),'摸头闭合原画双眼'));
       cat.pet(false);cat.reset();cat.state.nextBlink=1e5;cat.step(.5);
-      const ear=mesh.geometry.attributes.position.array.slice();cat.test('annoy');cat.step(.23);
-      const earMotion=ear.reduce((m,v,i)=>Math.max(m,Math.abs(v-mesh.geometry.attributes.position.array[i])),0);
+      const ear=part('Ear.R Mesh'),earVertex=i=>part('Head').worldToLocal(vertex(ear,i));
+      const beforeEar=Array.from({length:ear.geometry.attributes.position.count},(_,i)=>earVertex(i));
+      cat.test('annoy');cat.step(.23);
+      const earMotion=Math.max(...beforeEar.map((v,i)=>v.distanceTo(earVertex(i))));
       outputs.push(ok(earMotion>.012,'竖耳警觉使原画耳廓顶点移动'));
-      cat.test('yawn');cat.step(.75);outputs.push(ok(u.jaw.value>.8 && diff(shut,isolated())>45,'哈欠张口的真实像素'));
+      cat.test('yawn');cat.step(.75);outputs.push(ok(morph('Mouth','Open')>.8 && diff(shut,isolated())>45,'哈欠张口的真实像素'));
       await choose('inkpaw');cat.options({wardrobe:'top'});const hat=frame();cat.options({wardrobe:'none'});const bare=frame();outputs.push(ok(hat!==bare,'礼帽和插画一起渲染'));
       await choose('custom',{custom:{...original.colors,eye:original.colors.eyeL,definition:original}});
-      outputs.push(ok(K.cat.art.id==='inkpaw'&&K.cat.art.mesh.material.uniforms.eyePaint.value.x===0,'原样导出再导入恢复插画及自然眼色'));
+      outputs.push(ok(K.cat.art.id==='inkpaw'&&['L','R'].every(s=>part('Iris.'+s).material.color.getHex()===natural),'原样导出再导入恢复插画及自然眼色'));
       const editedShape={...original,shape:{...original.shape,girth:1.15}};
       await choose('custom',{custom:{definition:editedShape}});
       outputs.push(ok(!K.cat.art.mesh&&K.cat.proportions.girth>1.1&&K.cat.exportCat().cat.shape.girth===1.15,
         '只修改成年猫的体宽会应用可编辑形体，导出的宽度也一致'));
       await choose('custom',{custom:{...original.colors,fur:'#966d89',eye:original.colors.eyeL,definition:original}});
-      outputs.push(ok(K.cat.art.id==='inkpaw'&&K.cat.art.mesh.material.uniforms.changeFur.value===1,'自定义主毛色连接插画着色'));
+      const tinted=part('Torso').material.map;
+      outputs.push(ok(K.cat.art.id==='inkpaw' && tinted!==part('Eye.R').material.map &&
+        ['Head Mesh','Tail','Foreleg.L'].every(name=>part(name).material.map===tinted) &&
+        diff(reference,isolated())>120,'自定义主毛色应用于头部、前肢、躯干与尾巴'));
       await choose('custom',{custom:{definition:{name:'自选部件',colors:{fur:'#795642',eyeL:'#94ab89'},parts:[{geometry:'sphere',anchor:'head',color:'#81aa90',position:[.2,.3,0],size:[.12,.12,.16]}]}}});
       outputs.push(ok(!K.cat.art.mesh&&K.scene.getObjectByName('sculptedFace').visible,'自定义部件保留可编辑的模型'));
       await choose('inkpaw');cat.options({coat:'deepseekChan'});cat.options({coat:'ragdoll'});await K.cat.art.pending;await new Promise(r=>setTimeout(r,100));
@@ -90,9 +97,9 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
       await choose('inkpaw');
       const fullCat=K.cat.art.mesh;
       ok(fullCat.parent===K.cat.body&&(K.cat.body.children[0].layers.mask&1)===0,'成年墨爪全身隐藏旧身体');
-      for(const [key,part] of [['KeyA','paintedFin1'],['KeyL','paintedFin0'],['Space','paintedTail']]){
+      for(const [key,part] of [['KeyA','ToeContact.L'],['KeyL','ToeContact.R'],['Space','TailContact']]){
         cat.reset();cat.key(key,true);cat.step(.27);
-        const v=movingTip(fullCat.getObjectByName(part)).project(K.camera),k=K.keyboard.keyTop(K.keyboard.resolve(key),K.V()).project(K.camera);
+        const v=world(part).project(K.camera),k=K.keyboard.keyTop(K.keyboard.resolve(key),K.V()).project(K.camera);
         const error=Math.hypot((v.x-k.x)*innerWidth/2,(v.y-k.y)*innerHeight/2);
         ok(error<3.5,'实际前爪或尾尖落到键帽中心 '+key+' '+error);
         cat.key(key,false);
@@ -101,34 +108,41 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
       // between poses, a stiff wrist, and a tap released before the arm arrives.
       for(const id of ['inkpaw','ragdoll']){
         await choose(id);
-        const mesh=K.cat.art.mesh,limb=mesh.getObjectByName('paintedFin1'),cap=K.keyboard.resolve('KeyA');
+        const solid=id==='inkpaw',mesh=K.cat.art.mesh,limb=part(solid?'Foreleg.L':'paintedFin1'),cap=K.keyboard.resolve('KeyA');
         const vertices=limb.geometry.attributes.position;
-        const toeWidth=()=>K.V().fromBufferAttribute(vertices,vertices.count-2)
-          .distanceTo(K.V().fromBufferAttribute(vertices,vertices.count-4));
-        // The shoulder and hand move together. Measure visible travel in world
-        // space and the width of the pad in the limb's own coordinates.
-        const width=toeWidth(),rest=movingTip(limb);
-        cat.key('KeyA',true);cat.step(1/60);const first=movingTip(limb);cat.step(.26);
-        const extension=rest.distanceTo(movingTip(limb));
-        ok(extension>.3 && first.distanceTo(rest)<.30*extension,id+' 起爪首帧跳变');
+        const tip=()=>solid?world('ToeContact.L'):movingTip(limb);
+        // Find the widest two sole vertices at the GLB toe, below the wrist.
+        let sole;
+        if(solid){
+          const toe=tip(),low=Array.from({length:vertices.count},(_,i)=>({i,p:vertex(limb,i)}))
+            .filter(v=>v.p.y<toe.y+.06).sort((a,b)=>a.p.x-b.p.x);
+          ok(low.length>=2,'Missing GLB sole vertices');sole=[low[0].i,low.at(-1).i];
+        }
+        const toeWidth=()=>solid?vertex(limb,sole[0]).distanceTo(vertex(limb,sole[1])):
+          K.V().fromBufferAttribute(vertices,vertices.count-2).distanceTo(K.V().fromBufferAttribute(vertices,vertices.count-4));
+        const width=toeWidth(),rest=tip();
+        cat.key('KeyA',true);cat.step(1/60);const first=tip();cat.step(.26);
+        const extension=rest.distanceTo(tip());
+        const firstFraction=first.distanceTo(rest)/extension;
+        ok(extension>.3 && firstFraction<.30,id+' 起爪首帧跳变 '+firstFraction);
         ok(Math.abs(toeWidth()-width)<.004,id+' 远端按键拉宽了爪尖');
-        const held=movingTip(limb);cat.key('KeyA',false);cat.step(1/60);
-        ok(movingTip(limb).distanceTo(held)<extension*.29,id+' 放键时爪子跳回');
+        const held=tip();cat.key('KeyA',false);cat.step(1/60);
+        ok(tip().distanceTo(held)<extension*.29,id+' 放键时爪子跳回');
         cat.step(.95);
-        ok(movingTip(limb).distanceTo(rest)<.015,id+' 松手后前爪未复位');
+        ok(tip().distanceTo(rest)<.015,id+' 松手后前爪未复位');
         cat.key('KeyA',true);cat.key('KeyA',false);
         let closest=Infinity;
         for(let j=0;j<14;j++){
           cat.step(1/60);
-          const v=movingTip(limb).project(K.camera),k=K.keyboard.keyTop(cap,K.V()).project(K.camera);
+          const v=tip().project(K.camera),k=K.keyboard.keyTop(cap,K.V()).project(K.camera);
           closest=Math.min(closest,Math.hypot((v.x-k.x)*innerWidth/2,(v.y-k.y)*innerHeight/2));
         }
         ok(closest<3.5,id+' 极短轻敲没有到达键面 '+closest.toFixed(1));
         cat.reset();cat.step(.5);cat.cursor(-1200,120);cat.step(.75);
-        const eyes=PET_ART[id].eyes,pos=mesh.geometry.attributes.position;
-        const indices=eyes.map(([x,y])=>Math.round(y*48)*49+Math.round(x*48));
-        const face=()=>pos.getZ(indices[0])-pos.getZ(indices[1]);
-        const pupil=()=>mesh.material.uniforms.poseL.value.x;
+        const eyes=PET_ART[id].eyes,indices=eyes.map(([x,y])=>Math.round(y*48)*49+Math.round(x*48));
+        const pos=mesh.geometry?.attributes.position;
+        const face=()=>solid?world('Ear.R').z-world('Ear.L').z:pos.getZ(indices[0])-pos.getZ(indices[1]);
+        const pupil=()=>solid?gaze():mesh.material.uniforms.poseL.value.x;
         const start=[face(),pupil()];
         cat.cursor(1400,120);cat.step(2/60);
         const early=[face(),pupil()];
@@ -154,10 +168,10 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
       await choose('spaniel');const dog=K.cat.art.mesh.geometry.attributes.position.array.slice();cat.test('annoy');cat.step(.28);
       outputs.push(ok(dog.some((v,i)=>Math.abs(v-K.cat.art.mesh.geometry.attributes.position.array[i])>.02),'可卡犬垂耳转动'));
       await choose('inkpaw');
-      const sameCat=K.cat.art.mesh,whiskers=sameCat.getObjectByName('muzzleWhiskers'),withWhiskers=frame();
+      const sameCat=K.cat.art.mesh,whiskers=['R','L'].map(s=>part('Whiskers.'+s)),withWhiskers=frame();
       cat.options({whiskers:false});const withoutWhiskers=frame();
-      ok(K.cat.art.mesh===sameCat && !whiskers.visible && withWhiskers!==withoutWhiskers,'关闭胡须只改变猫脸上的须线');
-      cat.options({whiskers:true});ok(K.cat.art.mesh===sameCat && whiskers.visible,'恢复胡须保留同一只猫');
+      ok(K.cat.art.mesh===sameCat && whiskers.every(w=>!w.visible) && withWhiskers!==withoutWhiskers,'关闭胡须只改变猫脸上的须线');
+      cat.options({whiskers:true});ok(K.cat.art.mesh===sameCat && whiskers.every(w=>w.visible),'恢复胡须保留同一只猫');
       function sampleHit(mesh,x,y){
         const pos=mesh.geometry.attributes.position,ix=Math.round(x*48),iy=Math.round(y*48);
         // Probe inside a painted triangle, where a user can actually click. A ray
@@ -171,6 +185,13 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
       }
       for(const [id,bodyPoint] of [['ragdoll',[.47,.5]],['devon',[.48,.56]],['inkpaw',[.46,.50]],['deepseekChan',[.47,.67]]]){
         await choose(id);const m=K.cat.art.mesh,meta=PET_ART[id];
+        if(id==='inkpaw'){
+          const hit=v=>{v.project(K.camera);return cat.hitTest((1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2);};
+          ok(hit(world('Mark.Eyes'))==='pet','头部可摸 '+id);
+          ok(hit(world('Chest'))==='drag' && hit(world('ToeContact.L'))==='drag','胸腹、前爪可拖 '+id);
+          ok(cat.hitTest(1,1)==='none','透明处穿透 '+id);
+          continue;
+        }
         ok(sampleHit(m,...meta.eyes[0])==='pet','头部可摸 '+id);
         ok(sampleHit(m,...bodyPoint)==='drag','胸腹可拖 '+id);
         const fin=m.getObjectByName('paintedFin0');

@@ -276,7 +276,7 @@
       for(const button of document.querySelectorAll('[data-test="turnaround"],[data-preview-action="turnaround"]'))button.hidden=!isCat;
       const isDog=family==='dog' || (next.coat==='custom'?next.custom?.silhouette:next.coat)==='spaniel';
       const animals={both:isCat||isDog,cat:isCat,dog:isDog,
-        inkpaw:(next.coat||'inkpaw')==='inkpaw' && next.hair!=='long' && next.pattern!=='tabby'};
+        inkpaw:CatProfiles.usesInkPaw(next)};
       for(const button of document.querySelectorAll('[data-animal]'))button.hidden=!animals[button.dataset.animal];
       if (accepted) finishFitting(); else publish();
     },

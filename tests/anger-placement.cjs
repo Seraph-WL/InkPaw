@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium } = require('./chromium-file-scene.cjs');
 
 (async () => {
   const browser = await chromium.launch({
@@ -36,13 +36,19 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
             if(!mark.visible)fail(id,'mark missing');
             const center=mark.position.clone().project(K.camera);
             ray.setFromCamera(ndc.set(center.x,center.y),K.camera);
-            const hit=ray.intersectObject(K.cat.art.mesh,false)[0];
-            if(!hit)fail(id,'mark lies outside painted fur');
-            const u=hit.uv.x, v=1-hit.uv.y;
-            if(u>ex || ex-u>span*.65 || ey-v<ry || ey-v>Math.max(ry*4,span*.9))
-              fail(id,'mark left the temple or covered the eye');
-            if(firstUV && Math.hypot(u-firstUV.x,v-firstUV.y)>.009)fail(id,'mark slid while turning');
-            firstUV={x:u,y:v};
+            if(K.cat.art.mesh.name==='InkPawFullFigure'){
+              const head=K.cat.art.angerScreenBounds();
+              if(center.x<=head.right||center.y<=head.top-(head.top-head.bottom)*.35)
+                fail(id,'sticker moved inside the upper-right ear');
+            }else{
+              const hit=ray.intersectObject(K.cat.art.mesh,false)[0];
+              if(!hit)fail(id,'mark lies outside painted fur');
+              const u=hit.uv.x, v=1-hit.uv.y;
+              if(u>ex || ex-u>span*.65 || ey-v<ry || ey-v>Math.max(ry*4,span*.9))
+                fail(id,'mark left the temple or covered the eye');
+              if(firstUV && Math.hypot(u-firstUV.x,v-firstUV.y)>.009)fail(id,'mark slid while turning');
+              firstUV={x:u,y:v};
+            }
             const depth=-mark.position.clone().applyMatrix4(K.camera.matrixWorldInverse).z;
             const diameter=mark.scale.x*K.camera.projectionMatrix.elements[0]*innerWidth/(2*depth);
             if(diameter<innerWidth*.015 || diameter>innerWidth*.10)fail(id,'diameter '+diameter);

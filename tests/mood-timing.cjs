@@ -1,12 +1,14 @@
 // Exercise the same scene entry points used by the native hosts. Only the test
 // clock changes; the keyboard, mouse, face, tail and speech use production code.
 async function checkMoodTiming(){
-  cat.freeze();
+  cat.freeze();await K.cat.art.pending;
   const reports=[], expect=(test,msg)=>{if(!test)throw Error(msg);};
   let wall=new Date(2026,11,4,15).getTime();
   const original=Date.now;
   Date.now=()=>wall;
-  const step=seconds=>{wall+=seconds*1000;cat.step(seconds);};
+  const step=seconds=>{
+    for(let i=0;i<Math.round(seconds*60);i++){wall+=1000/60;cat.step(1/60);}
+  };
   const reset=(tune={})=>{
     cat.reset();cat.options({coat:'inkpaw',persist:false,language:'zh',sleepAfter:120,festival:false,
       tune:{nightOn:false,breakAfter:0,...tune}});
@@ -21,7 +23,22 @@ async function checkMoodTiming(){
       const since=cat.state.crossSince;
       for(let i=0;i<9;i++){cat.mouseMove(8,0);step(1/60);}
       expect(since===cat.state.crossSince&&cat.inspect().angerMark,'连续鼠标消息重启了起床气，或怒纹未显示');
-      step(.45);expect(cat.state.lastSlam>since,'起床气没有实际拍桌');
+      // The tail cannot land a standing thump while its flank is on the
+      // desk. Keep the input response deadline separate from the impact.
+      let rise=0;
+      while(K.cat.lying.amount>=.2 && rise++<90){
+        expect(cat.state.lastSlam<=since,'身体趴卧时提前拍桌');step(1/60);
+      }
+      expect(K.cat.lying.amount<.2,'吵醒后没有起身');
+      let contact=null;
+      for(let i=0;i<27;i++){
+        step(1/60);
+        if(contact===null && cat.state.lastSlam>since){
+          const tip=K.cat.art.mesh.getObjectByName('TailContact').getWorldPosition(K.V());
+          contact=tip.y-K.keyboard.surfaceAt(tip.x,tip.z);
+        }
+      }
+      expect(contact!==null && Math.abs(contact)<.035,name+'起床气没有实际拍桌 '+contact);
       step(1);expect(!cat.state.cross,'起床气未消退');reports.push(name+'吵醒当下回应，一次拍桌反应');
     }
     for(const [tune,input] of [[{wakeAnnoy:0},tap],[{annoyOn:false},tap],[{},()=>cat.pet(true,130)]]){
@@ -71,13 +88,13 @@ async function checkMoodTiming(){
 }
 module.exports=checkMoodTiming;
 if(require.main===module)(async()=>{
-  const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+  const {chromium}=require('./chromium-file-scene.cjs');
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   try{
     const page=await browser.newPage({viewport:{width:240,height:245}});
     const {pathToFileURL}=require('node:url'),path=require('node:path');
     await page.goto(pathToFileURL(path.resolve(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
-    await page.waitForFunction(()=>window.cat?.inspect&&K.cat.art.id==='inkpaw');
+    await page.waitForFunction(()=>window.cat?.inspect&&K.cat.art.mesh?.getObjectByName('InkPawRig'));
     console.log((await page.evaluate(checkMoodTiming)).join('\n'));
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

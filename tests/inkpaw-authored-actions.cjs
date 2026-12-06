@@ -10,6 +10,12 @@ const {chromium} = require('./chromium-file-scene.cjs');
   try {
     const web=path.resolve(__dirname,'../companion/web');
     const desktop=await browser.newPage({viewport:{width:480,height:490}});
+    const artRequests=[];
+    function collectArt(request){
+      const url=new URL(request.url());
+      if(url.pathname.includes('/pet-art/'))artRequests.push(path.basename(url.pathname));
+    }
+    desktop.on('request',collectArt);
     await desktop.goto(pathToFileURL(path.join(web,'index.html')).href+'?dev&nopointer');
     await desktop.waitForFunction(()=>window.cat?.step && K.cat.art.mesh?.getObjectByName('InkPawRig'));
     await desktop.evaluate(()=>{
@@ -21,6 +27,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
       };
     });
     const settings=await browser.newPage({viewport:{width:1300,height:900}});
+    settings.on('request',collectArt);
     await settings.exposeFunction('sendToPanel',name=>desktop.evaluate(id=>cat.test(id),name));
     await settings.addInitScript(()=>window.webkit={messageHandlers:{settings:{
       postMessage:message=>{if(message.test)window.sendToPanel(message.test);}
@@ -125,6 +132,24 @@ const {chromium} = require('./chromium-file-scene.cjs');
     });
     assert(rest.asleep && rest.lying>.7 && !['inkpawLift','inkpawListen'].includes(rest.pose) && rest.resumed,
       JSON.stringify(rest));
+    const definition=await desktop.evaluate(()=>K.cat.exportCat().cat);
+    const imported={coat:'custom',custom:{...definition.colors,fur:'#945678',definition}};
+    await settings.evaluate(look=>inkPreview.sync(look),imported);
+    await child.waitForFunction(()=>K.cat.look.coat==='custom' && K.cat.art.mesh?.getObjectByName('InkPawRig'));
+    assert(await settings.locator('[data-animal="inkpaw"]').evaluateAll(nodes=>nodes.length===4 && nodes.every(n=>!n.hidden)));
+    await desktop.evaluate(async look=>{
+      cat.options(look);await K.cat.art.pending;
+      for(const pose of ['resting','sidelying','drink','turnaround']){
+        cat.test(pose);cat.step(3);cat.test('sitting');cat.step(2);
+      }
+    },imported);
+    assert.equal(artRequests.filter(x=>x==='inkpaw-full.glb').length,2);
+    assert.deepEqual([...new Set(artRequests)].sort(),['anchors.js','inkpaw-full.glb']);
+    console.log('Desktop and settings each loaded one GLB. Imported InkPaw retained the rig and four action buttons.');
+    imported.custom.definition={...definition,shape:{...definition.shape,girth:1.15}};
+    await settings.evaluate(look=>inkPreview.sync(look),imported);
+    await child.waitForFunction(()=>K.cat.look.custom.definition.shape.girth===1.15 && !K.cat.art.mesh);
+    assert(await settings.locator('[data-animal="inkpaw"]').evaluateAll(nodes=>nodes.every(n=>n.hidden)));
     await settings.evaluate(()=>inkPreview.sync({coat:'orange'}));
     assert(await settings.locator('[data-animal="inkpaw"]').evaluateAll(nodes=>nodes.every(n=>n.hidden)));
   }finally{await browser.close();}

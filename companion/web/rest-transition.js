@@ -1,11 +1,10 @@
-// Route the illustrated pet through sitting, lowering, settled and rising poses.
-// The idle clock does not run ahead of the matching artwork's first decoded frame.
+// Coordinate lowering, settling and rising with the active renderer.
 'use strict';
 K.createRestTransition = function (state, springs, floorDurations) {
   const {cat, clamp} = K;
   function destination() {
     if (state.nag || state.asleep && state.sleepPose === 'board') return 'board';
-    if (K.hasRestDrawing(cat.art.id) && (state.asleep || state.scene?.floor)) return 'desk';
+    if (cat.art.hasFloorPose && (state.asleep || state.scene?.floor)) return 'desk';
     return null;
   }
   return function advance(t,dt) {
@@ -19,7 +18,7 @@ K.createRestTransition = function (state, springs, floorDurations) {
     const pose = state.lying;
     let horizontal = false, relaxed = false;
     if (pose) {
-      const painted = K.hasRestDrawing(cat.art.id);
+      const floorPose = cat.art.hasFloorPose;
       lie.damping = .85;
       if (target) {
         if (cat.art.prepareRest()) pose.t0 = t;
@@ -31,7 +30,7 @@ K.createRestTransition = function (state, springs, floorDurations) {
           state.busyUntil = Math.max(state.busyUntil,finish+1);
         }
         horizontal = t-pose.t0 >= (target === 'board' ? .6 : .15);
-        lie.hz = painted ? .85 : 1.4;
+        lie.hz = floorPose ? .85 : 1.4;
         if (pose.landed == null && lie.x > .9) {
           pose.landed = t;
           squash.kick(.25);
@@ -41,7 +40,7 @@ K.createRestTransition = function (state, springs, floorDurations) {
         if (onSurface < 1) state.sleep = Math.min(.3,state.sleep);
       } else {
         pose.up = true;
-        lie.hz = painted ? .82 : 1.1;
+        lie.hz = floorPose ? .82 : 1.1;
         horizontal = melt.x > .3 || cat.art.rolling > .015;
         if (lie.x < .02) {
           state.lying = null;

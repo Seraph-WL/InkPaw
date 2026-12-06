@@ -92,10 +92,38 @@ const CatProfiles = (() => {
     linuGold:issue94('狸奴 2',['#54390c','#7b5e2e','#180f01','#30220a','#30220a','#180f01','#84673d','#67372a','#876b3e','#5f3e19','#e3b920','#e3b920','#150e0a'],
       ['stripes','bib','points','inner','face','shaded']),
   };
+  const inkPaw={tuxedo:1,tabby:'#201721',inkPaw:1, cheek:0, fur:'#222229', light:'#fff9ed', paw:'#fff9ed',
+      ink:'#16161b', nose:'#282126', mouth:'#876e66', eye:'olive', lid:'#b9ae59',
+      inner:'#99838a', ears:0.77, rim:'#f8f4e9', arm:'#a69b90', whisker:'#ede9da'};
+  function presetFit(look,id,c,baseLook) {
+    const savedPreset=look.coat==='custom'&&baseLook;
+    const alteredMarks=savedPreset&&['calico','points','tuxedo','van','spots','socks','tipping','ragdollV','inkPaw','striped'].some(k=>!!c[k]!==!!baseLook[k]);
+    const editedPattern=look.pattern!=='auto' && (look.pattern==='tabby')!==!!baseLook?.striped;
+    const editedHair=look.hair!=='auto' && (look.hair==='long')!==!!(baseLook?.long||id==='maine');
+    const ownDrawing=savedPreset&&(c.parts?.length||alteredMarks||['point','patchA','patchB','inner','light','nose','tabby'].some(k=>c[k]&&baseLook[k]&&c[k]!==baseLook[k]));
+    const shapeRatio={};
+    if(savedPreset)for(const key of ['head','girth','ears','eyes','tail']){
+      const baseline=(key==='ears'?baseLook.ears??baseLook.shape?.ears:baseLook.shape?.[key])??1;
+      const value=(key==='ears'?c.ears??c.shape?.ears:c.shape?.[key])??1;
+      shapeRatio[key]=value/baseline;
+    }
+    const editedShape=Object.values(shapeRatio).some(r=>Math.abs(r-1)>.0001);
+    return {matches:!ownDrawing&&!editedShape&&!editedHair&&!editedPattern, editedShape,shapeRatio};
+  }
+  function usesInkPaw(look) {
+    if(look.coat && look.coat!=='inkpaw' && look.coat!=='custom')return false;
+    if(look.coat!=='custom')return presetFit(look,'inkpaw',inkPaw,inkPaw).matches;
+    const custom=look.custom;
+    if(!custom?.definition)return false;
+    const base=asLook(custom.definition);
+    const c={...base,...custom,tabby:custom.stripe||base.tabby};
+    if((c.silhouette||c.inkPaw&&'inkpaw')!=='inkpaw')return false;
+    return presetFit(look,'inkpaw',c,inkPaw).matches;
+  }
   function speciesOf(prefs){
     if(prefs?.coat!=='custom')return modelSpecies[prefs?.coat]||'cat';
     const def=prefs.custom?.definition||prefs.custom;
     return species.includes(def?.species)?def.species:modelSpecies[def?.silhouette]||'cat';
   }
-  return {availableCoat,speciesOf,clean,asLook,fromLook,ranges,presets,anchors,geometry,species,names,trimName,defaultName,translatedName,fileStem};
+  return {inkPaw,presetFit,usesInkPaw,availableCoat,speciesOf,clean,asLook,fromLook,ranges,presets,anchors,geometry,species,names,trimName,defaultName,translatedName,fileStem};
 })();

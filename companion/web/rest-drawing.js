@@ -3,7 +3,7 @@
 'use strict';
 (()=>{
   const {V,clamp,smooth}=K;
-  K.hasRestDrawing=id=>Object.hasOwn(window.PET_ART||{},id)&&(id==='spaniel'||CatProfiles.speciesOf({coat:id})==='cat');
+  K.hasRestDrawing=id=>id!=='inkpaw'&&Object.hasOwn(window.PET_ART||{},id)&&(id==='spaniel'||CatProfiles.speciesOf({coat:id})==='cat');
   K.createRestDrawing=(c,id,images,h)=>{
     const [painting,sheet]=images,{stage,box,pins,pose:d}=sheet.poseRegistration,unit=d.width/720;
     const group=new THREE.Group();group.matrixAutoUpdate=false;c.mesh.add(group);

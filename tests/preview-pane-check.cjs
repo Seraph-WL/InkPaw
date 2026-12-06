@@ -7,7 +7,7 @@ const fixture=`<!doctype html><meta charset=utf-8><meta http-equiv="Content-Secu
 <style>#scene-mount,iframe{width:300px;height:307px;border:0}</style>
 <input id=focus-test><button id=preview-toggle><i></i><span class=toggle-label></span></button><div id=desk-preview><div id=scene-mount></div>
 <button data-test=drink data-animal=both>drink</button><button data-preview-action=typing>typing</button><button data-preview-action=pet>pet</button><button data-preview-action=curious>curious</button><button data-preview-action=push>push</button><button data-preview-action=yawn>yawn</button><button data-preview-action=turnaround>turn</button></div>
-<script src="preview-pane.js"></script>`;
+<script src="cat-profiles.js"></script><script src="preview-pane.js"></script>`;
 
 async function check(browser,dir,windows) {
   const context=await browser.newContext({viewport:{width:1040,height:850}});
