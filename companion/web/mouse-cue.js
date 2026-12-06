@@ -70,7 +70,10 @@ K.createMouseCue = function(parent) {
       point.copy(parent.position).project(camera);
       const mx=(width+4)/innerWidth, my=(height+4)/innerHeight;
       point.x=K.clamp(point.x,-1+mx,1-mx);
-      point.y=K.clamp(point.y+(.20*pxPerUnit+height/2+2)*2/innerHeight,-1+my,1-my);
+      // In the seated InkPaw pose the wrist approaches from above. Place the
+      // label below the mouse so its silhouette and contact remain visible.
+      const side=K.cat?.art?.id==='inkpaw' && K.cat.art.mesh?.visible?-1:1;
+      point.y=K.clamp(point.y+side*(.20*pxPerUnit+height/2+2)*2/innerHeight,-1+my,1-my);
       sprite.position.copy(point.unproject(camera)).sub(parent.position);
     }
   };

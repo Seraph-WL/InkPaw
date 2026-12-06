@@ -28,7 +28,22 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           const hd=(uv.getX(i)-hipUV[0]+.18)**2+(1-uv.getY(i)-hipUV[1]+.018)**2;
           if(hd<heelNearest){heelNearest=hd;heelVertex=i;}
         }
-        const sample=()=>({heel:px(art.localToWorld(K.V().fromBufferAttribute(pos,heelVertex))),hip:px(art.localToWorld(K.V().fromBufferAttribute(pos,hipVertex))),shoulder:px(hand.getWorldPosition(K.V())),hand:tip(hand),anchor:tip(brace),mouse:px(K.mouseProp.top(K.V()))});
+        const bind = coat==='inkpaw' && K.inkpawReachAsset.legs.map(leg=>{
+          const [shoulder,elbow,wrist]=leg.joints.map(p=>K.V(...p));
+          return [shoulder.distanceTo(elbow),elbow.distanceTo(wrist)];
+        });
+        let rigFrames=0,maxBoneError=0;
+        function checkBones(){
+          if(!bind)return;
+          for(const [side,limb] of [hand,brace].entries()){
+            const joints=limb.userData.reachJoints;
+            if(!joints)continue;
+            rigFrames++;
+            for(let i=0;i<2;i++)
+              maxBoneError=Math.max(maxBoneError,Math.abs(joints[i].distanceTo(joints[i+1])-bind[side][i]));
+          }
+        }
+        const sample=()=>{checkBones();return {heel:px(art.localToWorld(K.V().fromBufferAttribute(pos,heelVertex))),hip:px(art.localToWorld(K.V().fromBufferAttribute(pos,hipVertex))),shoulder:px(hand.getWorldPosition(K.V())),hand:tip(hand),anchor:tip(brace),mouse:px(K.mouseProp.top(K.V()))};};
         const rest=sample();
         cat.mouseMove(-220,-35);cat.mouseButton(true,0);
         const f=[rest];
@@ -61,7 +76,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           const chord=hold.hand.clone().sub(rest.hand),u=frame.hand.clone().sub(rest.hand).dot(chord)/chord.lengthSq();
           return rest.hand.y+chord.y*u-frame.hand.y;
         }));
-        return {peak,hipFollow,shoulderFollow,farGap:far.hand.distanceTo(far.mouse),body:rest.shoulder.x-hold.shoulder.x,lead:rest.shoulder.x-f[3].shoulder.x,
+        return {rigFrames,maxBoneError,peak,hipFollow,shoulderFollow,farGap:far.hand.distanceTo(far.mouse),body:rest.shoulder.x-hold.shoulder.x,lead:rest.shoulder.x-f[3].shoulder.x,
           pawEarly:rest.hand.distanceTo(f[3].hand),holding:hold.hand.distanceTo(hold.mouse),
           braceStep:rest.anchor.x-hold.anchor.x,braceLift:rest.anchor.y-Math.min(...f.map(s=>s.anchor.y)),
           heelDrift:Math.max(hold.heel.distanceTo(far.heel),hold.heel.distanceTo(dragEnd.heel)),braceDrift:hold.anchor.distanceTo(far.anchor),braceReturn:returned.anchor.distanceTo(rest.anchor),arc:air,
@@ -70,6 +85,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           release:returned.hand.distanceTo(rest.hand),returnBody:returned.shoulder.distanceTo(rest.shoulder)};
       },coat);
       console.log(coat,JSON.stringify(r));
+      if(coat==='inkpaw')assert(r.rigFrames>=80 && r.maxBoneError<.0001,'Blender reach must preserve both bone lengths');
       assert(r.peak<1.25 && r.farGap<2,coat+' exceeded its seated reach at the far corner');
       assert(r.hipFollow>8 && r.hipFollow<r.shoulderFollow && r.shoulderFollow>28,coat+' hips did not carry the shoulder');
       assert(r.body>12 && r.lead>r.pawEarly && r.arc>3,coat+' reaches with no weight transfer or lift');

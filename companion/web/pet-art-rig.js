@@ -1002,6 +1002,7 @@ ${paintCheeks}
     function remove(){
       restoreWear();
       if(current){
+        current.blenderReach?.dispose();
         clearTimeout(current.unloadRest);current.mesh.parent?.remove(current.mesh);current.whiskers?.dispose();current.drawing?.dispose();current.flank?.dispose();current.turn?.dispose();
         for(const part of current.parts){
           part.mesh.geometry.dispose();
@@ -1070,6 +1071,7 @@ ${paintCheeks}
       pending=fetchArt(id).then(image=>{
         if(n!==serial||disposed)return;
         current=meshFor(image,manifest[id],lookState.species);
+        if(id==='inkpaw')current.blenderReach=K.makeInkPawReach(current);
         (current.full?body:head).add(current.mesh);original.visible=false;onVisible(true,current.attachmentAnchors,current.full);colors(); align(current,0,0);
         window.dispatchEvent(new Event('inkpaw-desk-art'));
       }).catch(()=>{if(n===serial)remove();}).finally(()=>{if(n===serial)pending=null;});
@@ -1538,6 +1540,11 @@ ${paintCheeks}
       }
       align(c,sleep,lie);
       if(felineEars)posePropReach(c,paws.L.onMouse && lie<.025,cupPaw,lyingCat,headYaw,breathe,t,dt);
+      let usingReach=false;
+      if(c.blenderReach){
+        projectContact(K.mouseProp.top(diff),c.mesh,.15,coords);
+        usingReach=c.blenderReach.update(paws.L.onMouse,coords,dt,lie>.025||!!cupPaw||!!c.turn?.root.visible);
+      }
       if(c.full&&c.species==='cat'&&!c.restImage)restFlank(c,lie,t,sleep,cross,lift,space);
       if(whale){
         c.fins.forEach((fin,i)=>{
@@ -1636,6 +1643,14 @@ ${paintCheeks}
           part.mesh.visible=opacity>.001;
         }
         if(part.foreleg){
+          if(usingReach && !paws[c.fins[i].side].key){
+            c.blenderReach.draw(i,part);
+            const opacity=Math.max(part.mesh.material.uniforms.opacity.value,c.blenderReach.weight);
+            u.displacement.value.setComponent(i,opacity);
+            part.mesh.material.uniforms.opacity.value=opacity;part.mesh.visible=opacity>.001;
+            return;
+          }
+          c.blenderReach?.restore(i);
           bendForeleg(part,d);
           return;
         }
