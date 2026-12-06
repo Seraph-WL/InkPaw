@@ -253,7 +253,7 @@
         } else if (verb === 'use' && (stock ? stock.bought > stock.used && revision === String(stock.used)
           : item.category === 'toy' && owns && revision === undefined)) {
           if (stock) { stock.used++; this.tick(true); }
-          if(stock && K.hasRestDrawing?.(K.cat.art.id))K.shopItems?.clearUse();
+          if(stock && K.cat?.art?.hasFloorPose)K.shopItems?.clearUse();
           else K.shopItems?.use(id);
           K.reactToItem?.((stock ? 'food:' : 'play:') + id);
           outcome = { verb, id };

@@ -1,0 +1,157 @@
+{
+  "typing": {
+    "lengthError": 1.2212453270876722e-15,
+    "angleMin": 93.26834086642,
+    "angleMax": 151.855232202447,
+    "extension": 0.9700000000000004,
+    "contactError": 4.6246984779682134e-08,
+    "mouseError": 4.624698481011657e-08,
+    "visibleForearmPx": [
+      [
+        47.49138609746268,
+        48.61510853442029
+      ],
+      [
+        47.48924955794087,
+        48.54621768635476
+      ]
+    ],
+    "crossings": 0,
+    "landings": [
+      [
+        "KeyQ",
+        2
+      ],
+      [
+        "KeyP",
+        2
+      ],
+      [
+        "Enter",
+        2
+      ],
+      [
+        "KeyZ",
+        2
+      ],
+      [
+        "Backspace",
+        2
+      ],
+      [
+        "F1",
+        2
+      ],
+      [
+        "Numpad1",
+        2
+      ],
+      [
+        "KeyA",
+        2
+      ],
+      [
+        "KeyL",
+        2
+      ],
+      [
+        "KeyS",
+        2
+      ],
+      [
+        "KeyK",
+        2
+      ],
+      [
+        "KeyD",
+        2
+      ],
+      [
+        "KeyJ",
+        2
+      ],
+      [
+        "KeyQ",
+        2
+      ],
+      [
+        "KeyP",
+        2
+      ],
+      [
+        "KeyZ",
+        2
+      ],
+      [
+        "Slash",
+        2
+      ],
+      [
+        "KeyE",
+        2
+      ],
+      [
+        "KeyI",
+        2
+      ],
+      [
+        "KeyR",
+        2
+      ],
+      [
+        "KeyU",
+        2
+      ],
+      [
+        "KeyT",
+        2
+      ],
+      [
+        "KeyY",
+        2
+      ],
+      [
+        "KeyK",
+        2
+      ],
+      [
+        "KeyJ",
+        2
+      ]
+    ],
+    "syncErrors": 0,
+    "releaseFrames": 15,
+    "chordFrames": [
+      0,
+      0
+    ],
+    "heldSamples": 97
+  },
+  "chords": {
+    "lengthError": 1.0547118733938987e-15,
+    "angleMin": 40.31655552690062,
+    "angleMax": 151.85523220244693,
+    "extension": 0.9700000000000008,
+    "contactError": 4.62469848855619e-08,
+    "mouseError": 0,
+    "visibleForearmPx": [
+      [
+        47.48424045010379,
+        48.55206132338316
+      ],
+      [
+        47.48924403207274,
+        48.576553757998965
+      ]
+    ],
+    "crossings": 0,
+    "landings": [],
+    "syncErrors": 0,
+    "releaseFrames": 0,
+    "chordFrames": [
+      21,
+      36
+    ],
+    "heldSamples": 1916
+  }
+}

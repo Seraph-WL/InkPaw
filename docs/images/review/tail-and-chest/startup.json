@@ -1,0 +1,42 @@
+{
+  "before": {
+    "runs": [
+      {
+        "timeMs": 2269.7999999523163,
+        "triangles": 22667,
+        "calls": 62
+      },
+      {
+        "timeMs": 2139.7000000476837,
+        "triangles": 22667,
+        "calls": 62
+      },
+      {
+        "timeMs": 2117.3000000715256,
+        "triangles": 22667,
+        "calls": 62
+      }
+    ],
+    "petArtBytes": 37427515
+  },
+  "after": {
+    "runs": [
+      {
+        "timeMs": 2155,
+        "triangles": 22715,
+        "calls": 62
+      },
+      {
+        "timeMs": 2212.100000023842,
+        "triangles": 22715,
+        "calls": 62
+      },
+      {
+        "timeMs": 2513.600000023842,
+        "triangles": 22715,
+        "calls": 62
+      }
+    ],
+    "petArtBytes": 37438251
+  }
+}

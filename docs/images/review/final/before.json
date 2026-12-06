@@ -1,0 +1,20 @@
+{
+  "runs": [
+    {
+      "timeMs": 2432.899999976158,
+      "triangles": 272219,
+      "calls": 62
+    },
+    {
+      "timeMs": 2457.2000000476837,
+      "triangles": 272219,
+      "calls": 62
+    },
+    {
+      "timeMs": 2481.5,
+      "triangles": 272219,
+      "calls": 62
+    }
+  ],
+  "petArtBytes": 47380117
+}

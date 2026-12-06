@@ -1,5 +1,5 @@
 // Local WebGL pixel tests for the breed paintings and their interaction with the live pose.
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
 const path=require('node:path'),assert=require('node:assert/strict'),fs=require('node:fs');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -36,9 +36,11 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
         const art=pixels();mesh.visible=false;changes[id]=compare(art,pixels());mesh.visible=true;
         
         const part=name=>mesh.getObjectByName(name);
-        const contact=(key,name)=>{
+        const contact=(key)=>{
           cat.key(key,true);cat.step(.28);
-          const limb=part(name),tip=limb.localToWorld(limb.userData.tip.clone()).project(camera);
+          const paws=cat.inspect().paws;
+          const limb=part(key==='Space'?'paintedTail':paws.L.key===key?'paintedFin0':'paintedFin1');
+          const tip=limb.localToWorld(limb.userData.tip.clone()).project(camera);
           const cap=K.keyboard.keyTop(K.keyboard.resolve(key),K.V()).project(camera);
           const miss=Math.hypot((tip.x-cap.x)*innerWidth/2,(tip.y-cap.y)*innerHeight/2);
           check(miss<3.5,id+' '+key+' 爪或尾尖离键帽 '+miss.toFixed(1)+'px');cat.key(key,false);cat.step(.32);
@@ -54,7 +56,7 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
         looks[id]={roll,ear:near,stroke:K.cat.head.rotation.z};
         check(K.cat.art.mesh.material.uniforms.poseL.value.z>.85,'抚摸没有闭眼 '+id);
         cat.pet(false);cat.reset();cat.step(.35);
-        contact('KeyA','paintedFin1');contact('KeyL','paintedFin0');contact('Space','paintedTail');
+        contact('KeyA');contact('KeyL');contact('Space');
         cat.key('KeyA',true);cat.step(.28);keep(id,'reach');cat.key('KeyA',false);
         cat.key('Space',true);cat.step(.26);keep(id,'space');cat.key('Space',false);
         check(texture.version===version,'动作期间重刷了毛色贴图 '+id);

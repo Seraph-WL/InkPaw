@@ -1,4 +1,4 @@
-// swift tests/pet-art-wk.swift companion/web/index.html
+// tests/run-wk-scene.sh tests/pet-art-wk.swift companion/web/index.html
 import Cocoa
 import WebKit
 
@@ -6,7 +6,7 @@ enum ArtCheck: Error { case failed(String) }
 
 @MainActor func run() async throws {
     let url = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
-    let config = WKWebViewConfiguration()
+    let config = ModelResource.configuration(webDirectory: url.deletingLastPathComponent())
     config.websiteDataStore = .nonPersistent()
     let window = NSPanel(contentRect: NSRect(x: 35, y: 35, width: 360, height: 368), styleMask: [.borderless,.nonactivatingPanel], backing: .buffered, defer: false)
     let view = WKWebView(frame: window.contentView!.bounds, configuration: config)
@@ -28,7 +28,7 @@ enum ArtCheck: Error { case failed(String) }
         }
         throw ArtCheck.failed(label)
     }
-    try await waitFor("typeof K!=='undefined' && K.cat?.art?.id==='inkpaw'", "local-file artwork")
+    try await waitFor("typeof K!=='undefined' && K.cat?.art?.mesh?.name==='InkPawFullFigure'", "local-file artwork")
     let cats = ["black","tuxedo","orange","grey","white","calico","siamese","ragdoll","devon","silver","lihua","linuBrown","linuGold","golden","shaded","maine"]
     for id in cats + ["spaniel","deepseekChan"] {
         _ = try await js("cat.options({coat:'\(id)',privacy:true,festival:false});1")

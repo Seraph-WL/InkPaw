@@ -2,9 +2,19 @@
 
 墨爪是一只坐在键盘后面的黑白桌宠。你按下哪个键，它就伸爪拍哪颗键帽，按空格时改用尾巴。移动鼠标，它会转头追着指针看，把爪子搭到小鼠标上。桌宠使用本地插画，支持 macOS 和 Windows。
 
-![墨爪在当前开发版中伸爪按键](docs/images/inkpaw.png)
+![墨爪伸爪按键的插画](docs/images/inkpaw.png)
 
-当前开发版为 `0.9.0-dev.43`，首个正式版计划为 `1.0.0`。
+当前开发版为 `0.9.0-dev.44`，首个正式版计划为 `1.0.0`。墨爪使用全身 Blender 骨骼模型，运行时从本机加载。
+
+可以在 Blender 中打开[墨爪源模型](assets/blender/inkpaw-full.blend)调整网格、骨骼、表情和贴图。桌宠使用[导出的 GLB](companion/web/pet-art/inkpaw-full.glb)。选择墨爪时才读取这个二进制文件。重新导出后，运行 `python3 tests/full-figure-review/check-export.py` 检查面数、骨骼、表情与内嵌的 1024 × 1024 贴图。
+
+选中墨爪后，打开「设置 → 习性与提醒 → 试试看」，可以让它侧耳倾听、抬起左爪、抬头仰望或卷尾轻摆。打字会打断演示，前爪接着去落键。[桌宠动作录像](docs/images/review/volume/desktop-actions.mp4)
+
+建模沿用原画正面，侧面与背面参考[三视图](assets/pose-sources/inkpaw-turnaround.png)。打开源模型，在大纲视图中显示 `Model guides • front, side, back` 集合即可对齐参考。四个动作保存在 Blender 的 Action Editor 中。要把动作修改保留到下次构建，请编辑[动作关键帧](tools/inkpaw_actions.py)并运行[模型构建脚本](tools/build-inkpaw-full.py)。它会重新生成源模型，把同一套动作写入 GLB 骨架的 `inkpawActions` 属性，供桌宠和设置预览播放。
+
+浏览器调试可在仓库根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1 --directory companion/web`，然后打开 `http://127.0.0.1:8000/index.html?dev`。macOS 面板和设置预览由 WKURLSchemeHandler 读取包内唯一的 GLB，Windows 使用应用自身的资源地址。独立 WebKit 性能探针可用 `tests/run-wk-scene.sh tests/desk-perf-wk.swift companion/web/index.html` 启动。
+
+其他使用 Playwright 的本地录制脚本可在单独的 Node 进程使用 `NODE_OPTIONS="--require=$PWD/tests/chromium-file-scene.cjs"`。测试适配器仅向本地页面提供当前模型文件。`PLAYWRIGHT_MODULE` 可指定录制脚本使用的 Playwright 安装，`INKPAW_TEST_WEB` 可指向待测版本的 `companion/web`。
 
 ## 第一次使用
 
@@ -33,7 +43,7 @@
 
 ## 从源码构建
 
-- **macOS 通用包。** 安装 Xcode 命令行工具、OpenSSL 和 rcodesign，在仓库根目录运行 `./build-mac.sh`。默认本地签名密钥保存在用户目录 `~/Library/Application Support/InkPawBuild/`。
+- **macOS 通用包。** 安装 Xcode 命令行工具、OpenSSL 和 rcodesign，在仓库根目录运行 `./build-mac.sh`。本机预览运行 `./build-mac.sh --preview`，然后打开 `build/review/墨爪键盘猫.app`。预览和通用包共用签名身份，以便系统在更新后识别原有的输入监控授权。默认本地签名密钥保存在用户目录 `~/Library/Application Support/InkPawBuild/`。
 - **Windows x64 包。** 在 Mac 上安装 Rust 的 `x86_64-pc-windows-gnu` 目标，将 llvm-mingw 的 `x86_64-w64-mingw32` 工具加入 PATH，再运行 `./build-windows.sh`。两个平台的开发包均输出到 `build/development/`。
 - **验证。** `./tests/check-mac.sh` 检查 Mac 原生窗口与穿透。`node tests/scene-check.cjs` 检查键位落爪、唤醒、摸头等场景交互；需要 Playwright 和 Chromium，可通过 `PLAYWRIGHT_MODULE` 与 `CHROME_PATH` 指定安装位置。Windows 的全局输入与窗口行为仍待真机验证。
 

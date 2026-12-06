@@ -125,11 +125,9 @@ K.createPawTravel = function createPawTravel({state, options, springs, restMotio
       paw.pos.lerpVectors(paw.from, target, glide(u));
       // A quick lift puts the apex before the midway point of the traverse.
       paw.pos.y += height * 6.75 * u * (1 - u) ** 2;
-    } else if (paw.down) {
+    } else {
       target.y -= .05 * glide((age - paw.dur) / .035);
       paw.pos.copy(target);
-    } else {
-      paw.pos.lerp(target, follow(30, dt));
     }
     paw.spring.x.copy(paw.pos);
     if (dt > 0) paw.spring.v.subVectors(paw.pos, paw.last).multiplyScalar(.5 / dt);
@@ -139,7 +137,7 @@ K.createPawTravel = function createPawTravel({state, options, springs, restMotio
   function updatePaw(name, paw, t, dt) {
     paw.onMouse = false;
     const age = t - paw.t0;
-    if (paw.key && (paw.down || age < paw.dur + .06)) {
+    if (paw.key && paw.down) {
       followKey(paw, age, dt);
       return;
     }
@@ -159,15 +157,15 @@ K.createPawTravel = function createPawTravel({state, options, springs, restMotio
         mouseProp.top(target);
         paw.onMouse = true;
         frequency = state.mouseDown || t - state.lastMouse < .05 ? 9 : 6;
-      } else if (paw.key && age < .45) {
-        keyboard.keyTop(paw.key, target).y += .13;
-        frequency = 5;
-      } else if (t - state.lastKey < 1.2) {
-        cat.attach(local.set(paw.side * .36, .4, .49), target);
-        frequency = 3.6;
       } else {
         restPaw(paw, target);
         frequency = 2.4;
+        if (paw.key) {
+          const u = unit((t - paw.releasedAt) / .38);
+          target.lerpVectors(paw.from,target,glide(u));
+          target.y += .065 * Math.sin(Math.PI * u);
+          frequency = 6;
+        }
       }
     }
     paw.spring.hz = frequency;

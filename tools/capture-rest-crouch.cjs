@@ -24,7 +24,9 @@ const root=path.resolve(__dirname,'..');
         const pixel=p=>{p.project(K.camera);return [(1+p.x)*164,(1-p.y)*167];};
         const art=K.cat.art,prep=art.prepareRest,target=art.restPaw;
         art.prepareRest=()=>null;art.restPaw=(i,out)=>world(...paws[i],out);
-        cat.step(.7);cat.test('board');cat.step(.54);
+        cat.step(.7);
+        // Inkpaw folds its forelegs from their seated contacts.
+        if(coat!=='inkpaw'){cat.test('board');cat.step(.54);}
         art.prepareRest=prep;art.restPaw=target;
         const model=art.mesh,scene=new THREE.Scene();
         const dog=K.cat.species==='dog';

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {chromium} = require('./chromium-file-scene.cjs');
 
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH,
@@ -17,7 +17,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           cat.freeze();cat.reset();cat.options({coat,blush:true,privacy:true,festival:false,wardrobe:'none',
             collar:'none',persist:false,deskKit:{layout:'108'},tune:{nightOn:false}});
           await K.cat.art.pending;cat.state.nextAct=cat.state.nextBlink=cat.state.nextTwitch=Infinity;cat.step(.7);
-          const mesh=K.cat.art.mesh, meta=PET_ART[coat],u=mesh.material.uniforms;
+          const mesh=K.cat.art.mesh, meta=PET_ART[coat],solid=coat==='inkpaw';
           const board=K.keyboard;
           const project=v=>{v.project(K.camera);return new THREE.Vector2((1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2);};
           const at=(x,y)=>{const grid=mesh.geometry.parameters;
@@ -31,9 +31,23 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
             g.drawImage(K.renderer.domElement,0,0,canvas.width,canvas.height);
             return g.getImageData(0,0,canvas.width,canvas.height).data;
           }
-          const painted=pixels(),strength=u.blush.value;u.blush.value=0;const bare=pixels();u.blush.value=strength;
+          const painted=pixels();
+          let bare;
+          if(solid){
+            cat.options({blush:false});cat.step(1/60);bare=pixels();
+          }else{
+            const blush=mesh.material.uniforms.blush,strength=blush.value;
+            blush.value=0;bare=pixels();blush.value=strength;
+          }
           const cheek=meta.eyes.map(([x,y,rx,ry],i)=>{
-            const pt=at(x+(i?1:-1)*rx*.87,y+ry*1.40);let changed=0;
+            let pt;
+            if(solid){
+              const eye=project(mesh.getObjectByName('Mark.Eyes').getWorldPosition(K.V()));
+              const ear=project(mesh.getObjectByName('Ear.'+(i?'L':'R')).getWorldPosition(K.V()));
+              const mouth=project(mesh.getObjectByName('Mark.Mouth').getWorldPosition(K.V()));
+              pt=new THREE.Vector2(ear.x,.4*eye.y+.6*mouth.y);
+            }else pt=at(x+(i?1:-1)*rx*.87,y+ry*1.40);
+            let changed=0;
             for(let j=0;j<bare.length;j+=4){
               if(Math.hypot(j/4%innerWidth-pt.x,Math.floor(j/4/innerWidth)-pt.y)>innerWidth*.05)continue;
               if(painted[j]-painted[j+1]>28 && Math.abs(painted[j+1]-bare[j+1])+Math.abs(painted[j]-bare[j])>35)changed++;
@@ -41,7 +55,8 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
             return changed;
           });
           const arm=i=>mesh.getObjectByName('paintedFin'+i);
-          const pad=i=>project(arm(i).localToWorld(arm(i).userData.tip.clone()));
+          const toe=i=>mesh.getObjectByName('ToeContact.'+(i?'L':'R'));
+          const pad=i=>project(solid?toe(i).getWorldPosition(K.V()):arm(i).localToWorld(arm(i).userData.tip.clone()));
           const edge={};
           for(const key of ['Escape','ControlLeft','NumpadEnter','Numpad0']){
             cat.key(key,true);cat.step(.28);const dest=project(board.keyTop(board.resolve(key),K.V()));
@@ -61,8 +76,9 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           const steps=[[],[]];let supported=0;
           for(let j=0;j<30;j++){
             cat.step(1/30);
-            const feet=steps.map((row,i)=>{const foot=rig.getObjectByName('turnPad'+i).getWorldPosition(K.V());
-              const h=foot.y-board.group.position.y;row.push(h);return h;});
+            const feet=steps.map((row,i)=>{const foot=(solid?toe(i):rig.getObjectByName('turnPad'+i)).getWorldPosition(K.V());
+              const floor=solid?board.surfaceAt(foot.x,foot.z):board.group.position.y;
+              const h=foot.y-floor;row.push(h);return solid?Math.abs(h):h;});
             if(Math.min(...feet)<.038)supported++;
           }
           return {cheek,edge,toys,supported,swing:steps.map(row=>Math.max(...row)-Math.min(...row))};
@@ -91,7 +107,10 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           return n;};
         cat.options({wardrobe:'apron'});cat.step(.12);
         const jaw=K.V();art.mouthPosition(jaw);
-        const lip=project(jaw),feet=[0,1].map(i=>project(art.restPaw(i,K.V()))),between=feet[0].add(feet[1]).multiplyScalar(.5);
+        const lip=project(jaw);
+        const feet=[0,1].map(i=>project(coat==='inkpaw'
+          ?art.mesh.getObjectByName('ToeContact.'+(i?'L':'R')).getWorldPosition(K.V()):art.restPaw(i,K.V())));
+        const between=feet[0].add(feet[1]).multiplyScalar(.5);
         const chest=project(K.shopItems.outfitAnchor.getWorldPosition(K.V())),apron=area(K.shopItems.outfitAnchor);
         cat.options({wardrobe:'plaid'});cat.step(.1);const collar=area(K.cat.body.getObjectByName('petCollar'));
         cat.options({wardrobe:'sakura'});cat.step(.1);const clip=K.cat.head.children.find(o=>o.visible&&o.userData.wearable);

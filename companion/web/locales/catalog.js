@@ -89,6 +89,10 @@ globalThis.InkPawCatalog = `
 当前桌宠|Current pet|現在のペット
 摸摸头|Pet|なでる
 转身|Turn around|振り向く
+侧耳倾听|Listen closely|耳を澄ます
+抬起左爪|Lift left paw|左の前足を上げる
+抬头仰望|Look up|見上げる
+卷尾轻摆|Sweep tail|しっぽを揺らす
 快打|Type fast|速く打つ
 晃鼠标|Wiggle mouse|マウスを振る
 桌宠快捷设置|Quick controls|クイック設定

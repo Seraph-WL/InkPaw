@@ -1,0 +1,970 @@
+// Full-volume Blender character, shared by the panel, wardrobe preview and capture views.
+'use strict';
+(() => {
+  const {V,clamp,smooth,mix} = K;
+  const Q = () => new THREE.Quaternion();
+  const m4 = () => new THREE.Matrix4();
+  const upright = V(0,1,0);
+  async function loadFigure() {
+    const url = window.inkPawModelURL || 'pet-art/inkpaw-full.glb';
+    const bytes = await new Promise((resolve,reject)=>{
+      // Read the binary directly. Chromium's isolated file fixtures use local XHR.
+      const request = new XMLHttpRequest();
+      request.open('GET', url);
+      request.responseType = 'arraybuffer';
+      request.onload = ()=>request.response?.byteLength && (request.status === 0 || request.status === 200)
+        ? resolve(request.response) : reject(new Error('InkPaw GLB status '+request.status));
+      request.onerror = ()=>reject(new Error('Could not read '+url));
+      request.send();
+    });
+    const loader = new THREE.GLTFLoader();
+    // The atlas is an embedded PNG. Image elements can read its local blob under
+    // the panel's img-src policy, including on WebKit versions without ImageBitmap.
+    loader.register(parser => {
+      parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+      return {name:'InkPawEmbeddedAtlas'};
+    });
+    return new Promise((resolve,reject)=>loader.parse(bytes,'',gltf=>resolve(gltf.scene),reject));
+  }
+
+  function buildFigure(scene,body,hats,collar) {
+    const root = new THREE.Group();
+    root.name='InkPawFullFigure';
+    root.add(scene);
+    root.updateMatrixWorld(true);
+    const nodes=new Map(), bones=[], surfaces=[], textures=new Set();
+    scene.traverse(o=>{
+      if(o.userData.name)o.name=o.userData.name;
+
+      if(o.isBone)bones.push(o);
+      if(o.isMesh)surfaces.push(o);
+    });
+    const boneNames=new Set(bones.map(b=>b.name));
+    scene.traverse(o=>{
+      if(o.isMesh && boneNames.has(o.name))o.name+=' Mesh';
+      nodes.set(o.name,o);
+    });
+    const req=name=>{
+      const node=nodes.get(name);
+      if(!node)throw Error('Missing InkPaw rig node '+name);
+      return node;
+    };
+    const original=new Map(bones.map(b=>[b,{p:b.position.clone(),q:b.quaternion.clone(),
+      world:b.getWorldQuaternion(Q()),at:b.getWorldPosition(V())}]));
+    for(const mesh of surfaces){
+      mesh.frustumCulled=false;
+      const geo=mesh.geometry;
+      geo.boundingBox=null;
+      geo.computeBoundingSphere();
+      geo.boundingSphere.radius+=3; // r128 otherwise rejects ray hits outside the bind silhouette.
+      for(const mat of [].concat(mesh.material)){
+        for(const texture of [mat.map,mat.emissiveMap])if(texture){texture.encoding=THREE.LinearEncoding;textures.add(texture);}
+        mat.needsUpdate=true;
+      }
+    }
+    const rig=req('InkPawRig');
+    const disposeOutline=K.figureOutline(rig,surfaces);
+    const gestures=new Map(Object.entries(rig.userData.inkpawActions||{}).map(([name,clip])=>[
+      name,{duration:clip.duration,tracks:Object.entries(clip.tracks).map(([joint,track])=>({
+        bone:req(joint),axis:V().fromArray(track.axis),angle:track.angle,beats:track.beats
+      }))}
+    ]));
+    const gestureStart=Q(),gestureEnd=Q(),gestureRotation=Q(),gestureScale=V();
+    let previousGesture=null;
+    const outgoing=new Map();
+    function beginGestureFrame(f){
+      const act=f.state.act;
+      const clip=gestures.get(act?.kind);
+      if(!clip || f.paws.L.down || f.paws.R.down || f.state.mouseDown || f.lie>=.03){
+        previousGesture=null;outgoing.clear();return null;
+      }
+      if(act!==previousGesture && previousGesture){
+        // Capture the displayed pose before resetting the rig. A second switch
+        // during this fade includes the joints still returning from the first.
+        for(const {bone} of gestures.get(previousGesture.kind).tracks){
+          if(!outgoing.has(bone))outgoing.set(bone,{position:V(),rotation:Q()});
+        }
+        for(const [bone,from] of outgoing){
+          if(bone.matrixAutoUpdate)bone.updateMatrix();
+          bone.matrix.decompose(from.position,from.rotation,gestureScale);
+        }
+      }
+      previousGesture=act;
+      return clip;
+    }
+    function applyGesture(clip,act,t){
+      const age=t-act.t0;
+      const weight=smooth(0,.15,age)*smooth(0,.15,clip.duration-age);
+      for(const {bone,axis,angle,beats} of clip.tracks){
+        let i=0;
+        while(i+4<beats.length && age>beats[i+2])i+=2;
+        const u=smooth(beats[i],beats[i+2],age);
+        gestureStart.setFromAxisAngle(axis,angle*beats[i+1]);
+        gestureEnd.setFromAxisAngle(axis,angle*beats[i+3]);
+        // Blender interpolates quaternion components before normalization.
+        gestureRotation.set(mix(gestureStart.x,gestureEnd.x,u),mix(gestureStart.y,gestureEnd.y,u),
+          mix(gestureStart.z,gestureEnd.z,u),mix(gestureStart.w,gestureEnd.w,u)).normalize();
+        if(!bone.matrixAutoUpdate){
+          // Crossfade the solved desk contact into the authored FK limb and back.
+          const rest=original.get(bone);
+          bone.matrix.decompose(bone.position,bone.quaternion,gestureScale);
+          bone.position.lerp(rest.p,weight);
+          bone.quaternion.slerp(gestureStart.copy(rest.q).multiply(gestureRotation),weight);
+          bone.matrixAutoUpdate=true;
+        }else bone.quaternion.multiply(gestureRotation);
+      }
+      const blend=smooth(0,.20,age);
+      if(blend===1)outgoing.clear();
+      for(const [bone,from] of outgoing){
+        // A returning foreleg already has a new contact solution in its matrix.
+        if(!bone.matrixAutoUpdate)bone.matrix.decompose(bone.position,bone.quaternion,gestureScale);
+        bone.matrixAutoUpdate=true;
+        bone.position.lerp(from.position,1-blend);
+        bone.quaternion.slerp(from.rotation,1-blend);
+      }
+    }
+    const pelvis=req('Pelvis'), spine=req('Spine'), chest=req('Chest'), neck=req('Neck'), head=req('Head');
+    const eyePin=req('Mark.Eyes'), mouth=req('Mark.Mouth'), crown=req('Mount.Crown'), band=req('Mount.Collar'), bib=req('Mount.Bib');
+    const tail=Array.from({length:5},(_,i)=>req('Tail.0'+(i+1))),tailTip=req('TailContact');
+    const limbs=['R','L'].map((side,i)=>{
+      const upper=req('ForeUpper.'+side),lower=req('ForeLower.'+side),paw=req('ForePaw.'+side),toe=req('ToeContact.'+side);
+      const sole=toe.getWorldPosition(V()),p=original.get(paw).at;
+      return {side:i?'R':'L',sign:i?1:-1,upper,lower,paw,toe,bind:sole,offset:sole.clone().sub(p),
+        lenA:original.get(upper).at.distanceTo(original.get(lower).at),lenB:original.get(lower).at.distanceTo(p),
+        keyLoad:0,padYaw:0,brace:0,goal:V(),home:V(),from:V(),last:V(),key:null,strikeTime:-Infinity,mode:'home',age:0};
+    });
+    const hindLimbs=['R','L'].map((side,i)=>{
+      const [upper,lower,paw]=['HindUpper','HindLower','HindPaw'].map(name=>req(name+'.'+side));
+      const thigh=original.get(upper).at,knee=original.get(lower).at,heel=original.get(paw).at;
+      return {upper,lower,paw,side:i?1:-1,a:thigh.distanceTo(knee),b:knee.distanceTo(heel)};
+    });
+    const zero=V(),p1=V(),p2=V(),p3=V(),dir=V(),pole=V(),elbow=V(),wrist=V(),shoulder=V();
+    const qa=Q(),qb=Q(),angles=new THREE.Euler(),matrix=m4(),inverse=m4(),rotation=Q(),scale=V(1,1,1);
+    const bindC=V().lerpVectors(limbs[0].bind,limbs[1].bind,.5);
+    const seat=V(.23-bindC.x,.022-bindC.y,.18-bindC.z);
+    // The feet brace on the lip of the enclosure behind the nearest key row.
+    const homePad=(limb,out)=>{
+      out.copy(limb.bind).add(seat);
+      if(K.keyboard.group.visible)K.keyboard.rearLip(out.x,out);
+      else out.y=.005;
+      return out;
+    };
+    const hatHomes=Object.values(hats).map(node=>({node,p:node.position.clone(),q:node.quaternion.clone(),s:node.scale.clone()}));
+    const collarHome={p:collar.position.clone(),q:collar.quaternion.clone(),s:collar.scale.clone()};
+    // Fit the red/blue/etc. strap to the full neck circumference. The sculpt's
+    // open front band and its other outfits keep their own geometry and mounts.
+    const [strap, bell] = collar.children;
+    const neckWear = new THREE.Group();
+    neckWear.name = 'InkPaw neckwear';
+    neckWear.quaternion.copy(original.get(neck).world).invert();
+    const loop = new THREE.CatmullRomCurve3(Array.from({length:40}, (_,i)=>{
+      const a = i/40 * Math.PI*2;
+      return V(.467*Math.sin(a),-.05-.027*Math.cos(a),.046+.354*Math.cos(a));
+    }),true);
+    const fullStrap = new THREE.Mesh(new THREE.TubeGeometry(loop,64,.023,10,true),strap.material);
+    const fullBell = bell.clone();
+    fullBell.visible=true;
+    neckWear.add(fullStrap,fullBell);
+    const earBones=['R','L'].map(s=>req('Ear.'+s));
+    const eyes=['R','L'].map(s=>req('Eye.'+s)), jaw=req('Mouth'), skull=req('Head Mesh');
+    // Apply blush in bind coordinates so it follows the cheeks through every pose.
+    // The depth gate keeps the same marks from appearing on the back of the head.
+    const cheekStrength={value:0};
+    skull.material=skull.material.clone();
+    skull.material.onBeforeCompile=shader=>{
+      shader.uniforms.cheekStrength=cheekStrength;
+      shader.vertexShader='varying vec3 cheekPosition;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\ncheekPosition=position;');
+      shader.fragmentShader='varying vec3 cheekPosition;\nuniform float cheekStrength;\n'+shader.fragmentShader.replace(
+        '#include <map_fragment>',`#include <map_fragment>
+          vec2 cheek=(vec2(abs(cheekPosition.x-.01),cheekPosition.y)-vec2(.27,1.78))/vec2(.113,.053);
+          float pigment=(1.-smoothstep(.42,1.,length(cheek)))*smoothstep(.08,.22,cheekPosition.z);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.51,.53),pigment*cheekStrength);`);
+    };
+    const irises=['R','L'].map(s=>req('Iris.'+s));
+    irises[1].material=irises[1].material.clone();
+    // The closed-eye keys collapse the irises to subpixel curves. Trace the
+    // folded lids on the same head surface so they remain legible on black fur.
+    const lids=eyes.map(eye=>{
+      const geometry=eye.geometry,position=geometry.attributes.position;
+      const blink=geometry.morphAttributes.position[eye.morphTargetDictionary.Blink];
+      const closed=[];
+      for(let i=0;i<position.count;i++){
+        const v=V().fromBufferAttribute(blink,i);
+        if(geometry.morphTargetsRelative)v.add(p1.fromBufferAttribute(position,i));
+        closed.push(v);
+      }
+      const box=new THREE.Box3().setFromPoints(closed);
+      const points=[];
+      for(let i=0;i<11;i++){
+        const t=i/10,x=mix(box.min.x,box.max.x,.10+.80*t);
+        const nearest=closed.reduce((a,b)=>Math.abs(a.x-x)<Math.abs(b.x-x)?a:b);
+        const v=nearest.clone();
+        v.y+=.015*Math.sin(Math.PI*t);
+        v.z+=.009;
+        points.push(head.worldToLocal(eye.localToWorld(v)));
+      }
+      const curve=new THREE.CatmullRomCurve3(points);
+      const material=new THREE.MeshBasicMaterial({color:0x584448,transparent:true,depthWrite:false});
+      const stroke=new THREE.Mesh(new THREE.TubeGeometry(curve,16,.007,6,false),material);
+      head.add(stroke);stroke.visible=false;return stroke;
+    });
+    // The forelegs share the coat atlas. Weight the tint by the paw bone so
+    // changing gloves preserves the ink and leaves the upper legs untouched.
+    let gloveMeshes,gloveColor;
+    function recolorPaws(color){
+      if(color===gloveColor)return;
+      gloveColor=color;
+      gloveMeshes ??= surfaces.filter(m=>/^(Foreleg|HindPaw)\./.test(m.name)).map(mesh=>{
+        const geo=mesh.geometry, count=geo.attributes.position.count;
+        const weights=new Float32Array(count),indices=new THREE.Vector4(),values=new THREE.Vector4();
+        if(mesh.name.startsWith('HindPaw'))weights.fill(1);
+        else{
+          const bone=mesh.skeleton.bones.indexOf(req('ForePaw.'+mesh.name.slice(-1)));
+          for(let i=0;i<count;i++){
+            indices.fromBufferAttribute(geo.attributes.skinIndex,i);
+            values.fromBufferAttribute(geo.attributes.skinWeight,i);
+            for(let j=0;j<4;j++)if(indices.getComponent(j)===bone)weights[i]+=values.getComponent(j);
+          }
+        }
+        const colors=new THREE.Float32BufferAttribute(new Float32Array(count*3),3);
+        geo.setAttribute('color',colors);
+        mesh.material=mesh.material.clone();mesh.material.vertexColors=true;
+        return {colors,weights};
+      });
+      const tint=new THREE.Color(color || 0xffffff);
+      for(const {weights,colors} of gloveMeshes){
+        for(let i=0;i<weights.length;i++){
+          const w=weights[i];
+          colors.setXYZ(i,1+w*(tint.r-1),1+w*(tint.g-1),1+w*(tint.b-1));
+        }
+        colors.needsUpdate=true;
+      }
+    }
+
+    // Repaint only surfaces covered in fur. Eyelids, pupils, and mouth use
+    // other tiles of the same atlas and retain the illustrator's ink.
+    const coatSurfaces=surfaces.filter(m=>/^(Torso|Tail|Head Mesh|Ear\.[LR] Mesh|Foreleg\.[LR]|Haunch\.[LR]|HindPaw\.[LR]( Mesh)?)$/.test(m.name));
+    const atlas=skull.material.map;
+    let tintTexture,tintColor;
+    function recolorCoat(state){
+      const color=state?.fur!==state?.baseFur?state?.fur:null;
+      if(color===tintColor)return;
+      tintColor=color;
+      if(!color && !tintTexture)return;
+      if(color && !tintTexture){
+        const shared=surfaces.filter(m=>!coatSurfaces.includes(m)).map(m=>m.material);
+        const copies=new Map();
+        for(const m of coatSurfaces)if(shared.includes(m.material)){
+          if(!copies.has(m.material))copies.set(m.material,m.material.clone());
+          m.material=copies.get(m.material);
+        }
+        tintTexture=atlas.clone();
+        tintTexture.image=document.createElement('canvas');
+        tintTexture.image.width=atlas.image.width;tintTexture.image.height=atlas.image.height;
+        textures.add(tintTexture);
+      }
+      if(color){
+        const g=tintTexture.image.getContext('2d',{willReadFrequently:true});
+        g.drawImage(atlas.image,0,0);
+        const image=g.getImageData(0,0,atlas.image.width,atlas.image.height),pixels=image.data;
+        const rgb=hex=>new THREE.Color(hex).toArray().map(c=>c*255);
+        const from=rgb(state.baseFur),to=rgb(color);
+        for(let i=0;i<pixels.length;i+=4){
+          const d=Math.hypot(pixels[i]-from[0],pixels[i+1]-from[1],pixels[i+2]-from[2]);
+          const w=1-smooth(28,79,d);
+          for(let j=0;j<3;j++)pixels[i+j]+=w*(to[j]-from[j]);
+        }
+        g.putImageData(image,0,0);tintTexture.needsUpdate=true;
+      }
+      for(const m of coatSurfaces)m.material.map=color?tintTexture:atlas;
+    }
+
+    // Keep the illustrated dish at the posed muzzle on the desk. The anchor
+    // is in world space because the torso leans forward and rolls to rest.
+    let dish,meal;
+    function updateMeal(f){
+      const sc=f.state.scene;
+      const feeding=sc?.floor && ['drink','snack','chew'].includes(sc.kind);
+      if(!feeding || sc.readyAt==null){
+        if(dish){dish.visible=false;meal.update(null);}
+        return 0;
+      }
+      if(!dish){
+        dish=new THREE.Group();K.scene.add(dish);meal=K.restProp(dish);
+      }
+      dish.visible=true;
+      mouth.getWorldPosition(dish.position);dish.position.z+=.14;
+      dish.position.y=K.keyboard.surfaceAt(dish.position.x,dish.position.z)+.095;
+      dish.quaternion.copy(K.camera.quaternion);
+      const age=f.t-sc.readyAt,strength=smooth(0,.58,age)*(1-smooth(sc.dur-.85,sc.dur,f.t-sc.t0));
+      const kind=sc.kind==='drink'?'water':sc.food==='mousse'?'mousse':sc.food==='chickenKibble'?'grain':sc.food==='kibble'?'fishBowl':sc.kind==='chew'?'bone':'fish';
+      const water=kind==='water',fish=kind==='fish';
+      const burst=water?1-smooth(1.15,1.32,age%1.62):1;
+      const bite=strength*burst*(.5-.5*Math.cos(age*(water?23:9)));
+      mouth.getWorldPosition(p1);dish.worldToLocal(p1);
+      const angle=fish?smooth(.22,.75,age)*(.98+.09*bite):0;
+      const x=fish?(p1.x-.15*Math.cos(angle))*strength:0;
+      const y=fish?(p1.y-.15*Math.sin(angle))*strength:0;
+      meal.update(kind,x,y,.44,strength,angle,water?bite:0,p1);
+      return bite*(water?.25:.39);
+    }
+
+    const illustratedGold=irises[0].material.color.clone().convertLinearToSRGB();
+    let lastFrame=null,yaw=0,lead=0,sideRoll=0,look=null,initialized=false;
+    const position=(node,out)=>{node.getWorldPosition(out);return true;};
+    const restoreBone=b=>{
+      const rest=original.get(b);
+      b.matrixAutoUpdate=true;b.position.copy(rest.p);b.quaternion.copy(rest.q);b.scale.set(1,1,1);
+    };
+    function rotateBone(b,x,y,z){
+      const rest=original.get(b);
+      qa.setFromEuler(angles.set(x,y,z,'YXZ'));
+      qb.copy(rest.world).invert().multiply(qa).multiply(rest.world);
+      b.quaternion.copy(rest.q).multiply(qb);
+    }
+    function faceMorph(mesh,name,value){
+      const key=mesh.morphTargetDictionary?.[name];
+      if(key!==undefined)mesh.morphTargetInfluences[key]=clamp(value,0,1);
+    }
+    function placed(node,anchor,offset,localRotation,amount){
+      anchor.getWorldPosition(p1);
+      // Mount empties are Blender bone children. Use the driving bone's change
+      // in orientation since bind, independent of Blender's bone roll.
+      let bone=anchor.parent;while(bone&&!bone.isBone)bone=bone.parent;
+      if(bone){bone.getWorldQuaternion(qa);qa.multiply(qb.copy(original.get(bone).world).invert());}
+      else root.getWorldQuaternion(qa);
+      p1.add(p2.copy(offset).applyQuaternion(qa));
+      node.parent.worldToLocal(p1);node.position.copy(p1);
+      node.parent.getWorldQuaternion(qb);
+      node.quaternion.copy(qb.invert()).multiply(qa).multiply(localRotation);
+      node.parent.getWorldScale(p2);
+      node.scale.set(amount/p2.x,amount/p2.y,amount/p2.z);
+    }
+    const neutral=Q(),mountOffset=V();
+    function wear(lie){
+      neckWear.quaternion.copy(original.get(neck).world).invert();
+      neckWear.position.set(0,0,0);
+      if(lie>0){
+        const headDelta=head.getWorldQuaternion(qa).multiply(qb.copy(original.get(head).world).invert());
+        mouth.getWorldPosition(p1).add(mountOffset.set(.10,-.15,-.49).applyQuaternion(headDelta));
+        neckWear.position.copy(neck.worldToLocal(p1)).multiplyScalar(lie);
+        neck.getWorldQuaternion(qb).invert().multiply(headDelta);
+        neckWear.quaternion.slerp(qb,lie);
+      }
+      neckWear.scale.set(1-.21*lie,1,1+.03*lie);
+      const angle=.14+.07*lie;
+      fullBell.position.set(.476*Math.sin(angle),-.133,.052+.37*Math.cos(angle));
+      for(const {node,p,q} of hatHomes)if(node.visible){
+        mountOffset.set(p.x,p.y-.40,p.z);
+        placed(node,crown,mountOffset,q,.90);
+      }
+      neckWear.visible = collar.visible && strap.visible;
+      if(collar.visible)placed(collar,band,zero,neutral,.87);
+    }
+    // World-space segments keep the foreleg rigid even under an animated
+    // parent. Only the tail spline uses a longitudinal scale.
+    const segmentMatrix=m4(),segmentScale=V(),restDir=V(),newDir=V();
+    function placeSegment(bone,start,end,restEnd,stretch=false){
+      const rest=original.get(bone);
+      restDir.subVectors(restEnd,rest.at);
+      newDir.subVectors(end,start);
+      segmentScale.set(1,stretch?newDir.length()/restDir.length():1,1);
+      qa.setFromUnitVectors(restDir.normalize(),newDir.normalize()).multiply(rest.world);
+      segmentMatrix.compose(start,qa,segmentScale);
+      bone.parent.updateWorldMatrix(true,false);
+      bone.matrix.copy(inverse.copy(bone.parent.matrixWorld).invert()).multiply(segmentMatrix);
+      bone.matrixAutoUpdate=false;bone.matrixWorldNeedsUpdate=true;
+    }
+    const padRotation=Q();
+    // Shift weight over the working surface before using the scapula's last
+    // few centimetres of travel. Keep the pelvis above the seated floor.
+    // A simultaneous cross-desk chord can demand the last part of the
+    // working shoulder's glide while the opposite shoulder carries the key.
+    const scapulaTravel=leg=>leg.mode==='mouse' && limbs[1].mode==='key'?.33:.23;
+    // Long reaches along camera depth need the chest and shoulder behind the
+    // wrist before an elbow swivel alone can preserve its visible span.
+    const forelegDepth=.53;
+    const maxSpan=limb=>(.97-.095*limb.keyLoad)*(limb.lenA+limb.lenB);
+    const carry=V(),flat=V(),offsets=limbs.map(()=>V());
+    function fitContacts(f) {
+      let leadIn=1;
+      const floor=limbs[0].mode==='mouse' && limbs[1].mode==='key'?-.28:-.19;
+      carry.set(0,0,0);
+      for(const [i,limb] of limbs.entries()){
+        limb.upper.getWorldPosition(shoulder);
+        const aim=limb.mode==='key'?K.keyboard.keyTop(limb.key,p2):limb.goal;
+        p1.copy(limb.offset).applyAxisAngle(upright,limb.padYaw);
+        offsets[i].copy(aim).sub(p1).sub(shoulder);
+        if(limb.mode!=='gesture')carry.z=Math.max(carry.z,limb.goal.z-p1.z-shoulder.z-forelegDepth-scapulaTravel(limb));
+        if(limb.mode==='key' && limbs[1-i].mode==='home')leadIn=Math.min(leadIn,clamp((f.t-limb.strikeTime)/f.paws[limb.side].dur,0,1));
+      }
+      // Both hands share one torso. Alternating projections find the nearest
+      // stance inside both reach envelopes when holding a mouse and a key.
+      for(let pass=0;pass<16;pass++){
+        let adjusted=false;
+        for(const [i,limb] of limbs.entries()){
+          if(limb.mode==='gesture')continue;
+          dir.copy(offsets[i]).sub(carry);
+          const limit=maxSpan(limb)+scapulaTravel(limb)-.005;
+          if(dir.lengthSq()<=limit*limit+.000001)continue;
+          const drop=Math.max(floor-carry.y,Math.min(0,dir.y*(1-limit/dir.length())));
+          carry.y+=drop;
+          flat.set(dir.x,0,dir.z);
+          const radius=Math.sqrt(Math.max(0,limit*limit-(dir.y-drop)**2));
+          if(flat.length()>radius)carry.addScaledVector(flat,1-radius/flat.length());
+          adjusted=true;
+        }
+        if(!adjusted)break;
+      }
+      if(carry.lengthSq()>0){
+        base.addScaledVector(carry,leadIn);
+        matrix.compose(base,rotation,scale);
+        root.matrix.copy(inverse.copy(body.matrixWorld).invert()).multiply(matrix);
+        root.matrixWorldNeedsUpdate=true;
+      }
+    }
+    const elbowSamples=Array.from({length:80},(_,i)=>{
+      const angle=i*2*Math.PI/80;
+      return [Math.cos(angle),Math.sin(angle)];
+    });
+    const elbowCenter=V(),tangent=V(),candidate=V(),ray=V(),pShoulder=V(),pWrist=V();
+    function screenRay(point,out){
+      out.copy(point).applyMatrix4(K.camera.matrixWorldInverse);
+      return out.multiplyScalar(-1/out.z);
+    }
+    function fitVisibleForearm(limb,radius){
+      // The elbow can swivel on a circle without moving either contact or
+      // changing either bone. Measure spans in the camera's image plane.
+      const restWrist=ray.copy(original.get(limb.paw).at).add(seat);
+      const restDepth=-restWrist.applyMatrix4(K.camera.matrixWorldInverse).z;
+      const span=.985*limb.lenB/restDepth;
+      screenRay(wrist,pWrist);screenRay(shoulder,pShoulder);
+      tangent.crossVectors(dir,pole);
+      let best=Infinity;
+      for(const [c,s] of elbowSamples){
+        candidate.copy(elbowCenter).addScaledVector(pole,radius*c).addScaledVector(tangent,radius*s);
+        // Prefer an elbow outside and behind the shoulder–wrist axis. A
+        // lifted chord can require the elbow to rotate across that plane.
+        const inward=Math.max(0,(elbowCenter.x-candidate.x)*limb.sign,candidate.z-elbowCenter.z);
+        screenRay(candidate,ray);
+        const dx=pWrist.x-ray.x,dy=pWrist.y-ray.y;
+        const length=Math.hypot(dx,dy);
+        const ax=pShoulder.x-ray.x,ay=pShoulder.y-ray.y;
+        const cosine=(ax*dx+ay*dy)/(Math.hypot(ax,ay)*length);
+        // Keep an outward, loaded elbow bent in the image (cos 149° ≈ -.86).
+        const flatness=limb.keyLoad>.2?Math.max(0,-.86-cosine):0;
+        const error=Math.max(0,Math.abs(length/span-1)-.011);
+        const score=error + .04*flatness + .025*inward + .0007*(1-c);
+        if(score<best){best=score;elbow.copy(candidate);}
+        if(best===0)break;
+      }
+    }
+    function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0){
+      const {upper,lower,paw}=limb;
+      padRotation.setFromAxisAngle(upright,yawAngle);
+      upper.getWorldPosition(shoulder);
+      wrist.copy(goal).sub(p1.copy(limb.offset).applyQuaternion(padRotation));
+      dir.subVectors(wrist,shoulder);
+      let distance=Math.max(.0001,dir.length());dir.divideScalar(distance);
+      const a=limb.lenA,b=limb.lenB;
+      const max=maxSpan(limb), min=Math.sqrt(a*a+b*b-2*a*b*Math.cos(Math.PI/6));
+      const glide=clamp(distance-max,0,scapulaTravel(limb));
+      shoulder.addScaledVector(dir,glide);
+      if(atDesk){
+        // Spend any remaining scapula travel following the pad in depth.
+        // Starting with the radial glide keeps fully extended contacts reachable.
+        shoulder.z+=clamp(wrist.z-shoulder.z-forelegDepth,0,scapulaTravel(limb)-glide);
+        dir.subVectors(wrist,shoulder);
+        distance=Math.max(.0001,dir.length());
+        dir.divideScalar(distance);
+      }else distance-=glide;
+      distance=clamp(distance,min,max);
+      wrist.copy(shoulder).addScaledVector(dir,distance);
+      const along=(a*a-b*b+distance*distance)/(2*distance);
+      pole.set(limb.sign*1.15,-.18,-.65);
+      pole.applyQuaternion(padRotation).addScaledVector(dir,-pole.dot(dir)).normalize();
+      const radius=Math.sqrt(Math.max(0,a*a-along*along));
+      elbowCenter.copy(shoulder).addScaledVector(dir,along);
+      if(tuck>0 && Math.abs(dir.y)<.999 && radius>.001){
+        // The elbow can rotate on a circle about the shoulder–wrist axis.
+        // Pick its low point beside the ribs while keeping the pad planted.
+        const up=p1.copy(upright).addScaledVector(dir,-dir.y).normalize();
+        const sideways=p2.crossVectors(dir,up);
+        const support=Math.max(goal.y,K.keyboard.surfaceAt(elbowCenter.x,elbowCenter.z))+.075;
+        const height=clamp((support-elbowCenter.y)/(radius*up.y),-1,1);
+        const lateral=Math.sign(sideways.dot(pole))*Math.sqrt(1-height*height);
+        pole.lerp(up.multiplyScalar(height).addScaledVector(sideways,lateral),tuck).normalize();
+      }
+      elbow.copy(elbowCenter).addScaledVector(pole,radius);
+      if(atDesk)fitVisibleForearm(limb,radius);
+      placeSegment(upper,shoulder,elbow,original.get(lower).at);
+      placeSegment(lower,elbow,wrist,original.get(paw).at);
+      lower.updateWorldMatrix(true,false);
+      segmentMatrix.compose(wrist,padRotation.multiply(original.get(paw).world),scale);
+      paw.matrix.copy(inverse.copy(lower.matrixWorld).invert()).multiply(segmentMatrix);
+      paw.matrixAutoUpdate=false;paw.matrixWorldNeedsUpdate=true;
+    }
+    const tailNodes=[...tail,tailTip],tailPoints=tailNodes.map(()=>V());
+    const tailBind=tailNodes.map(node=>node.getWorldPosition(V()));
+    const lengths=tail.map((_,i)=>tailBind[i].distanceTo(tailBind[i+1]));
+    const tailLength=lengths.reduce((a,b)=>a+b),tailTarget=V(),tailOrigin=V();
+    function reachTail(target,weight){
+      const last=tail.length;
+      tailNodes.forEach((node,i)=>node.getWorldPosition(tailPoints[i]));
+      tailOrigin.copy(tailPoints[0]);tailTarget.lerpVectors(tailPoints[last],target,weight);
+      const distance=tailOrigin.distanceTo(tailTarget);
+      const stretch=Math.max(1,(distance/.97-lengths[last-1])/(tailLength-lengths[last-1]));
+      const length=i=>lengths[i]*(i===last-1?1:stretch);
+      for(let pass=0;pass<16;pass++){
+        tailPoints[last].copy(tailTarget);
+        for(let i=last-1;i>=0;i--){
+          dir.subVectors(tailPoints[i],tailPoints[i+1]).normalize();
+          tailPoints[i].copy(tailPoints[i+1]).addScaledVector(dir,length(i));
+        }
+        tailPoints[0].copy(tailOrigin);
+        for(let i=0;i<last;i++){
+          dir.subVectors(tailPoints[i+1],tailPoints[i]).normalize();
+          tailPoints[i+1].copy(tailPoints[i]).addScaledVector(dir,length(i));
+        }
+        if(tailPoints[last].distanceToSquared(tailTarget)<.000001)break;
+      }
+      for(let i=0;i<last;i++)
+        placeSegment(tail[i],tailPoints[i],tailPoints[i+1],tailBind[i+1],true);
+    }
+    function prepareGoal(limb,f){
+      const p=f.paws[limb.side];
+      homePad(limb,limb.home);
+      if(!initialized){limb.from.copy(limb.home);limb.last.copy(limb.home);limb.age=1;}
+      const mode=p.down&&p.key?'key':p.onMouse?'mouse':(f.acting&&!f.state.lying || (limb.side==='L'?f.actingLeft:f.actingRight))?'gesture':'home';
+      const started=mode!==limb.mode || mode==='key'&&(limb.key!==p.key || limb.strikeTime!==p.t0);
+      if(started){
+        limb.from.copy(limb.last);limb.age=0;limb.mode=mode;limb.key=p.key;limb.strikeTime=p.t0;
+      }
+      limb.age+=f.dt;
+      const brace=limb.side==='R' && f.paws.L.onMouse && mode==='home';
+      limb.brace=clamp(limb.brace+(brace?1:-1)*f.dt/.20,0,1);
+      const mouseYaw=mode==='mouse'?-.75:0;
+      limb.padYaw+=(mouseYaw-limb.padYaw)*K.approach(20,f.dt);
+      // The strike supplies its intended reach before the pad has travelled.
+      // Unload more slowly so lifting the wrist leads the return of the chest.
+      const target=limb.goal;
+      let load=0;
+      if(mode==='key'){
+        K.keyboard.keyTop(p.key,target);
+        load=smooth(.50,1.20,limb.sign*(target.x-limb.home.x));
+      }
+      if(!initialized)limb.keyLoad=0;
+      limb.keyLoad+=(load-limb.keyLoad)*K.approach(load>limb.keyLoad?43:13,f.dt);
+      if(mode==='key'){
+        const u=clamp((f.t-p.t0)/Math.max(.001,p.dur),0,1);
+        const travel=smooth(0,1,u**1.85);
+        target.lerp(limb.from,1-travel);
+        target.y+=.12*4*travel*(1-travel);
+      }else if(mode==='mouse'){
+        K.mouseProp.top(target);
+        const u=smooth(.055,.265,limb.age);
+        target.lerp(limb.from,1-u);target.y+=.12*Math.sin(Math.PI*u);
+      }else if(mode==='gesture'){
+        target.copy(p.pos).lerp(limb.from,1-smooth(0,.12,limb.age));
+      }else{
+        const u=initialized?smooth(0,.25,limb.age):1;
+        target.copy(limb.home);
+        const planted=smooth(0,1,limb.brace);
+        target.x-=.19*planted;target.y+=.065*Math.sin(Math.PI*planted);
+        target.lerp(limb.from,1-u);target.y+=.14*Math.sin(Math.PI*u);
+      }
+    }
+    const columns=[V(),V()];
+    function separateGoals(){
+      const [left,right]=limbs;
+      if(left.mode==='gesture' || right.mode==='gesture')return;
+      limbs.forEach((leg,i)=>columns[i].copy(leg.goal).project(K.camera));
+      const stance=left.mode==='home' || right.mode==='home' ? .065 : .03;
+      const gap=stance-(columns[1].x-columns[0].x);
+      if(gap<=0)return;
+      // A releasing foot yields its track to the working foot. During a
+      // chord the planted contact has precedence over a newer stroke.
+      const yieldLeft=right.mode==='mouse' || left.mode!=='mouse' &&
+        (left.mode==='home' || right.mode!=='home' && left.strikeTime>right.strikeTime);
+      const i=yieldLeft?0:1;
+      columns[i].x+=yieldLeft?-gap:gap;
+      limbs[i].goal.copy(columns[i].unproject(K.camera));
+    }
+    const pelvisRestInverse=original.get(pelvis).world.clone().invert();
+    const hip=original.get(pelvis).at,pivot=V(),shift=V(),base=V(),turnCenter=V();
+    // During weight transfer keep the hind soles at the seated stance. Each
+    // stifle folds in its original outward/forward plane around the fixed hock.
+    const heelGoal=V(),kneePole=V(),soleRotation=Q();
+    const stride=Math.PI/4;
+    function turnStep(late){
+      const phase=yaw/stride,beat=Math.floor(phase);
+      return smooth(late?.5:0,late?1:.5,phase-beat);
+    }
+    function plantHind(leg,amount,turning,stance){
+      const {upper,lower,paw,a,b}=leg;
+      let footYaw=0,lift=0;
+      if(turning){
+        const u=turnStep(leg.side>0);
+        footYaw=(Math.floor(yaw/stride)+u)*stride;
+        lift=.10*Math.sin(Math.PI*u);
+      }
+      heelGoal.copy(original.get(paw).at).add(seat).sub(turnCenter)
+        .applyAxisAngle(upright,footYaw).add(turnCenter);
+      if(turning && K.keyboard.group.visible)
+        heelGoal.y+=K.keyboard.surfaceAt(heelGoal.x,heelGoal.z)-K.keyboard.group.position.y;
+      if(!turning){
+        // Stagger the two small hind steps as the pelvis moves over the
+        // working foreleg. At full grip both pads stay at their landings.
+        const step=leg.side<0?smooth(0,.48,stance):smooth(.48,1,stance);
+        heelGoal.x-=.16*step;lift+=.05*Math.sin(Math.PI*step);
+      }
+      heelGoal.y+=lift;
+      paw.getWorldPosition(wrist).lerp(heelGoal,amount);
+      upper.getWorldPosition(shoulder);
+      dir.subVectors(wrist,shoulder);
+      const d=clamp(dir.length(),Math.abs(a-b)+.0001,a+b-.0001);
+      dir.normalize();wrist.copy(shoulder).addScaledVector(dir,d);
+      const along=(a*a-b*b+d*d)/(2*d);
+      lower.getWorldPosition(kneePole).sub(shoulder);
+      kneePole.addScaledVector(dir,-dir.dot(kneePole)).normalize();
+      elbow.copy(shoulder).addScaledVector(dir,along).addScaledVector(kneePole,Math.sqrt(Math.max(0,a*a-along*along)));
+      placeSegment(upper,shoulder,elbow,original.get(lower).at);
+      placeSegment(lower,elbow,wrist,original.get(paw).at);
+      lower.updateWorldMatrix(true,false);
+      soleRotation.setFromAxisAngle(upright,footYaw).multiply(original.get(paw).world);
+      segmentMatrix.compose(wrist,soleRotation,scale);
+      paw.matrix.copy(inverse.copy(lower.matrixWorld).invert()).multiply(segmentMatrix);
+      paw.matrixAutoUpdate=false;paw.matrixWorldNeedsUpdate=true;
+    }
+    let bodyLean=0,bodyForward=0,hindStance=0;
+    function pose(f,advance){
+      const gesture=beginGestureFrame(f);
+      for(const b of bones)restoreBone(b);
+      if(advance){
+        for(const leg of limbs)prepareGoal(leg,f);
+        hindStance=clamp(hindStance+(limbs[0].mode==='mouse'?1:-1)*f.dt/.24,0,1);
+        if(f.lie<.001 && Math.abs(yaw)<.001)separateGoals();
+      }
+      const lie=smooth(0,1,f.lie);
+      if(advance){
+        const rest=f.state.lying;
+        const nap=f.state.asleep && rest?.landed!=null && !rest.up && f.t-rest.landed>18;
+        const onSide=nap || f.state.scene?.kind==='sidelying';
+        sideRoll=clamp(sideRoll+(onSide?f.dt/1.25:-f.dt/.85),0,1);
+      }
+      shift.set(0,0,0);
+      let n=0;
+      for(const leg of limbs){
+        // For a long strike the chest starts moving toward the intended cap
+        // as soon as the paw lifts, then finishes settling after contact.
+        if(leg.mode==='home' && leg.brace>0)continue;
+        const aim=leg.mode==='key' && leg.keyLoad>.001 ? K.keyboard.keyTop(leg.key,p2) :
+          leg.mode==='mouse' ? K.mouseProp.top(p2).lerp(leg.home,1-smooth(0,.18,leg.age+.018)) : leg.goal;
+        const dx=aim.x-leg.home.x,dz=aim.z-leg.home.z;
+        if(Math.abs(dx)+Math.abs(dz)<.025)continue;
+        shift.x+=dx;shift.z+=dz;n++;
+      }
+      if(n>1)shift.multiplyScalar(1/n);
+      const free=(1-lie)*(1-smooth(.02,.36,Math.abs(Math.sin(yaw/2))));
+      const edge=smooth(.65,1.17,Math.abs(shift.x));
+      if(advance){
+        const carrying=Math.max(limbs[0].keyLoad,limbs[1].keyLoad)>.001;
+        const blend=carrying && initialized ? K.approach(23,f.dt) : 1;
+        bodyLean+=(clamp(shift.x,-1.4,1.4)*(.15+.52*edge)-bodyLean)*blend;
+        bodyForward+=(clamp(shift.z,0,1.4)*(.13+.37*edge)-bodyForward)*blend;
+      }
+      const lean=bodyLean*free,forward=bodyForward*free;
+      const transfer=(limbs[1].keyLoad-limbs[0].keyLoad)*free;
+      const carried=Math.abs(transfer);
+      const mouseLoad=clamp(-limbs[0].padYaw/.75,0,1)*free;
+      const reach=Math.hypot(lean,forward);
+      const reachPitch=clamp(.31*forward+.17*carried,0,Math.PI/18);
+      const reachYaw=clamp(.20*lean-.25*transfer,-Math.PI/12,Math.PI/12);
+      const pitch=.77*lie;
+      rotation.setFromEuler(angles.set(pitch,yaw-.87*lie,-.10*lean+.60*sideRoll*lie,'YXZ'));
+      pivot.copy(hip);pivot.z+=.49*(1-lie);
+      base.copy(seat).add(pivot);
+      // At the desk edges the haunches scoot with the shoulder while the
+      // opposite sole keeps its world-space contact. Central taps stay small.
+      base.x+=(.11+.17*edge+.08*mouseLoad)*lean+.63*lie+.025*transfer;
+      base.y+=-.055*reach-.16*lie-.015*carried+f.breathe*.34;
+      base.z+=.17*forward+.025*carried+(f.state.lieAt==='board'?.58:-.17)*lie;
+      base.sub(p1.copy(pivot).applyQuaternion(rotation));
+      matrix.compose(base,rotation,scale);
+      body.updateWorldMatrix(true,false);
+      root.matrix.copy(inverse.copy(body.matrixWorld).invert()).multiply(matrix);
+      root.matrixWorldNeedsUpdate=true;
+      // Rub through the ribcage, keeping weight on the seated hips and planted paws.
+      const rubLean=f.state.rubLean*free,rubLift=f.state.rubLift*free;
+      // Carry the ribcage sideways over the mouse-side paw. Letting the
+      // thoracic joints supply the translation by twisting pinches the flank.
+      // Let the shoulders follow a sustained gaze before the feet engage.
+      const watching=limbs.every(leg=>leg.mode==='home')&&!gesture;
+      const watchLean=watching ? .065*f.headYaw*free : 0;
+      spine.position.add(p1.set(watchLean+rubLean+.18*lean*mouseLoad,rubLift,0).applyQuaternion(pelvisRestInverse));
+      const chestShare=.55*(1-mouseLoad);
+      rotateBone(spine,(1-chestShare)*reachPitch-.26*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
+      rotateBone(chest,chestShare*reachPitch,chestShare*reachYaw+.40*lie,-lean*.11*(1-mouseLoad));
+      rotateBone(neck,-.23*forward+(-.30+.30*f.sleep)*lie-.18*carried,.31*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
+      rotateBone(head,-.30-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
+        f.headYaw*.60+lead+.40*lie, K.cat.head.rotation.z*.72+lean*mix(.23,.08,mouseLoad)-.20*sideRoll*lie);
+      if(lie>0){
+        // Keep the resting face directed toward the desk viewer as the torso
+        // settles obliquely behind it. Blend from the animated head rotation.
+        head.parent.getWorldQuaternion(qa).invert();
+        qb.setFromEuler(angles.set(-.16+.24*f.sleep+.03*f.open,yaw-.06,-.045,'YXZ'));
+        qa.multiply(qb).multiply(original.get(head).world);
+        head.quaternion.slerp(qa,lie);
+      }
+      for(const [i,ear] of earBones.entries()){
+        const control=f.ears[i].group.rotation;
+        rotateBone(ear,control.x*.7+.44*lie,0,control.z+(i?1:-1)*(f.ears[i].tilt-.20*lie));
+      }
+      for(const [i,s] of ['R','L'].entries()){
+        const sign=i?1:-1;
+        rotateBone(req('HindUpper.'+s),-.48*lie,sign*.07*lie,sign*.15*lie);
+        rotateBone(req('HindLower.'+s),.72*lie,0,0);
+        rotateBone(req('HindPaw.'+s),-.55*lie,0,0);
+      }
+      const phase=(f.t%6.1)/2.5;
+      const sweep=phase<1 ? Math.sin(Math.PI*phase)**2*lie*f.sleep : 0;
+      for(const [i,b] of tail.entries()){
+        const wave=Math.sin(f.t*1.7-i*.46)*(1-.91*lie);
+        rotateBone(b,.045*wave+.12*f.lift+(i===1?-.05:0)*lie,.075*wave+(i>1?-.09:.08)*lie+.13*sweep*(i/4),-.04*wave+(i>1?-.05:-.06)*lie);
+      }
+      const turning=Math.abs(Math.sin(yaw/2))>.0001;turnCenter.copy(pivot).add(seat);
+      if(!turning && lie<.001)fitContacts(f);
+      if(lie<.001 && !gesture){
+        const weight=turning?1:clamp(Math.max(Math.abs(limbs[0].padYaw)/.66,reach*12),0,1);
+        if(weight>0.001)for(const leg of hindLimbs)plantHind(leg,weight,turning,hindStance);
+      }
+      for(const [i,leg] of limbs.entries()){
+        const goal=p3.copy(leg.goal);
+        let footYaw=leg.padYaw*(1-lie)-leg.sign*.25*lie;
+        if(lie>.0001){
+          // Plant the pads under the live chin, slightly staggered in depth.
+          mouth.getWorldPosition(p2);
+          p2.x+=leg.sign*.123;
+          p2.z+=-.15-leg.sign*.060;
+          p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.036+(i===0?.028:0);
+          goal.lerp(p2,lie);
+        }
+        if(turning){
+          // One forefoot pivots on the desk while the other lifts, then they
+          // trade support on the next step. Both settle during the back view.
+          const u=turnStep(i===0);
+          footYaw=(Math.floor(yaw/stride)+u)*stride;
+          goal.sub(turnCenter).applyAxisAngle(upright,footYaw).add(turnCenter);
+          const support=K.keyboard.group.visible?K.keyboard.surfaceAt(goal.x,goal.z):.005;
+          goal.y=support+.11*Math.sin(Math.PI*u);
+        }
+        solveLeg(leg,goal,footYaw,!turning && lie<.001,lie);
+        if(advance)leg.toe.getWorldPosition(leg.last);
+      }
+      if(f.space>.0001){
+        const spaceKey=K.keyboard.resolve('Space');
+        if(spaceKey?.down)K.keyboard.keyTop(spaceKey,p3);
+        else {p3.copy(f.tailTip);p3.y-=.075;p3.z+=.02;}
+        reachTail(p3,f.space);
+      }else if(f.thump>.01){
+        // Place the end of the falling tail on the local support surface
+        // before the desk recoil and impact effect use its world position.
+        p3.copy(f.tailTip);
+        // Keep the sideways lash beside the haunch. The sculpt's depth
+        // puts the floor strike behind the raised case in the desk camera.
+        tail[0].getWorldPosition(p2);p3.z=p2.z;
+        p3.y=K.keyboard.surfaceAt(p3.x,p3.z)+.01+.84*f.lift;
+        reachTail(p3,smooth(0,.85,f.thump));
+      }
+      if(gesture){
+        applyGesture(gesture,f.state.act,f.t);
+        if(advance)for(const leg of limbs)leg.toe.getWorldPosition(leg.last);
+      }
+      cheekStrength.value=f.blush;
+      for(let i=0;i<2;i++){
+        const eye=f.eyes[i];
+        // The late-night proxy also narrows its whole eye group. During a
+        // refused stroke the authored lid has already opened for the reaction.
+        const squint=f.state.petting && f.state.petRefused ? 0 : 1-eye.group.scale.y;
+        const closed=clamp(Math.max(f.blink,f.sleep,eye.closure||0,squint),0,1);
+        lids[i].material.opacity=Math.max(lie,smooth(.55,.88,f.sleep))*smooth(.86,.99,closed);
+        lids[i].visible=lids[i].material.opacity>.002;
+        const radius=eye.round ? .068 : eye.softEye ? .071 : .044;
+        const dilation=(eye.pupil.scale.x/radius-1)*(1-closed);
+        const x=f.gaze[0]*(1-closed), y=-f.gaze[1]*(1-closed);
+        for(const layer of [eyes[i],irises[i]]){
+          faceMorph(layer,'Blink',closed);
+          faceMorph(layer,'LookLeft',-x);faceMorph(layer,'LookRight',x);
+          faceMorph(layer,'LookUp',y);faceMorph(layer,'LookDown',-y);
+          faceMorph(layer,'Dilate',dilation);faceMorph(layer,'Constrict',-dilation);
+        }
+      }
+      const opening=Math.max(f.open,.45*f.lick,updateMeal(f));
+      faceMorph(jaw,'Open',opening);
+      faceMorph(skull,'Open',opening);
+      wear(lie);
+      initialized=true;
+    }
+
+    function bounds(){
+      let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+      root.updateWorldMatrix(true,true);
+      for(const mesh of surfaces)if(mesh.visible){
+        const pos=mesh.geometry.attributes.position;
+        for(let i=0;i<pos.count;i++){
+          if(mesh.isSkinnedMesh)mesh.boneTransform(i,p1);else p1.fromBufferAttribute(pos,i);
+          p1.applyMatrix4(mesh.matrixWorld).project(K.camera);
+          const x=(1+p1.x)*innerWidth*.5,y=(1-p1.y)*innerHeight*.5;
+          left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+        }
+      }
+      return {left,right,top,bottom};
+    }
+    // The head and ears are rigidly weighted. Keep silhouette samples in each
+    // driving bone's local frame so a turned or folded ear keeps its own bounds.
+    const headSamples = [];
+    for(const bone of [head,...earBones]){
+      const mesh = surfaces.find(part=>part.name===bone.name+' Mesh');
+      const positions=mesh.geometry.attributes.position;
+      const supports=new Set();
+      for(const x of [-1,0,1])for(const y of [-1,0,1])for(const z of [-1,0,1]){
+        if(!x && !y && !z)continue;
+        let best=-Infinity,index=0;
+        for(let i=0;i<positions.count;i++){
+          const dot=x*positions.getX(i)+y*positions.getY(i)+z*positions.getZ(i);
+          if(dot>best){best=dot;index=i;}
+        }
+        supports.add(index);
+      }
+      for(const i of supports){
+        const local=mesh.localToWorld(V().fromBufferAttribute(positions,i));
+        headSamples.push({bone,local:bone.worldToLocal(local)});
+      }
+    }
+    function angerScreenBounds(){
+      let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity;
+      for(const {bone,local} of headSamples){
+        p1.copy(local).applyMatrix4(bone.matrixWorld).project(K.camera);
+        left=Math.min(left,p1.x);right=Math.max(right,p1.x);
+        top=Math.max(top,p1.y);bottom=Math.min(bottom,p1.y);
+      }
+      eyePin.getWorldPosition(p1).applyMatrix4(K.camera.matrixWorldInverse);
+      return {left,right,top,bottom,depth:-p1.z};
+    }
+    return {
+      root,surfaces,gestureDuration:name=>gestures.get(name)?.duration,attach(){
+        neck.add(neckWear);
+        strap.layers.disable(0);bell.traverse(part=>part.layers.disable(0));
+        body.add(root);root.matrixAutoUpdate=false;root.matrix.makeTranslation(seat.x,seat.y,seat.z);initialized=false;},
+      detach(){
+        if(neckWear.parent){
+          neck.remove(neckWear);
+          strap.layers.enable(0);bell.traverse(part=>part.layers.enable(0));
+        }
+        root.parent?.remove(root);
+        for(const {node,p,q,s} of hatHomes){node.position.copy(p);node.quaternion.copy(q);node.scale.copy(s);}
+        collar.position.copy(collarHome.p);collar.quaternion.copy(collarHome.q);collar.scale.copy(collarHome.s);
+        yaw=lead=sideRoll=0;lastFrame=null;
+      },
+      colors(state){
+        look=state;recolorPaws(look?.glove);recolorCoat(look);
+        for(let i=0;i<2;i++)irises[i].material.color.copy(look?.retint?.[i]?look.eyes[i]:illustratedGold);
+        for(const obj of surfaces)if(/whisk/i.test(obj.name))obj.visible=look?.whiskers!==false;
+      },
+      animate(frame){lastFrame=frame;pose(frame,true);},
+      turnFrame(angle,headLead){
+        if(Math.abs(angle-2*Math.PI)<.00001)angle=0;
+        if(yaw===angle&&lead===headLead)return;
+        yaw=angle;lead=headLead;
+        if(lastFrame)pose(lastFrame,false);
+        if(K.shopItems?.outfitAnchor.children.length)this.fitGarment(K.shopItems.outfitAnchor);
+      },
+      outerKeyLoad(key,side){const leg=limbs[side==='L'?0:1];return smooth(.50,1.20,Math.abs(K.keyboard.keyTop(key,p1).x-leg.home.x));},
+      fitGarment(group){placed(group,bib,zero,neutral,.75);return true;},
+      playPad(side,out){return position(limbs[side==='L'?0:1].toe,out);},
+      seatedPad(side,out){homePad(limbs[side==='L'?0:1],out);return true;},
+      mouthPosition:out=>position(mouth,out),eyeCenter:out=>position(eyePin,out),
+      groomContact(out){position(mouth,out);out.x+=.06;return true;},
+      speechAnchor:out=>position(crown,out),tailImpact:out=>position(tailTip,out),
+      angerScreenBounds,get rolling(){return sideRoll;},
+      screenBounds:bounds,hitRegion(hit){return /head|face|eye|mouth|muzzle|nose|ear|whisk/i.test(hit.object.name)?'pet':'drag';},
+      dispose(){
+        for(const lid of lids){lid.geometry.dispose();lid.material.dispose();}
+        if(dish){K.scene.remove(dish);meal.dispose();}
+        fullStrap.geometry.dispose();
+        this.detach();
+        disposeOutline();
+        for(const mat of new Set(surfaces.flatMap(m=>[].concat(m.material))))mat.dispose();
+        for(const geo of new Set(surfaces.map(m=>m.geometry)))geo.dispose();
+        for(const tex of textures)tex.dispose();
+        for(const sk of new Set(surfaces.map(m=>m.skeleton).filter(Boolean)))sk.dispose();
+      }
+    };
+  }
+
+  K.createPetFigure=(head,body,original,hats,collar,onVisible)=>{
+    let painted;
+    const deskZ=K.keyboard.group.position.z, originalNear=K.camera.near, cupX=K.cup.home.x;
+    function setCupHome(x){
+      const cup=K.cup;
+      if(cup.group.position.x===cup.home.x)cup.group.position.x=x;
+      cup.home.x=x;
+    }
+    function restoreDesk(){
+      setCupHome(cupX);
+      K.keyboard.group.position.z=deskZ;
+      K.camera.near=originalNear;
+      K.camera.updateProjectionMatrix();
+    }
+    let selected=false,disposed=false,figure=null,load=null,look=null;
+    function activate(){
+      // The working foreleg crosses the back-left desk corner during a grip.
+      // Seat the cup just inside that reach, behind the keyboard's left edge.
+      setCupHome(cupX+.11);
+      K.keyboard.group.position.z=deskZ-.36;
+      // A desk-scale near plane resolves the small separation between the
+      // eyelid, iris and socket, including in 16-bit depth capture buffers.
+      const deskDistance=K.camera.position.distanceTo(K.keyboard.group.getWorldPosition(V()));
+      K.camera.near=Math.max(originalNear,Math.min(1.2,deskDistance*.08));
+      K.camera.updateProjectionMatrix();
+      figure.attach();figure.colors(look);original.visible=false;
+      onVisible(true,null,true);
+      window.dispatchEvent(new Event('inkpaw-desk-art'));
+    }
+    function select(id,state){
+      look=state;
+      if(id!=='inkpaw'){
+        if(selected){selected=false;restoreDesk();figure?.dispose();figure=null;original.visible=true;onVisible(false);}
+        painted ??= K.createPaintedPet(head,body,original,hats,collar,onVisible);
+        painted.select(id,state);return;
+      }
+      if(selected && (figure || load)){figure?.colors(state);return;}
+      selected=true;painted?.select('',state);
+      original.visible=false;onVisible(true,null,true);
+      if(!load)load=loadFigure().then(scene=>{
+        if(disposed || !selected)return;
+        figure=buildFigure(scene,body,hats,collar);activate();
+      }).catch(error=>{
+        console.error('墨爪全身模型加载失败',error);
+        if(selected){original.visible=true;onVisible(false);}
+      }).finally(()=>{load=null;});
+    }
+    const api={select,gestureDuration:name=>selected && figure?.gestureDuration(name),angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)restoreDesk();figure?.dispose();painted?.dispose();},
+      get mesh(){return selected?figure?.root:painted?.mesh;},
+      get id(){return selected?'inkpaw':painted?.id;},
+      get pending(){return selected?load:painted?.pending;},
+      get hasFloorPose(){return selected || K.hasRestDrawing(painted?.id);},
+      get hasSidePose(){return selected || K.hasSideRest(painted?.id);},
+      // The GLB includes every rest pose. Only the painted renderer streams cels.
+      prepareRest(){return selected?load:painted?.prepareRest();},
+      prepareSide(){return selected?load:painted?.prepareSide();},
+      get rolling(){return selected?figure?.rolling || 0:painted?.rolling;},
+      get hitMeshes(){return selected?figure?.surfaces:painted?.hitMeshes;},
+      get attachmentAnchors(){return selected?null:painted?.attachmentAnchors;}};
+    for(const name of ['animate','outerKeyLoad','fitGarment','playPad','mouthPosition','restPaw',
+      'turnFrame','eyeCenter','groomContact','tailImpact','speechAnchor','angerLandmarks','screenBounds','hitRegion'])
+      api[name]=(...args)=>selected?figure?.[name]?.(...args):painted?.[name](...args);
+    return api;
+  };
+})();

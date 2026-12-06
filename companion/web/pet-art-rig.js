@@ -863,12 +863,12 @@ ${paintCheeks}
         part.dx=0;part.dy=0;
         part.mesh.material.dispose();
         part.mesh.material=new THREE.ShaderMaterial({
-          uniforms:{art:{value:part.tex},socketFur:{value:surroundingFur(pixels,[...layer.base,.012,.009])},undercoat:{value:uncovered||texture},socket:{value:new THREE.Vector4(...layer.base,width,height)},glove:{value:new THREE.Color()},gloveOn:{value:0},opacity:{value:1},crop:{value:new THREE.Vector4(...layer.box)},toes:{value:meta.anatomy?layer.tip[1]-.060:.84}},
+          uniforms:{art:{value:part.tex},socketFur:{value:surroundingFur(pixels,[...layer.base,.012,.009])},undercoat:{value:uncovered||texture},socket:{value:new THREE.Vector4(...layer.base,width,height)},glove:{value:new THREE.Color()},gloveOn:{value:0},boundLeg:{value:0},opacity:{value:1},crop:{value:new THREE.Vector4(...layer.box)},toes:{value:meta.anatomy?layer.tip[1]-.060:.84}},
           // Only blend the joint where it overlaps opaque, matching chest fur.
           // Across the flank or outside the torso, the arm keeps its painted alpha.
           vertexShader:'uniform vec4 socket; varying vec2 bodyUV;\n'+vertex.replace('imageUV=','bodyUV=socket.xy+position.xy*vec2(1.,-1.)/socket.zw; imageUV='),
           transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,
-          fragmentShader:`uniform sampler2D art,undercoat;uniform vec4 crop,socket;uniform vec3 glove,socketFur;varying vec2 bodyUV;uniform float gloveOn,toes,opacity;varying vec2 imageUV;
+          fragmentShader:`uniform sampler2D art,undercoat;uniform vec4 crop,socket;uniform vec3 glove,socketFur;varying vec2 bodyUV;uniform float gloveOn,toes,opacity,boundLeg;varying vec2 imageUV;
             void main(){vec4 c=texture2D(art,vec2(imageUV.x,1.-imageUV.y));if(c.a<.035)discard;
               float y=mix(crop.y,crop.w,imageUV.y);
               float fur=smoothstep(.16,.72,dot(c.rgb,vec3(.25,.58,.17)));
@@ -877,7 +877,7 @@ ${paintCheeks}
               vec3 pigment=socketFur;
               float match=smoothstep(.97,1.,chest.a)*(1.-smoothstep(.12,.38,distance(chest.rgb,pigment)));
               float joint=1.-smoothstep(socket.y+.006,socket.y+.079,y);
-              c.a*=opacity*(1.-match*joint);gl_FragColor=c;}`
+              c.a*=opacity*(1.-match*joint*(1.-boundLeg));gl_FragColor=c;}`
         });
       }else if(full&&species==='cat'){
         part.spine=bindTail(part);part.socket=part.mesh.position.clone();
@@ -968,7 +968,7 @@ ${paintCheeks}
     }
     const padHeights=feline?fins.map(fin=>(project(...fin.tip)[1]-sole.y)*1.12*Math.cos(K.camera.rotation.x)):null;
     return {mesh,meta,alpha,outlines,sole,chestPins,hatPins,hatScale:clamp(width*span/.33,.65,1.10),lip:surfacePin(mesh,meta.mouth[0],meta.mouth[1]),padHeights,contactShadows,whiskers,movingAnchors,groomPin:feline?surfacePin(mesh,meta.mouth[0]+span*.31,meta.mouth[1]+.016):null,neckPin:feline?surfacePin(mesh,...neck):null,uniforms,weights,lowerWeights,pos,texture,uncovered,partMap,ink,temple,templeEdge,speechPin,eyePin,ears:ears.map(e=>project(e[2],e[3])),fins,tail,
-      width,height,project,species,parts,full,hipX:project(...foot)[0],hipY,haunchX:0,leanSin:0,leanCos:0,leanSlide:0,leanSink:0,reachLean:0,keySlide:0,keySink:0,keySeat:0,chestLook:new K.Spring(0,1.55,.94),mouseHand:parts[fins.findIndex(fin=>fin.side==='L')],mousePhase:0,cupPhase:0,mouseShift:0,anatomy:meta.anatomy,crownPin:feline&&valid(meta.hat,2)?surfacePin(mesh,...meta.hat):null,attachmentAnchors,neckUV:neck,neck:project(...neck),last:[],crown:valid(meta.hat,2)?project(...meta.hat):[0,project(.5,crownY)[1]]};
+      width,height,project,species,parts,full,hipX:project(...foot)[0],hipY,haunchX:0,leanSin:0,leanCos:0,leanSlide:0,leanSink:0,reachLean:0,keySlide:0,keySink:0,keySeat:0,edgeBalance:0,edgeTwist:0,chestLook:new K.Spring(0,1.55,.94),mouseHand:parts[fins.findIndex(fin=>fin.side==='L')],mousePhase:0,cupPhase:0,mouseShift:0,anatomy:meta.anatomy,crownPin:feline&&valid(meta.hat,2)?surfacePin(mesh,...meta.hat):null,attachmentAnchors,neckUV:neck,neck:project(...neck),last:[],crown:valid(meta.hat,2)?project(...meta.hat):[0,project(.5,crownY)[1]]};
   }
   K.createPaintedPet=(head,body,original,hats,collar,onVisible)=>{
     let current=null,requested='',serial=0,pending=null,lookState=null,disposed=false;
@@ -1002,6 +1002,7 @@ ${paintCheeks}
     function remove(){
       restoreWear();
       if(current){
+        current.blenderReach?.dispose();
         clearTimeout(current.unloadRest);current.mesh.parent?.remove(current.mesh);current.whiskers?.dispose();current.drawing?.dispose();current.flank?.dispose();current.turn?.dispose();
         for(const part of current.parts){
           part.mesh.geometry.dispose();
@@ -1294,6 +1295,17 @@ ${paintCheeks}
       return mesh.worldToLocal(out);
     }
     const limbDeltas=[new THREE.Vector2(),new THREE.Vector2(),new THREE.Vector2()];
+    // A short board can put the same switch well within reach. Measure the
+    // sideways distance from this paw's seated footprint, in foreleg lengths.
+    function outerKeyLoad(key,side){
+      const c=current;
+      if(!c?.blenderReach)return 0;
+      const part=c.parts[c.fins.findIndex(fin=>fin.side===side)];
+      projectContact(K.keyboard.keyTop(key,diff),c.mesh,.15,coords);
+      const travel=Math.abs(coords.x-part.socket.x-part.x)/part.length;
+      const rim=smooth(.75,.92,2*Math.abs(key.x)/K.keyboard.width);
+      return Math.max(smooth(.82,1.24,travel),rim*smooth(.58,.94,travel));
+    }
     // Store each strike's departure in drawing space. A second key can interrupt a
     // return or another strike, and a tap shorter than one frame still lands.
     function trackForeleg(part,p,rest,c,d,t,dt,following,mouseTravel){
@@ -1303,13 +1315,13 @@ ${paintCheeks}
         part.fromX=part.dx;part.fromY=part.dy;
         projectContact(K.keyboard.keyTop(p.key,diff),c.mesh,part.mesh.userData.tip.z,coords);
         const distance=Math.hypot(coords.x-rest[0]-part.dx,coords.y-rest[1]-part.dy);
-        part.travel=clamp(.056+.045*distance,.065,.135);
-        part.lift=clamp(.024+.041*distance,.025,.085);
+        part.travel=p.dur;
+        part.lift=clamp(.024+.041*distance,.025,.085)+.14*(p.edgeLoad||0);
       }
       if(!p.key)part.strikeKey=null;
-      if(p.key && (p.down || age<part.travel+.026)){
+      if(p.key && (p.down || t<=p.strikeHoldUntil || age<part.travel+.026)){
         projectContact(K.keyboard.keyTop(p.key,diff),c.mesh,part.mesh.userData.tip.z,coords);
-        const u=clamp(age/part.travel,0,1),blend=u*u*(3-2*u);
+        const u=clamp(age/part.travel,0,1),blend=smooth(.12*(p.edgeLoad||0),1,u);
         d.set(part.fromX+(coords.x-rest[0]-part.fromX)*blend,
               part.fromY+(coords.y-rest[1]-part.fromY)*blend+part.lift*4*u*(1-u)*(1-u));
         return;
@@ -1329,6 +1341,19 @@ ${paintCheeks}
         d.set(part.departX+dx*k,part.departY+dy*k+4*k*(1-k)*lift);
         return;
       }
+      // Lift off the cap, fold the elbow, then set the pad back on the desk.
+      // A new strike can depart from any point of this return arc.
+      const returnTime=.31+.10*(p.edgeLoad||0);
+      if(!following && c.mousePhase===0 && p.releasedAt!=null && t-p.releasedAt<returnTime && part.strikeAt===p.t0){
+        if(part.releaseAt!==p.releasedAt){
+          part.releaseAt=p.releasedAt;part.releaseX=part.dx;part.releaseY=part.dy;
+        }
+        const phase=clamp((t-p.releasedAt)/returnTime,0,1),ease=smooth(0,1,phase);
+        const home=(c.haunchX-(c.plantedSeat||0))*.85;
+        const lift=Math.min(.13+.08*(p.edgeLoad||0),Math.hypot(part.releaseX-home,part.releaseY)*(.14+.09*(p.edgeLoad||0)));
+        d.set(part.releaseX+(home-part.releaseX)*ease,part.releaseY*(1-ease)+4*phase*(1-phase)*lift);
+        return;
+      }
       if(part!==c.mouseHand && c.mousePhase>0 && !following){
         // Make a short supporting step early, then keep that foothold during
         // the drag. Returning from a simultaneous key strike uses the same spot.
@@ -1340,7 +1365,7 @@ ${paintCheeks}
       }
       // Park both toes back under the chest, leaving a visible strip of desk
       // between the resting forepaws and the far row of caps.
-      d.set(c.haunchX*.85,0);
+      d.set((c.haunchX-(c.plantedSeat||0))*.85,0);
       if(following){
         projectContact(p.pos,c.mesh,part.mesh.userData.tip.z,coords);
         d.set(clamp(coords.x-rest[0],-1.96,1.96),clamp(coords.y-rest[1],-1.45,c.height*.83));
@@ -1413,10 +1438,25 @@ ${paintCheeks}
     const carried=new THREE.Vector2();
     function carryChest(c,x,y,weight){
       const rx=x-c.hipX,ry=y-c.hipY;
-      return carried.set((1-weight)*c.haunchX+weight*(rx*c.leanCos-ry*c.leanSin+c.leanSlide),
+      // Keep the pads on the desk while the pelvis pivots over the hocks for
+      // an outside key. The shoulder, ribs and upper haunch still travel together.
+      const seat=c.plantedSeat||0;
+      const stance=seat ? smooth(-.03,.18,(x-c.hipX)*Math.sign(seat)) : 0;
+      const heel=seat*stance*(1-smooth(c.hipY-.1,c.hipY+.12,y));
+      carried.set((1-weight)*(c.haunchX-heel)+weight*(rx*c.leanCos-ry*c.leanSin+c.leanSlide),
                          weight*(rx*c.leanSin+ry*c.leanCos+c.leanSink));
+      // The scapula glides over the working side of the ribs. The opposite
+      // shoulder stays over its planted toes and the neck keeps its full width.
+      if(c.edgeTwist){
+        const socket=c.parts[0].socket;
+        const shoulderBand=weight*(1-smooth(socket.y+.04,c.neck[1]+.04,y));
+        const side=clamp(rx/Math.max(.12,Math.abs(socket.x-c.hipX)),-1,1);
+        carried.x+=shoulderBand*side*Math.abs(c.edgeTwist)*.085;
+        carried.y-=shoulderBand*side*c.edgeTwist*.065;
+      }
+      return carried;
     }
-    function posePropReach(c,owns,cupPaw,lyingCat,headYaw,breathe,t,dt){
+    function posePropReach(c,owns,cupPaw,lyingCat,headYaw,breathe,t,dt,state){
       const left=c.mouseHand;
       if(!left)return;
       if(owns || cupPaw || c.mousePhase>0 || c.cupPhase>0)
@@ -1452,14 +1492,19 @@ ${paintCheeks}
       const free=(1-smooth(0,.82,phase))*(1-lyingCat);
       const look=c.chestLook.x*free;
       const keyLoad=c.reachLean*free;
-      const angle=-c.mouseShift*.32-keyLoad*.50-look*.086;
+      c.edgeTwist=c.edgeBalance*free;
+      const angle=-c.mouseShift*.32-keyLoad*.50-look*.086-.085*c.edgeTwist;
       c.leanSin=Math.sin(angle);c.leanCos=Math.cos(angle)-1;
       c.leanSlide=c.mouseShift*.36+keyLoad*.22+look*.11+c.keySlide*free;
       const compression=K.cat.bend.z*.11+K.cat.bend.squash*.17;
       c.leanSink=-Math.abs(c.mouseShift)*.46+(breathe*.81-compression+c.keySink)*free;
+      // Carry the cheek and shoulders toward the hand around planted hips.
+      c.leanSlide+=(state?.rubLean||0)*free;
+      c.leanSink+=(state?.rubLift||0)*free;
       // On a wide layout the hips follow the reaching shoulder. The free
       // forepaw takes a short supporting step instead of hanging from the ribs.
       c.haunchX=c.keySeat*free;
+      c.plantedSeat=c.blenderReach?c.haunchX:0;
       if(phase>0){
         // After the ribcage has rolled, carry it forward just far enough to
         // put the switch inside this breed's comfortable shoulder-to-pad span.
@@ -1507,23 +1552,37 @@ ${paintCheeks}
       if(c.full&&c.species==='cat'){
         // On distant keys the cat shifts its weight over its hips before the arm
         // fully extends. Two simultaneous reaches share the same centre of balance.
-        let sum=0,count=0,slide=0,sink=0,seat=0;
+        let sum=0,count=0,slide=0,sink=0,seat=0,balance=0;
         for(let i=0;i<c.fins.length;i++){
           const fin=c.fins[i],part=c.parts[i],paw=paws[fin.side];
-          if(!paw?.key || (!paw.down && t-paw.t0>.18))continue;
+          if(!paw?.key)continue;
+          const edge=c.blenderReach ? paw.edgeLoad||0 : 0,age=t-paw.t0;
+          // Keep the ribs loaded as the toes lift off. Unwind them while the
+          // wrist folds in, rather than recoiling on the hardware key-up.
+          const loaded=paw.down ? smooth(0,.77,(age+.5*dt)/paw.dur) :
+            1-smooth(.045,.36,t-paw.releasedAt);
+          const effort=(paw.down || age<=.18 ? 1-edge : 0)+edge*loaded;
+          if(effort<=0)continue;
           projectContact(K.keyboard.keyTop(paw.key,diff),c.mesh,part.mesh.userData.tip.z,coords);
           const dx=coords.x-part.socket.x,dy=coords.y-part.socket.y;
           const distance=Math.hypot(dx,dy);
-          const excess=Math.max(0,1-part.length*1.04/Math.max(.001,distance));
+          // The Blender foreleg is folded towards the ribs at rest. It can unfold
+          // for the home row before the cat needs to move its seat.
+          const span=c.blenderReach?c.blenderReach.span(i,dx,edge):part.length*1.04;
+          const excess=Math.max(0,1-span/Math.max(.001,distance));
           // A seated spine has limited travel. Beyond that point the paw
           // extends while the belly stays above its supporting feet.
           const shift=clamp(dx*excess,-.91*part.length,.91*part.length);
-          slide+=shift;
+          // Rotation contributes part of the travel at the shoulder. Do not
+          // translate the head and the entire breast by that distance as well.
+          slide+=shift*(1-.46*edge)*effort;
           // The pads can stay planted for letter rows. Only an outer column
           // beyond that stance calls for a change of seat.
-          seat+=.77*shift*smooth(.985,1.14,Math.abs(paw.key.x));
-          sink+=clamp(dy*excess,-.34*part.length,.08*part.length);
-          sum+=coords.x-c.project(...fin.tip)[0];count++;
+          seat+=effort*(c.blenderReach ? shift*.83*smooth(.41,.79,Math.abs(dx)) :
+            .77*shift*smooth(.985,1.14,Math.abs(paw.key.x)));
+          sink+=clamp(dy*excess,-.34*part.length,.08*part.length)*(1-.21*edge)*effort;
+          balance+=Math.sign(dx)*edge*effort;
+          sum+=(coords.x-c.project(...fin.tip)[0])*effort;count+=effort;
         }
         const support=(1-lyingCat)/Math.max(1,count);
         const tracking=1-Math.exp(-(count?32:12)*dt);
@@ -1531,13 +1590,22 @@ ${paintCheeks}
         c.keySeat+=(seat*support-c.keySeat)*tracking;
         if(!count&&Math.abs(c.keySeat)<.0005)c.keySeat=0;
         c.keySink+=(sink*support-c.keySink)*tracking;
+        const targetBalance=balance*support;
+        c.edgeBalance+=(targetBalance-c.edgeBalance)*tracking;
+        if(Math.abs(c.edgeBalance)<.0005 && !balance)c.edgeBalance=0;
         if(!count&&Math.abs(c.keySlide)+Math.abs(c.keySink)<.0005)c.keySlide=c.keySink=0;
-        const lean=count?clamp(sum/count*.23,-.22,.22)*(1-lie):0;
+        const leanScale=c.blenderReach ? .095 : .23;
+        const lean=count ? clamp(sum/Math.max(1,count)*leanScale,-.22,.22)*(1-lie) : 0;
         c.reachLean+=(lean-c.reachLean)*(1-Math.exp(-(count?17:10)*dt));
         if(Math.abs(lean-c.reachLean)<.0003)c.reachLean=lean;
       }
       align(c,sleep,lie);
-      if(felineEars)posePropReach(c,paws.L.onMouse && lie<.025,cupPaw,lyingCat,headYaw,breathe,t,dt);
+      if(felineEars)posePropReach(c,paws.L.onMouse && lie<.025,cupPaw,lyingCat,headYaw,breathe,t,dt,state);
+      let usingReach=false;
+      if(c.blenderReach){
+        projectContact(K.mouseProp.top(diff),c.mesh,.15,coords);
+        usingReach=c.blenderReach.update(paws.L.onMouse,coords,dt,lie>.025||!!cupPaw||!!c.turn?.root.visible,!!(paws.L.key||paws.R.key));
+      }
       if(c.full&&c.species==='cat'&&!c.restImage)restFlank(c,lie,t,sleep,cross,lift,space);
       if(whale){
         c.fins.forEach((fin,i)=>{
@@ -1582,6 +1650,11 @@ ${paintCheeks}
             part.mesh.position.copy(part.socket);
             const delta=carryChest(c,part.socket.x,part.socket.y,part.load);
             part.mesh.position.x+=delta.x;part.mesh.position.y+=delta.y;
+            // The tail grows out of the moving pelvis, above the planted heel.
+            // Leave its curl visible as the working shoulder rolls in front.
+            const overTail=Math.max(0,c.edgeTwist);
+            part.mesh.position.x+=overTail*(c.plantedSeat||0)*.44;
+            part.mesh.position.y+=overTail*.075;
             if(fold&&rest){
               part.mesh.position.x+=(rest.tailRoot.x-part.socket.x)*fold;
               part.mesh.position.y+=(rest.tailRoot.y-part.socket.y)*fold;
@@ -1610,7 +1683,7 @@ ${paintCheeks}
               tx=diff.x-part.mesh.position.x;ty=diff.y-part.mesh.position.y;
             }
             const scale=1+((lookState.figureShape?.tail||1)-1)*(1-weight);
-            const sway=(1-sleep)*(1-lie)*(.13*Math.sin(tailPhase*1.37)+.053*Math.sin(tailPhase*.71));
+            const sway=(1-sleep)*(1-lie)*(.13*Math.sin(tailPhase*1.37)+.053*Math.sin(tailPhase*.71)-.20*c.edgeTwist*(1-weight));
             poseTail(part,tx,ty,weight,scale,rig.active && space<=thump?lift:0,sway,space>thump,fold*(1-weight));
             // Even between two poses sharing a tip, the middle of a curled tail moves.
             d.set(1,0);
@@ -1636,6 +1709,24 @@ ${paintCheeks}
           part.mesh.visible=opacity>.001;
         }
         if(part.foreleg){
+          const paw=paws[c.fins[i].side];
+          const striking=paw.key && (paw.down || t<=paw.strikeHoldUntil || t-paw.t0<paw.dur+.026);
+          const grip=usingReach && !striking;
+          const returningKey=part.keyboardRig && !acting && Math.hypot(d.x,d.y)>.003;
+          part.keyboardRig=!!(c.blenderReach && !lyingCat && !cupPaw && !paw.onMouse && (striking||returningKey));
+          // Under a large one-sided load the supporting limb also needs an
+          // articulated elbow. Its toes remain at their original desk point.
+          const brace=c.blenderReach && !acting && !paw.onMouse && !cupPaw && !lyingCat &&
+            (i===0 ? c.edgeTwist : -c.edgeTwist) > .002;
+          if(grip || part.keyboardRig || brace){
+            c.blenderReach.draw(i,part,grip?null:d,striking||returningKey ? paw.edgeLoad : 0);
+            const support=brace ? smooth(.002,.16,Math.abs(c.edgeTwist)) : 0;
+            const opacity=Math.max(part.mesh.material.uniforms.opacity.value,grip?c.blenderReach.weight:support);
+            u.displacement.value.setComponent(i,opacity);
+            part.mesh.material.uniforms.opacity.value=opacity;part.mesh.visible=opacity>.001;
+            return;
+          }
+          c.blenderReach?.restore(i);
           bendForeleg(part,d);
           return;
         }
@@ -1675,7 +1766,7 @@ ${paintCheeks}
           restDrawing(c).pose(lie,t,sleep,.012*Math.sin(t*1.7)+.18*cross*lift,headYaw,state);
         }
       };
-      const next=[...turns,...tips,open,...(feline?[yaw,nod,roll,blink,cross,lie,c.mouseShift,c.leanSin,c.leanSlide,c.leanSink,c.haunchX,lyingCat?napHead.x:0,lyingCat?napHead.y:0]:c.full?[...gaze,nod,roll]:[])];
+      const next=[...turns,...tips,open,...(feline?[yaw,nod,roll,blink,cross,lie,c.mouseShift,c.leanSin,c.leanSlide,c.leanSink,c.haunchX,c.edgeTwist,lyingCat?napHead.x:0,lyingCat?napHead.y:0]:c.full?[...gaze,nod,roll]:[])];
       if(c.last.length && next.every((v,i)=>Math.abs(v-c.last[i])<.0015)){drawRest();placeAccessories(c,gaze);return;}
       c.last=next;
       const nodSine=Math.sin(nod),rollSine=Math.sin(roll);
@@ -1751,15 +1842,16 @@ ${paintCheeks}
     }
     // Complementary coverage keeps the transition at the front continuous
     // without a second silhouette showing through the fur.
-    function cover(material,uniform,viewport,solid){
+    function cover(material,uniform,viewport,solid,wholeFace){
       const previous=material.onBeforeCompile;
       material.onBeforeCompile=function(shader,renderer){
         previous.call(this,shader,renderer);shader.uniforms.turnCoverage=uniform;shader.uniforms.turnViewport=viewport;
         shader.fragmentShader='uniform float turnCoverage;uniform vec2 turnViewport;\n'+shader.fragmentShader.replace(/void main\s*\(\s*\)\s*\{/,
           'void main(){vec2 screen=gl_FragCoord.xy*turnViewport;float edge=clamp((screen.y+.065*screen.x-.12)/.84,.0001,.9999);'+
+          (wholeFace?'edge=mix(edge,.77,smoothstep(.53,.65,screen.y));':'')+
           (solid?'if(edge>=turnCoverage)discard;':'if(edge<turnCoverage)discard;'));
       };
-      material.customProgramCacheKey=()=>solid?'feline-turn-solid':'feline-turn-front';material.needsUpdate=true;
+      material.customProgramCacheKey=()=>'feline-turn-'+(solid?'solid':'front')+(wholeFace?'-inkpaw':'');material.needsUpdate=true;
     }
     const headTurn=new THREE.Matrix4(),bodyTurn=new THREE.Matrix4(),fromArt=new THREE.Matrix4(),offset=new THREE.Matrix4();
     function duringTurn(out){
@@ -1773,8 +1865,8 @@ ${paintCheeks}
       if(!c.turn){
         if(Math.abs(yaw)<.0001)return;
         c.turn=K.makeFelineTurn(c,requested,paintEyes,paintMouth,paintCheeks);c.mesh.add(c.turn.root);c.coverage={value:0};c.turnViewport={value:new THREE.Vector2()};
-        for(const mat of new Set([c.mesh,...c.parts.map(p=>p.mesh),...c.outlines,c.whiskers.mesh].map(o=>o.material)))cover(mat,c.coverage,c.turnViewport,false);
-        for(const mat of new Set(c.turn.surfaces.map(o=>o.material)))cover(mat,c.coverage,c.turnViewport,true);
+        for(const mat of new Set([c.mesh,...c.parts.map(p=>p.mesh),...c.outlines,c.whiskers.mesh].map(o=>o.material)))cover(mat,c.coverage,c.turnViewport,false,requested==='inkpaw');
+        for(const mat of new Set(c.turn.surfaces.map(o=>o.material)))cover(mat,c.coverage,c.turnViewport,true,requested==='inkpaw');
       }
       const away=Math.abs(Math.atan2(Math.sin(yaw),Math.cos(yaw)));
       c.coverage.value=smooth(.002,.095,away);
@@ -1870,7 +1962,7 @@ ${paintCheeks}
       if(current.species==='whale')return hit.uv.x<.40&&1-hit.uv.y<.72?'pet':'drag';
       return 'pet';
     }
-    return {select,animate,fitGarment,playPad,mouthPosition,prepareRest,prepareSide:()=>restDrawing(current)?.side?.load(),get rolling(){return current?.drawing?.side?.weight||0;},restPaw,turnFrame,eyeCenter,groomContact,tailImpact,speechAnchor,angerLandmarks,screenBounds,hitRegion,get mesh(){return current?.mesh;},get hitMeshes(){if(current?.coverage?.value>.5)return current.turn.pickable;if(current?.drawing?.activeMesh)return [current.drawing.activeMesh];return current?[current.mesh,...current.parts.map(p=>p.mesh),...(current.flank?.pieces||[]).filter(p=>p.mesh.visible).map(p=>p.mesh)]:null;},get attachmentAnchors(){return current?.attachmentAnchors;},get pending(){return pending;},get id(){return current?requested:null;},
+    return {select,animate,outerKeyLoad,fitGarment,playPad,mouthPosition,prepareRest,prepareSide:()=>restDrawing(current)?.side?.load(),get rolling(){return current?.drawing?.side?.weight||0;},restPaw,turnFrame,eyeCenter,groomContact,tailImpact,speechAnchor,angerLandmarks,screenBounds,hitRegion,get mesh(){return current?.mesh;},get hitMeshes(){if(current?.coverage?.value>.5)return current.turn.pickable;if(current?.drawing?.activeMesh)return [current.drawing.activeMesh];return current?[current.mesh,...current.parts.map(p=>p.mesh),...(current.flank?.pieces||[]).filter(p=>p.mesh.visible).map(p=>p.mesh)]:null;},get attachmentAnchors(){return current?.attachmentAnchors;},get pending(){return pending;},get id(){return current?requested:null;},
       dispose(){disposed=true;++serial;pending=null;remove();}};
   };
 })();

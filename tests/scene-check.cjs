@@ -1,6 +1,6 @@
 // Node + Playwright. Use CHROME_PATH to run the installed browser and PLAYWRIGHT_MODULE
 // for an existing playwright installation. No systemwide input or network is needed.
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
 const path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});
@@ -44,15 +44,21 @@ const path=require('node:path'),assert=require('node:assert/strict');
   reset();for(let i=0;i<65&&!snap().cross;i++){cat.key('KeyF',true);cat.step(.03);cat.key('KeyF',false);cat.step(.05);}
   ok(snap().cross,'持续高速打字会生气');const thump=snap().thump;cat.step(.18);ok(Math.abs(snap().thump-thump)>.001,'生气时尾巴捶桌');
   reset();const eye=snap().pupils[0];cat.cursor(-90,-20);cat.mouseMove(-320,120);cat.step(.20);
-  ok(snap().pupils[0]>eye*1.1,'快速晃动瞳孔放大');const yaw=snap().gaze[0];cat.cursor(900,430);cat.step(.6);ok(Math.abs(snap().gaze[0]-yaw)>.05,'头和眼睛追视指针');
-  reset();cat.options({sleepAfter:.15});cat.step(.6);ok(snap().asleep,'闲置后开始入睡');
-  // The pet walks into its resting pose before fully closing its eyes.
+  const iris=K.cat.art.mesh.getObjectByName('Iris.R'), morph=name=>iris.morphTargetInfluences[iris.morphTargetDictionary[name]];
+  ok(snap().pupils[0]>eye*1.1 && morph('Dilate')>.1 && morph('LookLeft')>0 && morph('LookUp')>0,'快速晃动放大可见瞳孔，并看向左上方');const yaw=snap().gaze[0];cat.cursor(900,430);cat.step(.6);ok(Math.abs(snap().gaze[0]-yaw)>.05 && morph('LookRight')>0 && morph('LookDown')>0,'头和眼睛追视指针');
+  reset();cat.state.nextBlink=1e6;cat.options({sleepAfter:.15});cat.step(.19);
+  const actor=K.cat.art.mesh, eyelid=actor.getObjectByName('Eye.R');
+  const closure=()=>eyelid.morphTargetInfluences[eyelid.morphTargetDictionary.Blink];
+  const seatedLid=closure();
+  ok(snap().asleep&&seatedLid>.30&&seatedLid<.80&&K.cat.lying.amount<.025,'闲置入睡时先坐着垂下眼皮');
+  cat.step(.42);
+  ok(K.cat.art.mesh===actor && closure()>.85,'身体伏下的过渡帧沿用困眼表情');
   for(let elapsed=0;elapsed<8 && snap().sleep<=.6;elapsed+=.25)cat.step(.25);
   ok(snap().sleep>.6,'伏姿落稳后进入熟睡');
   cat.options({sleepAfter:60});cat.mouseMove(24,3);ok(!snap().asleep,'移动鼠标立即唤醒');
   for(let i=0;i<8;i++){cat.mouseMove(3,0);cat.step(.15);}
   ok(new THREE.Vector3(...snap().paws.L.position).distanceTo(new THREE.Vector3(...snap().front))<.2,'起身后爪子回到移动中的鼠标');
-  reset();cat.pet(true,160);cat.step(.3);ok(K.cat.eyes.every(e=>e.arc.visible&&!e.iris.visible),'摸头眯眼');cat.step(2);ok(snap().purr>.3,'长摸呼噜踩奶');cat.step(5);ok(snap().cross,'摸得太久会烦');cat.pet(false);
+  reset();cat.pet(true,160);cat.step(.3);ok(closure()>.8,'摸头眯眼');cat.step(2);ok(snap().purr>.3,'长摸呼噜踩奶');cat.step(5);ok(snap().cross,'摸得太久会烦');cat.pet(false);
   reset();
   const originalHint=K.createKeyHint, slots=[];
   K.createKeyHint=()=>{
@@ -68,13 +74,13 @@ const path=require('node:path'),assert=require('node:assert/strict');
     ok(slots.length<=9 && slots.length>=6 && snap().hints.length>0,'连续按键复用有限的提示画布');
     cat.step(4);
     ok(!snap().hints.length && slots.every(slot=>slot.sprite.material.map.image.width===1),'停手后释放全部空闲键名纹理');
-    cat.key('ControlLeft',true);cat.key('KeyG',true);cat.step(.05);
+    cat.key('ControlLeft',true);cat.key('KeyG',true);cat.step(.38);
     ok(slots.at(-1).sprite.userData.aspect===2,'宽键名与组合键显示完整提示');
     cat.options({privacy:true});
     ok(!snap().hints.length && slots.every(slot=>slot.sprite.material.map.image.width===1),'启用隐私立即释放活动提示');
   } finally { K.createKeyHint=originalHint; }
   reset();cat.options({privacy:true});cat.key('KeyA',true);cat.step(.2);ok(!snap().hints.length&&K.keyboard.resolve('KeyA').down,'隐私模式保留落爪');
-  reset();cat.key('ControlLeft',true);cat.key('KeyS',true);cat.step(.1);ok(snap().pose==='nod','保存点头');cat.key('KeyC',true);cat.step(.1);ok(snap().copy,'复制举牌');cat.key('KeyV',true);cat.step(1.5);ok(!snap().copy,'粘贴放下');
+  reset();cat.key('ControlLeft',true);cat.key('KeyS',true);cat.step(.36);ok(snap().pose==='nod','保存点头');cat.key('KeyC',true);cat.step(.27);ok(snap().copy,'复制举牌');cat.key('KeyV',true);cat.step(1.5);ok(!snap().copy,'粘贴放下');
   reset();cat.test('push');cat.step(.5);ok(snap().pose==='push','试探杯子');cat.test('nag');cat.step(.5);ok(!!cat.state.nag,'休息提醒');
   reset();cat.options({pomodoro:true});cat.step(.2);ok(snap().clock,'番茄钟徽章');
   cat.options({wardrobe:'top'});ok(snap().outfit==='top','切换礼帽');cat.options({wardrobe:'office'});ok(snap().outfit==='office','切换工牌');

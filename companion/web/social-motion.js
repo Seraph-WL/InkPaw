@@ -1,7 +1,7 @@
 'use strict';
 K.createSocialMotion = function (state, springs, options, callbacks) {
   const {heart,say,startScene} = callbacks;
-  const {clamp,smooth,sound,cat,life} = K;
+  const {clamp,smooth,mix,approach,sound,cat,life} = K;
   function yawn(t,dt,idle,pose) {
     const sulking = t < state.sulkUntil;
     if (sulking && state.petting) {
@@ -36,11 +36,22 @@ K.createSocialMotion = function (state, springs, options, callbacks) {
   }
   function affection(t,dt,pet,level,head,sulking) {
     const pointer = state.cursor;
-    state.rubCursor = !!(pointer && !pet && level >= 3 && !state.scene && !state.asleep && !state.cross && !sulking &&
+    state.rubCursor = !!(pointer && !state.petting && !pet && level >= 3 && !state.scene && !state.asleep && !state.cross && !sulking &&
       t-state.cursorSeen > 1.2 && Math.hypot(pointer.x-head.x,pointer.y-head.y) < 85);
+    const brushing = !state.cross && (pet || state.rubCursor);
+    state.rub = mix(state.rub,Number(brushing),approach(brushing ? 8.3 : state.cross ? 20 : 5,dt));
+    const offset = state.rubCursor ? (pointer.x-head.x)/55 : state.petX;
+    // Even a hand centred on the crown receives one cheek. Follow a moving
+    // hand through the centre without flipping sides between adjacent frames.
+    const side = Math.abs(offset) > .09 ? Math.sign(offset) : Math.sign(state.rubSide) || 1;
+    state.rubSide = mix(state.rubSide,side*(.65+.35*clamp(Math.abs(offset),0,1)),approach(9,dt));
+    const age = state.rubCursor ? t : t-state.lastPetDown;
+    const stroke = .5-.5*Math.cos(4.8*age);
+    state.rubLean = state.rubSide*state.rub*(.13+.14*stroke);
     const cuddled = pet && state.petStart >= 0 && t-state.petStart > TUNING.purrAfter && !state.cross && !sulking;
     state.purr = clamp(springs.purr.step(Number(cuddled || state.rubCursor),dt),0,1);
     state.breath += dt*(.45-.07*state.purr);
+    state.rubLift = state.rub*(.035+.105*stroke)+.050*state.purr*Math.sin(4*Math.PI*state.breath);
     sound.enabled = options.sound;
     sound.volume = TUNING.purrVolume*.01;
     sound.purr(state.purr,state.breath);

@@ -1,7 +1,7 @@
 // Drive the actual shop in Chromium, forwarding only the messages the native host forwards.
 const assert=require('node:assert/strict'), path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
 const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).href;
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -81,19 +81,19 @@ const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).h
     });
     const apron=await image();
     // Compare a real render with only the equipped mesh switched off on the exact same frame.
-    const visiblePixels=async(id)=>{
-      const result=await scene.evaluate(id=>{
-        const m=K.scene.getObjectByName('shop-'+id);
+    const visiblePixels=async(name)=>{
+      const result=await scene.evaluate(name=>{
+        const m=K.scene.getObjectByName(name);
         if(!m||!m.parent.visible)return false;
         K.renderer.render(K.scene,K.camera);const before=K.renderer.domElement.toDataURL();
         m.visible=false;K.renderer.render(K.scene,K.camera);const after=K.renderer.domElement.toDataURL();
         m.visible=true;K.renderer.render(K.scene,K.camera);return before!==after;
-      },id);
-      assert(result,id+' must alter the rendered pixels');
+      },name);
+      assert(result,name+' must alter the rendered pixels');
     };
-    await visiblePixels('apron');await visiblePixels('moss');
+    await visiblePixels('shop-apron');await visiblePixels('shop-moss');
     if(process.env.SHOP_SCENE_SCREENSHOT)await scene.screenshot({path:process.env.SHOP_SCENE_SCREENSHOT});
-    await primary('sailor').click();await scene.waitForFunction(()=>K.cat.outfit.kind==='sailor');assert.notEqual(await image(),apron);await visiblePixels('sailor');
+    await primary('sailor').click();await scene.waitForFunction(()=>K.cat.outfit.kind==='sailor');assert.notEqual(await image(),apron);await visiblePixels('shop-sailor');
     assert(await scene.evaluate(()=>!K.scene.getObjectByName('shop-apron')));
     await settings.locator('.shop-inventory').click();assert(!await get('kibble').isVisible());assert(await get('sprout').isVisible());
     await settings.locator('.shop-filters').getByRole('button',{name:'猫粮'}).click();assert(!await get('teaser').isVisible());
@@ -148,8 +148,9 @@ const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).h
     assert(await get('tennisBall').isVisible());assert(await get('chickenKibble').isVisible());
     await primary('chickenKibble').click();
     await scene.waitForFunction(()=>cat.state.scene?.food==='chickenKibble');
-    assert(await scene.evaluate(async()=>{await K.cat.art.prepareRest();cat.step(2.4);
+    assert(await scene.evaluate(async()=>{await K.cat.art.pending;await K.cat.art.prepareRest();cat.step(2.4);
       const meal=K.scene.getObjectByName('mealProp');return meal?.visible&&meal.userData.kind==='grain';}));
+    await visiblePixels('mealProp');
     assert.equal((await ledger()).supplies.find(it=>it.id==='chickenKibble').quantity,0);
     assert.equal((await ledger()).balance,13);
     await inventory.click();

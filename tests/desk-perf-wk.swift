@@ -5,7 +5,7 @@ import WebKit
 enum TestError:Error {case invalid(String)}
 @MainActor func benchmark() async throws {
     let file=URL(fileURLWithPath:CommandLine.arguments[1]).standardizedFileURL
-    let config=WKWebViewConfiguration()
+    let config=ModelResource.configuration(webDirectory: file.deletingLastPathComponent())
     config.websiteDataStore = .nonPersistent()
     let view=WKWebView(frame:CGRect(x:0,y:0,width:360,height:368),configuration:config)
     let panel=NSPanel(contentRect:view.frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
@@ -24,6 +24,8 @@ enum TestError:Error {case invalid(String)}
     }
     guard loaded,view.responds(to:NSSelectorFromString("_webProcessIdentifier")),let pid=view.value(forKey:"_webProcessIdentifier") as? NSNumber else {throw TestError.invalid("WebContent PID unavailable")}
     _ = try await js("cat.options({privacy:false,festival:false,role:'both',sleepAfter:300,tune:{nightOn:false,breakAfter:0}})")
+    // Nested outline draws have their own renderer frame numbers.
+    _ = try await js("window.benchFrames=0; K.scene.onAfterRender=()=>++window.benchFrames; void 0")
     try await Task.sleep(nanoseconds:3_000_000_000)
     func usage() throws -> (Double,Double) {
         let task=Process(), pipe=Pipe();task.executableURL=URL(fileURLWithPath:"/bin/ps")
@@ -38,10 +40,10 @@ enum TestError:Error {case invalid(String)}
         if mode=="typing" {_ = try await js("window.benchTimer=setInterval(()=>{cat.key('KeyA',true);cat.key('KeyA',false)},125);void 0")}
         if mode=="hidden" {_ = try await js("clearInterval(window.benchTimer);cat.visible(false);void 0")}
         let begin=try usage(),t=Date()
-        let f=(try await js("K.renderer.info.render.frame") as? NSNumber)?.intValue ?? 0
+        let f=(try await js("window.benchFrames") as? NSNumber)?.intValue ?? 0
         try await Task.sleep(nanoseconds:4_000_000_000)
         let end=try usage(),elapsed=Date().timeIntervalSince(t)
-        let last=(try await js("K.renderer.info.render.frame") as? NSNumber)?.intValue ?? f
+        let last=(try await js("window.benchFrames") as? NSNumber)?.intValue ?? f
         print(String(format:"%@ CPU=%.1f%% WebContentRSS=%.1fMiB fps=%.1f",mode,(end.0-begin.0)/elapsed*100,end.1,Double(last-f)/elapsed))
     }
 }

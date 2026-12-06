@@ -46,7 +46,7 @@ private enum SceneCheck {
     }
 
     static func snapshot(_ file: URL, setup: String) async throws {
-        let scene = WKWebView(frame: CGRect(origin: .zero, size: designSize))
+        let scene = WKWebView(frame: CGRect(origin: .zero, size: designSize), configuration: ModelResource.configuration())
         scene.setValue(false, forKey: "drawsBackground")
         let window = NSWindow(contentRect: scene.bounds, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = scene

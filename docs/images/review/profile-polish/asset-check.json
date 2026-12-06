@@ -1,0 +1,43 @@
+{
+  "bone_count": 25,
+  "weighted_meshes": 18,
+  "rig_errors": [],
+  "rig_warnings": [],
+  "triangles": {
+    "before": 5994,
+    "after": 5922
+  },
+  "mesh_check": {
+    "before_errors": [
+      "Head: 2 zero-area UV faces",
+      "Torso: 2 zero-area UV faces",
+      "Ear.R: 2 zero-area UV faces",
+      "Foreleg.R: 2 zero-area UV faces",
+      "Haunch.R: 2 zero-area UV faces",
+      "HindPaw.R: 2 zero-area UV faces",
+      "Ear.L: 2 zero-area UV faces",
+      "Foreleg.L: 2 zero-area UV faces",
+      "Haunch.L: 2 zero-area UV faces",
+      "HindPaw.L: 2 zero-area UV faces",
+      "Tail: 2 zero-area UV faces",
+      "Tail: 1 closed parts with normals pointing inward",
+      "Iris.R: 131 zero-area UV faces",
+      "Iris.L: 128 zero-area UV faces",
+      "Whiskers.R: 38 zero-area UV faces",
+      "Whiskers.L: 38 zero-area UV faces",
+      "z-fighting: Mouth (89 overlapping coplanar tri pairs)",
+      "floating/detached part in Iris.R (168 verts at [-0.168, -0.397, 1.871])",
+      "floating/detached part in Iris.L (163 verts at [0.191, -0.393, 1.87])",
+      "floating/detached part in Whiskers.L (19 verts at [0.315, -0.354, 1.707])"
+    ],
+    "after_errors": [
+      "Iris.R: 131 zero-area UV faces",
+      "Iris.L: 128 zero-area UV faces",
+      "Whiskers.R: 38 zero-area UV faces",
+      "Whiskers.L: 38 zero-area UV faces",
+      "z-fighting: Mouth (88 overlapping coplanar tri pairs)",
+      "floating/detached part in Iris.R (168 verts at [-0.168, -0.396, 1.871])",
+      "floating/detached part in Iris.L (163 verts at [0.191, -0.391, 1.87])"
+    ]
+  }
+}

@@ -45,7 +45,7 @@ struct Failure:Error {var message:String}
             CGWarpMouseCursorPosition(end)
             app.tick()
             try await wait("K.mouseProp.group.position.x-followStart.x>.045 && K.mouseProp.group.position.z-followStart.z>.035","absolute cursor moves the mouse in both axes during click-through")
-            try await wait("K.cat.arms[0].paw.getWorldPosition(K.V()).distanceTo(K.mouseProp.top(K.V()))<.21","paw reaches mouse")
+            try await wait("K.cat.art.mesh.getObjectByName('ToeContact.R').getWorldPosition(K.V()).distanceTo(K.mouseProp.top(K.V()))<.005","rendered GLB paw reaches mouse")
         }
         print("PASS macOS absolute-only pointer → mouse and paw while click-through is active")
 
@@ -63,6 +63,69 @@ struct Failure:Error {var message:String}
             try await wait(expectedCue(expected),"system down "+String(expected))
             app.reconcileMouseButtons(1<<expected)
             try await wait(expectedCue(expected),"held button")
+            if expected==0 {
+                // Replay an absolute pointer sample while the local NSEvent monitor holds
+                // a button. A process-targeted down does not set the hardware button mask.
+                try await wait("K.cat.art.mesh.getObjectByName('ToeContact.R').getWorldPosition(K.V()).distanceTo(K.mouseProp.top(K.V()))<.005","grip settles before pointer drag")
+                _ = try await pet.webView.evaluateJavaScript("""
+                    window.gripJoint = name => K.cat.art.mesh.getObjectByName(name).getWorldPosition(K.V());
+                    window.gripStart = ['ToeContact.L','HindPaw.L','HindPaw.R','HindLower.R'].map(gripJoint);
+                    window.mouseStart = K.mouseProp.group.position.clone(); 1
+                    """)
+                let pos = NSEvent.mouseLocation
+                app.updatePointer(for: pet, position:pos, change:CGPoint(x:-650,y:330))
+                try await wait("""
+                    cat.state.mouseDown && K.mouseProp.group.position.distanceTo(mouseStart)>.09 &&
+                    gripJoint('ToeContact.R').distanceTo(K.mouseProp.top(K.V()))<.005 &&
+                    gripJoint('ToeContact.L').distanceTo(gripStart[0])<.005 &&
+                    gripJoint('HindPaw.L').distanceTo(gripStart[1])<.018 &&
+                    gripJoint('HindPaw.R').distanceTo(gripStart[2])<.018 &&
+                    gripJoint('HindLower.R').distanceTo(gripStart[3])>.025
+                    ""","held native drag keeps the mouse hand and support soles planted while the knee bends")
+                try await wait("""
+                    (()=>{
+                      const mesh=K.cat.art.mesh.getObjectByName('Foreleg.R');
+                      const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
+                      const paw=mesh.skeleton.bones.findIndex(b=>b.name==='ForePaw.R');
+                      const ray=new THREE.Raycaster(),down=K.V(0,-1,0),v=K.V();
+                      let minimum=Infinity;
+                      for(let i=0;i<position.count;i++){
+                        if(![0,1,2,3].some(j=>skinIndex.array[i*4+j]===paw && skinWeight.array[i*4+j]>.8))continue;
+                        mesh.localToWorld(mesh.boneTransform(i,v));
+                        ray.set(K.V(v.x,1,v.z),down);
+                        const hit=ray.intersectObjects(K.mouseProp.hitMeshes)[0];
+                        if(hit)minimum=Math.min(minimum,v.y-hit.point.y);
+                      }
+                      return minimum>-.003 && minimum<.005;
+                    })()
+                    ""","painted sole sits against the actual mouse shell")
+                // Both the desk mouse and the torso are drag handles in WebCatView.
+                // Start on the projected rendered object, then deliver AppKit window coordinates.
+                for target in ["K.mouseProp.top(K.V())", "gripJoint('Chest')"] {
+                    let pointScript = """
+                        (()=>{const p=(\(target)).project(K.camera), x=(p.x+1)*innerWidth/2, y=(1-p.y)*innerHeight/2;
+                        return [x,y,cat.hitTest(x,y)];})()
+                        """
+                    guard let spot = try await pet.webView.evaluateJavaScript(pointScript) as? [Any],
+                          let x = spot[0] as? Double, let y = spot[1] as? Double,
+                          spot[2] as? String == "drag" else { throw Failure(message:"missing drag handle: " + target) }
+                    let initial = pet.panel.frame.origin
+                    let start = CGPoint(x:x,y:pet.webView.bounds.height-y)
+                    func dragEvent(_ type:NSEvent.EventType, _ at:CGPoint) -> NSEvent {
+                        NSEvent.mouseEvent(with:type,location:at,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
+                            windowNumber:pet.panel.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1)!
+                    }
+                    pet.hit = "drag"
+                    pet.webView.mouseDown(with:dragEvent(.leftMouseDown,start))
+                    pet.webView.mouseDragged(with:dragEvent(.leftMouseDragged,CGPoint(x:start.x+16,y:start.y+8)))
+                    guard pet.dragging, abs(pet.panel.frame.minX-initial.x-16)<1,
+                          abs(pet.panel.frame.minY-initial.y-8)<1 else { throw Failure(message:"panel drag: " + target) }
+                    pet.webView.mouseUp(with:dragEvent(.leftMouseUp,start))
+                    pet.panel.setFrameOrigin(initial)
+                }
+                print("PASS AppKit drag on mouse prop and body moves CatPanel")
+                print("PASS native held pointer → rendered mouse grip, support forepaw and hind weight transfer")
+            }
             if expected==1 {
                 app.tick()
                 try await wait("!K.mouseProp.group.getObjectByName('mouseInputCue').visible","missing right up during click-through")

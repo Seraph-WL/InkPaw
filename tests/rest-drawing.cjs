@@ -1,17 +1,82 @@
 // Compare the actual held-pose render against the original, full-resolution painting.
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
+// The Blender figure sleeps by deforming one skin. Check the rendered rest pose
+// on two independent descents and measure pads on the actual deformed forelegs.
+async function checkRiggedRest(page) {
+  const report=await page.evaluate(async()=>{
+    cat.freeze();cat.reset();
+    cat.options({coat:'inkpaw',collar:'red',whiskers:true,persist:false,tune:{nightOn:false}});
+    await K.cat.art.pending;
+    const figure=K.cat.art.mesh, node=name=>figure.getObjectByName(name);
+    const eye=node('Mark.Eyes'), floor=K.keyboard;
+    function screen(v){v.project(K.camera);return new THREE.Vector2(v.x*innerWidth/2,v.y*innerHeight/2);}
+    function track(){
+      const heights=new Set();
+      for(let i=0;i<100;i++){
+        cat.step(1/60);
+        heights.add(Math.round(screen(eye.getWorldPosition(K.V())).y*2));
+        if(K.cat.art.mesh!==figure)throw Error('rest changed the rig');
+      }
+      return heights.size;
+    }
+    function photograph(){
+      const previous=K.camera.layers.mask;
+      const visible=K.cat.art.hitMeshes.filter(mesh=>mesh.visible);
+      for(const mesh of visible)mesh.layers.enable(6);
+      K.camera.layers.set(6);K.renderer.render(K.scene,K.camera);
+      const gl=K.renderer.getContext(),pixels=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);
+      gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      K.camera.layers.mask=previous;for(const mesh of visible)mesh.layers.disable(6);
+      return pixels;
+    }
+    cat.step(.7);cat.test('resting');const down=track();cat.step(.4);
+    const first=photograph(), head=eye.getWorldPosition(K.V());
+    if(K.cat.lying.amount<.98||K.cat.art.hitRegion({object:node('Head Mesh')})!=='pet')throw Error('unreachable resting head');
+    const gap=['L','R'].map(side=>{
+      const toe=node('ToeContact.'+side).getWorldPosition(K.V());
+      const mesh=node('Foreleg.'+side),v=K.V();
+      let closest=Infinity;
+      for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+        mesh.boneTransform(i,v);mesh.localToWorld(v);
+        closest=Math.min(closest,screen(v).distanceTo(screen(toe.clone())));
+      }
+      if(Math.abs(toe.y-floor.surfaceAt(toe.x,toe.z))>.09||head.y<=toe.y)throw Error('rest pad lost desk support');
+      return closest;
+    });
+    cat.options({whiskers:false});cat.step(.03);
+    if(['L','R'].some(s=>node('Whiskers.'+s)?.visible!==false))throw Error('rest whisker toggle');
+    cat.options({whiskers:true});cat.key('KeyA',true);cat.key('KeyA',false);
+    const wake=track();if(K.cat.lying.amount>.01)throw Error('wake did not raise the rig');
+    cat.test('resting');track();cat.step(.4);
+    const second=photograph();let both=0,union=0,error=0;
+    for(let i=0;i<first.length;i+=4){
+      const a=first[i+3]>127,b=second[i+3]>127;
+      if(a||b)union++;
+      if(a&&b){both++;for(let c=0;c<3;c++)error+=Math.abs(first[i+c]-second[i+c]);}
+    }
+    cat.key('Space',true);cat.key('Space',false);cat.step(.08);
+    cat.options({coat:'spaniel'});await K.cat.art.pending;
+    if(figure.parent||K.scene.getObjectByName('InkPawRig'))throw Error('stale 3D rig after switching coats');
+    return {overlap:both/union,meanChannelError:error/(3*both),colorPixels:both,pawError:Math.max(...gap),down,wake};
+  });
+  console.log('inkpaw',JSON.stringify(report));
+  assert(report.overlap>.96&&report.meanChannelError<6&&report.colorPixels>2000,'rest skin and coat must return intact');
+  assert(report.pawError<6&&report.wake>=8&&report.down>=8,'rest pad contact and smooth wake');
+}
+
 (async()=>{
   const b=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   try{
     const p=await b.newPage({viewport:{width:328,height:334}}),errors=[];
     p.on('pageerror',e=>errors.push(String(e)));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
     await p.goto(pathToFileURL(path.join(process.env.PET_WEB||path.resolve(__dirname,'../companion/web'),'index.html')).href+'?dev&nopointer');
-    await p.waitForFunction(()=>window.cat?.step&&K.cat.art.id==='inkpaw');
+    await p.waitForFunction(()=>window.cat?.step&&K.cat.art.mesh?.getObjectByName('InkPawRig'));
     const coats=await p.evaluate(()=>Object.keys(CatProfiles.names).filter(id=>CatProfiles.speciesOf({coat:id})==='cat'));
     assert.equal(coats.length,17);
     for(const coat of coats){
+      if(coat==='inkpaw'){await checkRiggedRest(p);continue;}
       const src='data:image/png;base64,'+fs.readFileSync(path.resolve(__dirname,'../assets/pose-sources',coat+'-rest.png')).toString('base64');
       const data=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../tools/rest-poses',coat+'.json')));
       const half=data.half?{...data.half,src:'data:image/png;base64,'+fs.readFileSync(path.resolve(__dirname,'../assets/pose-sources',coat+'-half.png')).toString('base64')}:null;
