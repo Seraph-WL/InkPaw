@@ -147,13 +147,13 @@ FEET = {
      (964,446,555,-115,60.97),(971,459,541,-111,45.9),(975,477,521,-110,25.58),(976,494,505,-109,4)]}
 TAIL = np.array([
  # center x, center row, depth, cross-section radius
- (352,760,-266,27),(365,804,-280,32),(407,853,-300,35),
- (468,891,-324,38),(527,913,-346,39),(587,929,-366,40),
- (626,923,-380,42),(658,907,-392,43),(686,876,-401,43),
- (701,836,-405,42),(707,792,-402,41),(704,752,-397,42),
- (698,722,-389,44),(687,693,-378,44),(671,674,-365,44),
- (658,664,-353,40),(644,659,-342,33),(631,656,-333,25),
- (620,657,-325,13),(615,658,-321,2)], float)
+ (352,760,-244,27),(365,804,-249,32),(407,853,-257,35),
+ (468,891,-268,38),(527,913,-279,39),(587,929,-291,40),
+ (626,923,-303,42),(658,907,-315,43),(686,876,-325,43),
+ (701,836,-331,42),(707,792,-333,41),(704,752,-331,42),
+ (698,722,-327,44),(687,693,-321,44),(671,674,-312,44),
+ (658,664,-303,40),(644,659,-294,33),(631,656,-286,25),
+ (620,657,-279,13),(615,658,-276,2)], float)
 
 
 def profile(rows, y):
@@ -429,9 +429,9 @@ SKULL = [
 WITHERS = [(303,-70),(323,-85),(347,-94),(370,-101),(399,-112),
            (431,-135),(470,-174),(515,-208),(572,-239),(635,-260),
            (695,-273),(757,-272),(803,-252),(849,-223),(884,-190),(899,-148)]
-BIB = [(303,82),(325,100),(348,115),(370,122),(405,148),
-       (445,183),(495,207),(544,210),(593,185),(642,147),
-       (701,112),(757,69),(812,18),(863,-44),(899,-137)]
+BIB = [(303,82),(325,100),(348,115),(370,125),(405,146),
+       (445,164),(481,174),(505,177),(544,176),(568,172),
+       (593,165),(642,145),(701,112),(757,69),(812,18),(863,-44),(899,-137)]
 # The side drawing places the grounded hind toes just behind the forepaws.
 # Move the hock and the sock together to keep their articulation centered.
 for side in FEET:
@@ -493,7 +493,8 @@ def loft(name,rows,width,height,sides):
         t = (span/(heights[last]-heights[first]))[:,None]
         err = np.max(abs(samples[first+1:last] - (samples[first]*(1-t)+samples[last]*t)),axis=1)
         k = int(err.argmax())
-        if err[k] < (3.4 if name == 'Head' else 5.0):
+        tolerance = {'Head': 3.4, 'Torso': 2.8}.get(name, 5.0)
+        if err[k] < tolerance:
             return [first,last]
         mid = first+1+k
         return contours(first,mid)[:-1] + contours(mid,last)
@@ -581,8 +582,10 @@ def make_whiskers(side):
             # Mirroring reverses the winding of this strand.
             count = 1+3*(len(stroke)-1)
             faces[-count:] = [face[::-1] for face in faces[-count:]]
-    paint = uv('Whisker cream',.5,.5)
-    return mesh_object('Whiskers.'+side, verts, faces, [[paint]*len(f) for f in faces],
+    # Each short strand shares the cream swatch. Unwrap its sides and tip
+    # per face so tangents stay defined even on the narrowest triangles.
+    island = [uv('Whisker cream',u,v) for u,v in ((0,0),(1,0),(1,1),(0,1))]
+    return mesh_object('Whiskers.'+side, verts, faces, [island[:len(f)] for f in faces],
                        [{'Head':1}]*len(verts))
 
 
@@ -655,11 +658,15 @@ def iris_mesh(side,box):
         ids=list(dict.fromkeys(index(p) for p in points))
         if len(ids)>=3:faces.append(ids)
     xx,yy=np.array(pixels).T
-    verts=[point(x,y,d) for x,y,d in zip(xx,yy,eye_surface(xx,yy,box)+5.8)]
-    ob=mesh_object('Iris.'+side,verts,faces,[[(.5,.5)]*len(f) for f in faces],
+    # Seat the top of the iris under the lid. Keep clearance across its
+    # moving face and carry the same depth offsets through every eye shape.
+    offset = 2.8 + 3*smooth(0,12,yy-yy.min())
+    verts=[point(x,y,d) for x,y,d in zip(xx,yy,eye_surface(xx,yy,box)+offset)]
+    texcoords = [((x-x0)/(x1-x0),1-(y-y0)/(y1-y0)) for x,y in pixels]
+    ob=mesh_object('Iris.'+side,verts,faces,[[texcoords[i] for i in f] for f in faces],
                    [{'Head':1}]*len(verts))
     ob.data.materials[0]=IRIS_MATERIAL
-    eye_keys(ob,pixels,box,5.8)
+    eye_keys(ob,pixels,box,offset)
 
 
 def open_jaw(position):
@@ -676,68 +683,67 @@ def open_jaw(position):
             hinge_z+dy*math.sin(angle)+dz*math.cos(angle))
 
 
-def face_patch(name, box, target):
+def eye_patch(name, box):
     x0,y0,x1,y1=box
     def paint(u,v):
         col=sample(x0+(x1-x0)*u,y0+(y1-y0)*v)[:,:,:3]
-        if target=='Blink':
-            # The color lives on the separately editable iris mesh.
-            gold=smooth(22,58,col[:,:,0]-col[:,:,2])*smooth(58,95,col[:,:,1])
-            col=mix(col,INK,gold)
-        return col
-    tile(name, int(x1-x0), int(y1-y0),paint)
-    verts,faces,coords,deform=[],[],[],[]
-    nx,ny=(16,10) if target=='Blink' else (14,6)
-    pixels=[]
-    for j in range(ny+1):
-        for i in range(nx+1):
-            x=x0+(x1-x0)*i/nx;y=y0+(y1-y0)*j/ny
-            pixels.append((x,y))
-            surface=eye_surface(x,y,box)+2.5 if target=='Blink' else feature_depth(x,y)+1.25
-            verts.append(point(x,y,surface))
-            if target=='Blink':
-                # As the lids meet, the eye becomes a slightly arched ink line.
-                yn=y0+.60*(y1-y0)+3*((2*i/nx-1)**2)+.016*(y-(y0+y1)/2)
-            else:
-                yn=y+6*math.sin(j/ny*math.pi)*math.sin(i/nx*math.pi)
-            feature=point(x,yn,feature_depth(x,yn)+1.5)
-            deform.append(open_jaw(feature) if target=='Open' else feature)
+        gold=smooth(22,58,col[:,:,0]-col[:,:,2])*smooth(58,95,col[:,:,1])
+        return mix(col,INK,gold)
+    tile(name,int(x1-x0),int(y1-y0),paint)
+    nx,ny=16,10
+    pixels=[(x0+(x1-x0)*i/nx,y0+(y1-y0)*j/ny) for j in range(ny+1) for i in range(nx+1)]
+    xx,yy=np.array(pixels).T
+    verts=[point(x,y,d) for x,y,d in zip(xx,yy,eye_surface(xx,yy,box)+2.5)]
+    faces=[];coords=[]
     for j in range(ny):
         for i in range(nx):
             a=j*(nx+1)+i
             faces.append((a,a+nx+1,a+nx+2,a+1))
-            coords.append([uv(name,s/nx,t/ny) for s,t in [(i,j),(i,j+1),(i+1,j+1),(i+1,j)]])
-    if target=='Open':
-        # A shallow, curved mouth cavity unfolds underneath the lower lip.
-        tile("Oral cavity",24,24,lambda u,v:mix(
-           np.array([49,29,36]),np.array([180,113,116]),smooth(.55,.91,v)))
-        center=len(verts)
-        for radius in (0,.55,1):
-            for k in range(32 if radius else 1):
-                angle=k*TAU/32
-                x=355+radius*19*math.cos(angle)
-                yc=309+radius*.18*math.sin(angle)
-                yo=311+radius*11*math.sin(angle)
-                verts.append(point(x,yc,feature_depth(x,yc)+1.7))
-                deform.append(open_jaw(point(x,yo,feature_depth(x,yo)+3.5)))
-        def oral_uv(rad,k):
-            return uv("Oral cavity",.5+.48*rad*math.cos(TAU*k/32),.5+.48*rad*math.sin(TAU*k/32))
-        for k in range(32):
-            n=(k+1)%32
-            faces.extend([(center,center+1+n,center+1+k),
-                          (center+1+k,center+1+n,center+33+n,center+33+k)])
-            coords.extend([[oral_uv(0,0),oral_uv(.55,n),oral_uv(.55,k)],
-                           [oral_uv(.55,k),oral_uv(.55,n),oral_uv(1,n),oral_uv(1,k)]])
+            coords.append([uv(name,s/nx,t/ny) for s,t in ((i,j),(i,j+1),(i+1,j+1),(i+1,j))])
     ob=mesh_object(name,verts,faces,coords,[{'Head':1}]*len(verts))
-    if target=='Blink':
-        eye_keys(ob,pixels,box,2.5)
-        iris_mesh(name[-1],box)
-        return ob
-    ob.shape_key_add(name="Basis")
-    key=ob.shape_key_add(name=target)
-    key.value=0
-    for v,p in zip(key.data,deform):v.co=p
-    return ob
+    eye_keys(ob,pixels,box,2.5)
+    iris_mesh(name[-1],box)
+
+
+def mouth_mesh():
+    x0,y0,x1,y1=325,306,386,325
+    tile('Mouth',x1-x0,y1-y0,lambda u,v:sample(x0+(x1-x0)*u,y0+(y1-y0)*v)[:,:,:3])
+    def interior(u,v):
+        tongue=smooth(.62,.96,v)*(1-smooth(.15,.48,np.abs(u-.5)))
+        return mix(np.array([46,29,33]),np.array([163,100,104]),tongue)
+    tile('Oral cavity',32,24,interior)
+    # Trace the illustrated lip seam. Its two edges share vertices with the
+    # inner mouth, so a half-open expression cannot expose the white muzzle.
+    xs=[325,329,333,338,342,346,350,353,355,358,361,365,370,375,380,383,386]
+    seam=[311,312,315,316.5,316,315,312,310,308.5,310,313,315.5,316.5,316,314,313,312]
+    verts=[];opened=[];faces=[];coords=[]
+    for i,(x,lip) in enumerate(zip(xs,seam)):
+        span=float(smooth(330,350,x)*(1-smooth(361,381,x)))
+        rows=[y0,lip-.42,lip,lip+.42,y1]
+        # Side corners stay registered. The upper lip parts slightly and the
+        # lower lip drops, forming a bowl with a broad center and narrow ends.
+        drop=(334-lip)*span
+        motion=[0,-1.3*span,.45*drop,drop,drop]
+        for y,dy in zip(rows,motion):
+            verts.append(point(x,y,feature_depth(x,y)+2.4))
+            # A stretched quad spans more of the curved jaw in Open. Keep
+            # its chord clear of the independently skinned white chin.
+            clearance=2.4+3.0*span
+            opened.append(open_jaw(point(x,y+dy,feature_depth(x,y+dy)+clearance)))
+        if not i:continue
+        for r in range(4):
+            a=(i-1)*5+r
+            face=(a,a+1,a+6,a+5)
+            faces.append(face)
+            if r in (1,2) and xs[i-1]>=329 and x<=383:
+                coords.append([uv('Oral cavity',(xs[k//5]-x0)/(x1-x0),(k%5-1)/2) for k in face])
+            else:
+                coords.append([uv('Mouth',(xs[k//5]-x0)/(x1-x0),
+                                  (976-verts[k][2]*SCALE-y0)/(y1-y0)) for k in face])
+    ob=mesh_object('Mouth',verts,faces,coords,[{'Head':1}]*len(verts))
+    ob.shape_key_add(name='Basis')
+    key=ob.shape_key_add(name='Open')
+    for v,p in zip(key.data,opened):v.co=p
 
 
 def make_rig():
@@ -928,9 +934,9 @@ def build():
         loft('Haunch.'+s,HAUNCH[s],160,150,12)
         loft('HindPaw.'+s,FEET[s],170,59,12)
     make_tail()
-    face_patch('Eye.R',(237,190,327,254),'Blink')
-    face_patch('Eye.L',(382,190,473,254),'Blink')
-    face_patch('Mouth',(325,306,386,325),'Open')
+    eye_patch('Eye.R',(237,190,327,254))
+    eye_patch('Eye.L',(382,190,473,254))
+    mouth_mesh()
     tile('Whisker cream', 4, 4, lambda u,v: np.broadcast_to(CREAM, (*u.shape,3)))
     for side in WHISKERS:
         make_whiskers(side)

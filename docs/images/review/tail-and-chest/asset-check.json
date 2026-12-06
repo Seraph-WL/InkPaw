@@ -1,0 +1,145 @@
+{
+  "baseline": "7e657ee",
+  "glb_sha256": "00c61e73a94813ca44f40f36da04a78c89bd59162e140e892c9bd587756ff39a",
+  "mouth_poses": {
+    "before": {
+      "0": {
+        "errors": [
+          "Iris.R: 131 zero-area UV faces",
+          "Iris.L: 128 zero-area UV faces",
+          "Whiskers.R: 38 zero-area UV faces",
+          "Whiskers.L: 38 zero-area UV faces",
+          "z-fighting: Mouth (88 overlapping coplanar tri pairs)",
+          "floating/detached part in Iris.R (168 verts at [-0.168, -0.396, 1.871])",
+          "floating/detached part in Iris.L (163 verts at [0.191, -0.391, 1.87])"
+        ],
+        "pass": false
+      }
+    },
+    "after": {
+      "0": {
+        "errors": [],
+        "pass": true
+      },
+      "0.5": {
+        "errors": [],
+        "pass": true
+      },
+      "1": {
+        "errors": [],
+        "pass": true
+      }
+    }
+  },
+  "rest_mesh_warnings": [
+    "Head: 2 n-gons",
+    "Torso: ~32.58% UV overlap (ok only if mirrored/stacked on purpose; bakes break)",
+    "Torso: 2 n-gons",
+    "Ear.R: 2 n-gons",
+    "Foreleg.R: 2 n-gons",
+    "Haunch.R: 2 n-gons",
+    "HindPaw.R: 2 n-gons",
+    "Ear.L: ~5.88% UV overlap (ok only if mirrored/stacked on purpose; bakes break)",
+    "Ear.L: 2 n-gons",
+    "Foreleg.L: 2 n-gons",
+    "Haunch.L: 2 n-gons",
+    "HindPaw.L: 2 n-gons",
+    "Tail: ~12.0% UV overlap (ok only if mirrored/stacked on purpose; bakes break)",
+    "Tail: 2 n-gons",
+    "Iris.R: 20 n-gons",
+    "Iris.L: 19 n-gons"
+  ],
+  "warning_notes": [
+    "端盖与侧壁端部复用同一条毛色，当前成品直接使用手绘色图。",
+    "封闭截面的端盖与按原画描出的虹膜保留可编辑多边形，GLB 导出时三角化。"
+  ],
+  "surface_triangles_by_mesh": {
+    "Head": 1228,
+    "Torso": 700,
+    "Ear.R": 236,
+    "Foreleg.R": 332,
+    "Haunch.R": 284,
+    "HindPaw.R": 236,
+    "Ear.L": 236,
+    "Foreleg.L": 284,
+    "Haunch.L": 284,
+    "HindPaw.L": 236,
+    "Tail": 476,
+    "Eye.R": 320,
+    "Iris.R": 258,
+    "Eye.L": 320,
+    "Iris.L": 252,
+    "Mouth": 128,
+    "Whiskers.R": 68,
+    "Whiskers.L": 68
+  },
+  "surface_triangles": 5946,
+  "triangles_including_outline": 11896,
+  "rig": {
+    "pass": true,
+    "errors": [],
+    "warnings": [],
+    "bones": 25
+  },
+  "drag": {
+    "viewport_css_px": [
+      360,
+      368
+    ],
+    "frames": 64,
+    "hind_paw_max_excursion_px": {
+      "HindPaw.L": 15.37,
+      "HindPaw.R": 15.37
+    },
+    "grip_marker_to_mouse_top_px": {
+      "24": 0.0,
+      "30": 0.0,
+      "46": 0.0
+    }
+  },
+  "browser_tests_passed": [
+    "anger-placement",
+    "animal-routines",
+    "cat-coat-art-check",
+    "crown-and-weight",
+    "desk-check",
+    "desk-objects",
+    "desk-studio-check",
+    "feline-anatomy",
+    "feline-turn",
+    "fur-scene-check",
+    "inkpaw-authored-actions",
+    "inkpaw-input-handoff",
+    "inkpaw-key-contact",
+    "inkpaw-rigid-contact",
+    "inkpaw-whiskers",
+    "key-contact-timing",
+    "key-counts-check",
+    "keyboard-layouts",
+    "keyboard-nap",
+    "language-check",
+    "mood-timing",
+    "mouse-feedback",
+    "mouse-reach",
+    "partners_chromium",
+    "pet-art-check",
+    "pet-character-check",
+    "pet-motion-alignment",
+    "pet-names-check",
+    "pet-proportions-check",
+    "pet-reactions-check",
+    "preview-pane-check",
+    "reach-silhouette",
+    "recap-media",
+    "rest-drawing",
+    "resting-paw",
+    "scene-check",
+    "scene-fitting",
+    "settings-check",
+    "settings-layout-check",
+    "shop-check",
+    "sleeping-tail",
+    "viewport-proportions",
+    "wardrobe-check"
+  ]
+}
