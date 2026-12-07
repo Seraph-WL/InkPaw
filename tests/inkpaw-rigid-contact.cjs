@@ -27,6 +27,14 @@ const {chromium} = require('./chromium-file-scene.cjs');
       const lengths=p=>p.slice(1).map((v,i)=>v.distanceTo(p[i]));
       const bind=chains.map(chain=>lengths(points(chain)));
       const rest=chains.map(chain=>points(chain)[3]);
+      // In the front camera a resting elbow should sit close to the line
+      // from its shoulder to its wrist. The old pose formed a wide W.
+      for(const chain of chains){
+        const [a,e,w]=points(chain).map(v=>v.project(K.camera));
+        const dx=(w.x-a.x)*innerWidth,dy=(w.y-a.y)*innerHeight;
+        const ex=(e.x-a.x)*innerWidth,ey=(e.y-a.y)*innerHeight;
+        if(Math.abs(ex*dy-ey*dx)>.25*(dx*dx+dy*dy))throw Error('Resting elbow flares outside the ribs');
+      }
       // Slide relative to the ribcage, independent of how far the whole cat leans.
       const chest=figure.getObjectByName('Chest');
       const blades=chains.map(([upper])=>upper.parent);
@@ -112,7 +120,13 @@ const {chromium} = require('./chromium-file-scene.cjs');
         press(key);step(2);cat.key(key,false);step(2);
       }
       step(30);cat.mouseMove(-120,12);cat.mouseButton(true,0);step(24);checkMouse=true;
-      for(const key of ['KeyK','KeyJ']){press(key);step(8);cat.key(key,false);step(17);}
+      for(const key of ['KeyK','KeyJ']){
+        press(key);step(8);
+        const [upper,elbow,wrist]=points(chains[0]);
+        if(upper.sub(elbow).angleTo(wrist.sub(elbow))>140*Math.PI/180)
+          throw Error('Mouse elbow straightened while the other paw typed '+key);
+        cat.key(key,false);step(17);
+      }
       cat.mouseMove(1300,20);step(27);cat.mouseMove(-1800,1600);step(33);
       cat.mouseButton(false,0);checkMouse=false;step(42);
       return metrics;

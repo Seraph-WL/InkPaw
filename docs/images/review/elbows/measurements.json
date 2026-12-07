@@ -1,0 +1,113 @@
+{
+  "before": {
+    "sit": {
+      "R": {
+        "joint_angle_deg": 105.99,
+        "outward_elbow_offset_px": 36.52
+      },
+      "L": {
+        "joint_angle_deg": 105.99,
+        "outward_elbow_offset_px": 36.5
+      }
+    },
+    "key": {
+      "R": {
+        "joint_angle_deg": 104.32,
+        "outward_elbow_offset_px": 24.84
+      },
+      "L": {
+        "joint_angle_deg": 151.84,
+        "outward_elbow_offset_px": 7.62
+      }
+    },
+    "far": {
+      "R": {
+        "joint_angle_deg": 85.46,
+        "outward_elbow_offset_px": 22.88
+      },
+      "L": {
+        "joint_angle_deg": 135.17,
+        "outward_elbow_offset_px": 24.26
+      }
+    },
+    "mouse": {
+      "R": {
+        "joint_angle_deg": 151.84,
+        "outward_elbow_offset_px": 11.91
+      },
+      "L": {
+        "joint_angle_deg": 112.9,
+        "outward_elbow_offset_px": 20.07
+      }
+    },
+    "both": {
+      "R": {
+        "joint_angle_deg": 151.84,
+        "outward_elbow_offset_px": 0.49
+      },
+      "L": {
+        "joint_angle_deg": 120.62,
+        "outward_elbow_offset_px": 27.95
+      }
+    }
+  },
+  "after": {
+    "sit": {
+      "R": {
+        "joint_angle_deg": 144.87,
+        "outward_elbow_offset_px": 15.2
+      },
+      "L": {
+        "joint_angle_deg": 149.15,
+        "outward_elbow_offset_px": 11.5
+      }
+    },
+    "key": {
+      "R": {
+        "joint_angle_deg": 141.89,
+        "outward_elbow_offset_px": 20.34
+      },
+      "L": {
+        "joint_angle_deg": 134.57,
+        "outward_elbow_offset_px": 18.67
+      }
+    },
+    "far": {
+      "R": {
+        "joint_angle_deg": 110.64,
+        "outward_elbow_offset_px": 34.04
+      },
+      "L": {
+        "joint_angle_deg": 133.58,
+        "outward_elbow_offset_px": 24.14
+      }
+    },
+    "mouse": {
+      "R": {
+        "joint_angle_deg": 122.04,
+        "outward_elbow_offset_px": 25.65
+      },
+      "L": {
+        "joint_angle_deg": 131.76,
+        "outward_elbow_offset_px": 25.36
+      }
+    },
+    "both": {
+      "R": {
+        "joint_angle_deg": 122.04,
+        "outward_elbow_offset_px": 20.74
+      },
+      "L": {
+        "joint_angle_deg": 123.96,
+        "outward_elbow_offset_px": 24.45
+      }
+    }
+  },
+  "viewport_css_px": [
+    480,
+    490
+  ],
+  "outward_elbow_offset_px": "Signed distance from the projected elbow center to the shoulder\u2013wrist line, positive on the outside.",
+  "native_f1_contact_ms": 33.3,
+  "front_silhouette_iou": 0.9547
+}

@@ -1,4 +1,4 @@
-// Native CatPanel review driver. Pass "reach recline" after the driver path.
+// Native CatPanel review driver. Pass "reach recline desk-elbows" after the driver path.
 window.beginReview = async function(scene) {
   let seed = 1709;
   Math.random = () => (seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296;
@@ -22,6 +22,17 @@ window.beginReview = async function(scene) {
       if(n >= 48 && n < 58) cat.mouseMove(-60, 45);
       if(n >= 58 && n < 67) cat.mouseMove(75, -70);
       if(n === 68) cat.mouseButton(false, 0);
+    } else if(scene === 'desk-elbows') {
+      if(n === 14) cat.key('KeyG',true);
+      if(n === 24) cat.key('KeyG',false);
+      if(n === 38) cat.mouseMove(-100,20);
+      if(n === 55) cat.mouseButton(true,0);
+      if(n >= 56 && n < 66) cat.mouseMove(-40,24);
+      if(n === 70) cat.key('KeyJ',true);
+      if(n === 79) cat.key('KeyJ',false);
+      if(n === 84) cat.key('KeyK',true);
+      if(n === 92) cat.key('KeyK',false);
+      if(n === 97) cat.mouseButton(false,0);
     } else if(scene === 'recline') {
       if(n === 4) cat.options({sleepAfter:.15});
       // Skip the quiet interval between settling on the chest and rolling.
@@ -39,6 +50,6 @@ window.beginReview = async function(scene) {
       elbows:[point('ForeLower.R').toArray(), point('ForeLower.L').toArray()],
       palmPitch:Math.atan2(palm.y,Math.hypot(palm.x,palm.z))*180/Math.PI});
   };
-  return scene === 'reach' ? 90 : 210;
+  return {reach:90, recline:210, 'desk-elbows':116}[scene];
 };
 true;

@@ -338,6 +338,11 @@ def body_color(kind, rows, u, v):
         behind = smooth(1.04,2.20,np.abs(q))
         shade = behind*smooth(644,740,y)*(1-smooth(886,935,y))
         col = mix(col,np.array([219,209,210]),shade*.65)
+        # The turn from humerus to forearm catches a short, soft shadow
+        # on the inner elbow. Taper both ends before the frontal plane.
+        hollow = np.exp(-((lateral-.83)/.55)**2)
+        hollow *= np.exp(-((y-709-15*np.cos(lateral*2))/14)**2)
+        col = mix(col,np.array([186,173,173]),.42*hollow)
         # Fine inner-leg crease tapering into the wrist on the medial plane.
         crest = 1.37+.085*np.sin((y-722)/189*np.pi)
         width = .042*smooth(722,770,y)*(1-smooth(862,914,y))
@@ -367,7 +372,13 @@ def weights(kind, y, angle):
         # The shoulder cap travels with the scapula. Spread the bend through
         # the elbow and carpus so their outer contours turn over several rings.
         if y<620:return blend_weights(y,'Scapula.'+s,'ForeUpper.'+s,580,60)
-        if y<820:return blend_weights(y,'ForeUpper.'+s,'ForeLower.'+s,714,66)
+        # The outside of the elbow rolls around the olecranon while the
+        # shorter inside crease follows the flexing forearm a little earlier.
+        fold = 714 - 6*math.cos(angle)
+        if y < fold:
+            return blend_weights(y,'ForeUpper.'+s,'ElbowFold.'+s,fold-27,27)
+        if y < 820:
+            return blend_weights(y,'ElbowFold.'+s,'ForeLower.'+s,fold+31,31)
         return blend_weights(y,'ForeLower.'+s,'ForePaw.'+s,895,38)
     if kind.startswith('Haunch'):
         if y<756:return blend_weights(y,'Pelvis','HindUpper.'+s,600,68)
@@ -569,6 +580,7 @@ def loft(name,rows,width,height,sides):
             dorsal = float(np.interp(y,[552,777,852,893,907,926,941,951,961,976],
                                       [0,0,-14,-22,-6,13,20,18,9,0]))
             depth += dorsal * max(0,math.cos(q))
+            depth -= 11*math.exp(-((y-709)/31)**2)*max(0,-math.cos(q))**2
         if name.startswith('Haunch'):
             # Give the seated hip depth under the loin, tapering into the hock.
             depth+=float(np.interp(row(s),[500,620,755,843,910,962],[-20,-18,-6,20,67,91]))
@@ -618,7 +630,9 @@ def loft(name,rows,width,height,sides):
         # Three spans on each side of the socket provide a 12-edge perimeter.
         selected = {y for y in selected if not 481 <= y <= 637} | {481,525,581,637}
     if name.startswith('Foreleg'):
-        selected.add(662)
+        # Spend rings on both sides of the hinge. The toe valleys already
+        # have rings on either side of their apex.
+        selected = {y for y in selected if not 662 <= y < 893 and y not in (951,969)} | {662,687,714,754}
     bands = [(y-low)/(high-low) for y in sorted(selected)]
     return tube(name,bands,sides,at,lambda s,q:weights(name,row(s),q),width,height,
                 lambda u,v:body_color(name,rows,u,v))
@@ -1049,8 +1063,11 @@ def make_rig():
         def limb(prefix,seq,parent):
             for label,a,b in zip(('Upper','Lower','Paw'),seq,seq[1:]):
                 parent=bone(prefix+label+'.'+side,a,b,parent)
-        limb('Fore',[socket,(350+sign*79,714,48),(350+sign*64,895,123),
-                     (350+sign*65,968,168)],scapula)
+        left,right,depth,_ = profile(FORE[side],714)
+        elbow = ((left+right)/2,714,depth)
+        wrist = (350+sign*64,895,123)
+        limb('Fore',[socket,elbow,wrist,(350+sign*65,968,168)],scapula)
+        bone('ElbowFold.'+side,elbow,wrist,'ForeUpper.'+side)
         limb('Hind',[(350+sign*103,681,-182),(350+sign*180,803,-63),
                      (350+sign*175,891,-123),(350+sign*174,968,-6)],'Pelvis')
         bone('Ear.'+side,(350+sign*127,137,30+HEAD_CARRY),(350+sign*139,62,59+HEAD_CARRY),'Head')
@@ -1058,6 +1075,12 @@ def make_rig():
         bone(f'Tail.{i+1:02d}',TAIL[a,:3],TAIL[b,:3],
              'Pelvis' if i==0 else f'Tail.{i:02d}')
     bpy.ops.object.mode_set(mode='OBJECT')
+    for side in ('L','R'):
+        fold = ob.pose.bones['ElbowFold.'+side].constraints.new('COPY_ROTATION')
+        fold.target = ob
+        fold.subtarget = 'ForeLower.'+side
+        fold.owner_space = fold.target_space = 'LOCAL'
+        fold.influence = .5
     ob.show_in_front=True;data.display_type='STICK'
     return ob
 

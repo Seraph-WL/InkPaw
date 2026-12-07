@@ -113,7 +113,10 @@
           bone.matrixAutoUpdate=true;
         }else bone.quaternion.multiply(gestureRotation);
       }
-      const blend=smooth(0,.20,age);
+      // Rotating both elbow and shoulder moves the raised paw fastest
+      // early in the return. Ease into that long arc before settling.
+      const phase=clamp(age/.20,0,1);
+      const blend=phase**1.45;
       if(blend===1)outgoing.clear();
       for(const [bone,from] of outgoing){
         // A returning foreleg already has a new contact solution in its matrix.
@@ -129,7 +132,7 @@
     const limbs=['R','L'].map((side,i)=>{
       const upper=req('ForeUpper.'+side),lower=req('ForeLower.'+side),paw=req('ForePaw.'+side),toe=req('ToeContact.'+side);
       const sole=toe.getWorldPosition(V()),p=original.get(paw).at;
-      return {side:i?'R':'L',sign:i?1:-1,scapula:req('Scapula.'+side),upper,lower,paw,toe,bind:sole,offset:sole.clone().sub(p),
+      return {side:i?'R':'L',sign:i?1:-1,scapula:req('Scapula.'+side),fold:req('ElbowFold.'+side),upper,lower,paw,toe,bind:sole,offset:sole.clone().sub(p),
         lenA:original.get(upper).at.distanceTo(original.get(lower).at),lenB:original.get(lower).at.distanceTo(p),
         keyLoad:0,padYaw:0,padPitch:0,brace:0,goal:V(),home:V(),from:V(),last:V(),key:null,strikeTime:-Infinity,mode:'home',age:0};
     });
@@ -394,7 +397,13 @@
     // Long reaches along camera depth need the chest and shoulder behind the
     // wrist before an elbow swivel alone can preserve its visible span.
     const forelegDepth=.53;
-    const maxSpan=limb=>(.97-.095*limb.keyLoad)*(limb.lenA+limb.lenB);
+    // A paw bearing weight on the mouse needs a bent elbow, even while
+    // the other paw types. Let the torso and scapula cover the extra reach.
+    function maxSpan(limb){
+      const support=limb.mode==='mouse'?smooth(.055,.265,limb.age):
+        limb.mode==='key'?.50*smooth(0,.040,limb.age):0;
+      return (.97-.095*Math.max(limb.keyLoad,support))*(limb.lenA+limb.lenB);
+    }
     const carry=V(),flat=V(),offsets=limbs.map(()=>V());
     function fitContacts(f) {
       let leadIn=1;
@@ -447,7 +456,7 @@
       // changing either bone. Measure spans in the camera's image plane.
       const restWrist=ray.copy(original.get(limb.paw).at).add(seat);
       const restDepth=-restWrist.applyMatrix4(K.camera.matrixWorldInverse).z;
-      const span=.985*limb.lenB/restDepth;
+      const span=.975*limb.lenB/restDepth;
       screenRay(wrist,pWrist);screenRay(shoulder,pShoulder);
       tangent.crossVectors(dir,pole);
       let best=Infinity;
@@ -464,7 +473,7 @@
         // Keep an outward, loaded elbow bent in the image (cos 149° ≈ -.86).
         const flatness=limb.keyLoad>.2 || limb.mode==='mouse'?Math.max(0,-.86-cosine):0;
         const error=Math.max(0,Math.abs(length/span-1)-.011);
-        const score=error + .07*flatness + .05*inward + .0007*(1-c);
+        const score=error + .07*flatness + .05*inward + .007*(1-c);
         if(score<best){best=score;elbow.copy(candidate);}
         if(best===0)break;
       }
@@ -483,9 +492,13 @@
       const glide=clamp(distance-max,0,scapulaTravel(limb));
       shoulder.addScaledVector(dir,glide);
       if(atDesk){
-        // Spend any remaining scapula travel following the pad in depth.
-        // Starting with the radial glide keeps fully extended contacts reachable.
-        shoulder.z+=clamp(wrist.z-shoulder.z-forelegDepth,0,scapulaTravel(limb)-glide);
+        const remaining=scapulaTravel(limb)-glide;
+        // The keyboard raises even a resting paw. Let its scapula rise
+        // over the ribs so the humerus can fold back alongside the chest.
+        const planted=1-smooth(.22,.65,Math.hypot(wrist.x-shoulder.x,wrist.z-shoulder.z));
+        const lift=Math.min(.14*planted, Math.max(0,max-distance), remaining);
+        shoulder.y+=lift;
+        shoulder.z+=clamp(wrist.z-shoulder.z-forelegDepth,0,remaining-lift);
         dir.subVectors(wrist,shoulder);
         distance=Math.max(.0001,dir.length());
         dir.divideScalar(distance);
@@ -493,8 +506,9 @@
       distance=clamp(distance,min,max);
       wrist.copy(shoulder).addScaledVector(dir,distance);
       const along=(a*a-b*b+distance*distance)/(2*distance);
-      pole.set(limb.sign*.55,-.12,-1);
-      pole.applyQuaternion(padRotation).addScaledVector(dir,-pole.dot(dir)).normalize();
+      if(atDesk)pole.set(limb.sign*.14,-.05,-1).applyAxisAngle(upright,yaw);
+      else pole.set(limb.sign*.55,-.12,-1).applyQuaternion(padRotation);
+      pole.addScaledVector(dir,-pole.dot(dir)).normalize();
       const radius=Math.sqrt(Math.max(0,a*a-along*along));
       elbowCenter.copy(shoulder).addScaledVector(dir,along);
       if(tuck>0 && Math.abs(dir.y)<.999 && radius>.001){
@@ -834,6 +848,13 @@
       if(gesture){
         applyGesture(gesture,f.state.act,f.t);
         if(advance)for(const leg of limbs)leg.toe.getWorldPosition(leg.last);
+      }
+      // Match the Blender half-rotation deform bone after both IK and FK.
+      // It shares the lower arm's rest frame and keeps the hinge ring round.
+      for(const {fold,lower} of limbs){
+        if(lower.matrixAutoUpdate)lower.updateMatrix();
+        lower.matrix.decompose(fold.position,qb,p1);
+        fold.quaternion.copy(original.get(fold).q).slerp(qb,.5);
       }
       cheekStrength.value=f.blush;
       for(let i=0;i<2;i++){
