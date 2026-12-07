@@ -828,6 +828,7 @@
       node.visible = id===kind || (id==='top' && kind==='topOffice');
       if (node.visible && node.userData.build) {node.add(...node.userData.build());delete node.userData.build;}
     }
+    if(fullFigure)art.fitHeadwear();
     scarf.visible=kind==='cny'; plaid.visible=kind==='plaid';
     badgeCard.visible=['office','topOffice'].includes(kind);
     const showBand=Object.hasOwn(COLLARS,look.collar) && !scarf.visible;

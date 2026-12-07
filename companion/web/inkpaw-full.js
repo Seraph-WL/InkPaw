@@ -345,6 +345,12 @@
       node.scale.set(amount/p2.x,amount/p2.y,amount/p2.z);
     }
     const neutral=Q(),mountOffset=V();
+    function fitHeadwear(){
+      for(const {node,p,q} of hatHomes)if(node.visible){
+        mountOffset.set(p.x,p.y-.40,p.z);
+        placed(node,crown,mountOffset,q,.90);
+      }
+    }
     function wear(lie){
       neckWear.quaternion.copy(original.get(neck).world).invert();
       neckWear.position.set(0,0,0);
@@ -358,10 +364,7 @@
       neckWear.scale.set(1-.21*lie,1,1+.03*lie);
       const angle=.14+.07*lie;
       fullBell.position.set(.476*Math.sin(angle),-.133,.052+.37*Math.cos(angle));
-      for(const {node,p,q} of hatHomes)if(node.visible){
-        mountOffset.set(p.x,p.y-.40,p.z);
-        placed(node,crown,mountOffset,q,.90);
-      }
+      fitHeadwear();
       neckWear.visible = collar.visible && strap.visible;
       if(collar.visible)placed(collar,band,zero,neutral,.87);
     }
@@ -904,7 +907,7 @@
       return {left,right,top,bottom,depth:-p1.z};
     }
     return {
-      root,surfaces,gestureDuration:name=>gestures.get(name)?.duration,attach(){
+      root,surfaces,fitHeadwear,gestureDuration:name=>gestures.get(name)?.duration,attach(){
         neck.add(neckWear);
         strap.layers.disable(0);bell.traverse(part=>part.layers.disable(0));
         body.add(root);root.matrixAutoUpdate=false;root.matrix.makeTranslation(seat.x,seat.y,seat.z);initialized=false;},
@@ -1001,7 +1004,7 @@
         if(selected){original.visible=true;onVisible(false);}
       }).finally(()=>{load=null;});
     }
-    const api={select,gestureDuration:name=>selected && figure?.gestureDuration(name),angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)restoreDesk();figure?.dispose();painted?.dispose();},
+    const api={select,fitHeadwear(){if(selected)figure?.fitHeadwear();},gestureDuration:name=>selected && figure?.gestureDuration(name),angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)restoreDesk();figure?.dispose();painted?.dispose();},
       get mesh(){return selected?figure?.root:painted?.mesh;},
       get id(){return selected?'inkpaw':painted?.id;},
       get pending(){return selected?load:painted?.pending;},
