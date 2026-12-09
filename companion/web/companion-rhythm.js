@@ -29,7 +29,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
       life.add('petSec',dt);
       state.petUntil = Math.max(state.petUntil,t+.25);
     }
-    frame.pet = t < state.petUntil;
+    frame.pet = !state.petRefused && !state.cross && t < state.petUntil;
     frame.wall = wall;
     frame.idle = idle;
     return frame;
@@ -44,7 +44,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
       state.fastSince = null;
     }
     const petBudget = preferences.petLimit * (.75+.25*frame.level);
-    if (state.petting && state.petStart >= 0 && t-state.petStart > petBudget) hooks.poke(.3*dt,t,'petLimit');
+    if (state.petting && !state.petRefused && state.petStart >= 0 && t-state.petStart > petBudget) hooks.poke(.3*dt,t,'petLimit');
     if (t-(state.lastPoke||0) > 2) state.annoy = Math.max(0,state.annoy-dt*preferences.calmRate*.01);
     if (state.cross) {
       const age = t-state.crossSince;
@@ -57,7 +57,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
     let distance = 0;
     for (const sample of state.moves) distance += sample[1];
     state.mouseSpeed = distance*5;
-    const receptive = !state.cross && !state.asleep;
+    const receptive = !state.cross && !state.asleep && !state.petting;
     if (receptive && preferences.curiousOn && state.mouseSpeed > preferences.curiousSpeed) {
       if (state.curiousUntil < t && (state.nextPointerLine||0) <= t && hooks.canSpeak() &&
           !state.pomo && options.persist && !K.deskPreview) {

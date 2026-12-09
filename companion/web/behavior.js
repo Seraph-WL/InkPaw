@@ -49,7 +49,10 @@
     if(S.turnAt==null)return;
     S.turnAt=null;K.turnPose.restore();cat.art.turnFrame(0,0);
   }
+  let mouseAfterRise=false;
   function noteInput(kind) {
+    if(kind==='mouse' && S.asleep && S.lying && opts.role!=='keys')mouseAfterRise=true;
+    else if(kind!=='mouse')mouseAfterRise=false;
     if(kind!=='mouse'){stopTurn();K.shopItems?.clearUse();}
     const timestamp=Date.now(), pause=timestamp-S.lastInputWall;
     if (!S.lastInputWall || pause>180000) S.workStart=timestamp;
@@ -66,18 +69,16 @@
   // A held physical button owns the paw. A recent move, scroll or release grants
   // a short grip which expires even if no further input arrives.
   function mousing(t) {
-    if(opts.role==='keys')return false;
+    if(opts.role==='keys' || S.petting)return false;
     const age=t-S.lastMouse;
     if(S.mouseDown)return true;
-    if(S.mouseReleased)return age<.28 && S.lastUserKey<S.lastMouse;
-    return age<1.4 && (S.lastUserKey<=S.lastMouse || age<.22);
+    if(S.mouseInterrupted)return false;
+    return !mouseAfterRise && age < (S.mouseReleased ? .28 : .50);
   }
   // Lying over the keys to make you take a break: your keys still go in under it, its paws stay put.
   const usingController=t=>opts.deskKit?.controller==='gamepad'||(TUNING.gamepadOn&&K.gamepad.active(t));
   function releasePlayKey(play) {
-    const {k,side}=play.up;
-    k.down=false;
-    if (paws[side].key===k) paws[side].down=false;
+    if (play.up.stroke) play.up.stroke.held=false;
     play.up=null;
   }
   function endPlay() {
@@ -117,10 +118,10 @@
 
   const transient = K.createTransientArt({state:S,clock:now});
   const {fxSprite,effect,removeSprite} = transient;
-  const {key,strike,tailPat,updateTailTap} = K.createKeyPerformance({
+  const {key,strike,tailPat,updateTailTap,tickKeys,landKeys,clearKeys,forgetHints} = K.createKeyPerformance({
     state:S, options:opts, springs:P, paws, held:heldByPaw, modifiers, commandKeys:S.mods,
     tail:tailTap, clock:now, noteInput, wake, popup, effect, fxSprite,
-    removeSprite, endScene, endPlay, stopping, sleepPose:()=>lieStage, mousing, onBeat:typingPress
+    removeSprite, endScene, endPlay, stopping, sleepPose:()=>lieStage, mousing, withModifiers, onBeat:typingPress
   });
 
   const angerMark = fxSprite('anger', 45);
@@ -135,6 +136,11 @@
       impact.y=.04+keyboard.surfaceAt(impact.x,impact.z);
     }
     S.lastSlam=t;
+    if(cat.art.id==='inkpaw'){
+      effect('bang',impact,.15,S.thumpPhase<1?.20:.09,V(0,.07,0),42);
+      P.desk.kick(.10);
+      return;
+    }
     effect('bang',impact,.24,.36,V(0,.15,0),42);
     for(let n=0;n<3;n++) effect('dust',impact,.5,.13+.04*Math.random(),V(.5*n-.4,.3+.15*Math.random(),.1),41);
     P.squash.kick(.25);
@@ -153,16 +159,16 @@
     for (const slot of spareHints) slot.dispose();
     spareHints.length=0;
   }
-  function popup(k,t,side,label=k.label) {
+  function popup(k,t,side,label=withModifiers(k.code,k.label),edgeLoad=0) {
     if(popups.length>=16) removeHint(popups.shift());
     const slot=spareHints.pop() || K.createKeyHint();
-    slot.draw(withModifiers(k.code,label));
+    slot.draw(label);
     const sprite=slot.sprite;
     keyboard.keyTop(k,sprite.position);
     sprite.position.y+=.02;
     sprite.userData.base.copy(sprite.position);
     scene.add(sprite);
-    popups.push({key:k,sprite,slot,t0:t});
+    popups.push({key:k,sprite,slot,t0:t,edgeLoad});
   }
 
   // What the cat says, in a bubble by its head. One at a time.
@@ -195,6 +201,9 @@
     pet:[['再摸一下。','One more pat?','もっとなでて。']],
     food:[['好香！','Yum!','おいしい！']],play:[['接住啦！','Got it!','つかまえた！']],
   };
+  function petOffset(x) {
+    return clamp((x-S.petCenterX)/(innerWidth*.14),-1,1);
+  }
   function petLanguage() {
     const locale=opts.language==='auto'||opts.language==='system'||!opts.language ? opts.systemLanguage||navigator.language : opts.language;
     return String(locale||'zh').toLowerCase();
@@ -208,6 +217,10 @@
   }
   function angry(t,reason='angry') {
     S.angerReason=reason;S.yawn=null;S.yawnAt=0;
+    if(S.petting){
+      S.petRefused=true;S.petUntil=0;S.blinkAskAt=0;
+      S.purr=0;P.purr.set(0);
+    }
     P.cross.set(Math.max(.25,P.cross.x));
     S.cross=true; S.crossSince=t; S.thumpPhase=0; S.act=null; S.curiousUntil=-1;
     S.angerReady=t+(reason==='woken'?3:13); S.nextChatter=t+32;
@@ -239,10 +252,10 @@
   }
 
   const floorTime = {drink:4.8, snack:4.1, chew:5.2, resting:5.5, sidelying:7.2, stretch:3.2};
-  function hasFloorPose(){return K.hasRestDrawing(cat.art.id);}
+  function hasFloorPose(){return cat.art.hasFloorPose;}
   function startScene(kind, t, extra = {}) {
     const floor=Object.hasOwn(floorTime,kind) && hasFloorPose();
-    if(kind==='sidelying' && !K.hasSideRest(cat.art.id))return;
+    if(kind==='sidelying' && !cat.art.hasSidePose)return;
     if(kind==='snack' && cat.species!=='cat' || kind==='chew' && cat.species!=='dog')return;
     const dur = { push: 7.2, stretch: 2.4, nudge: 2.6, swat: 1 }[kind];
     S.scene = { kind, t0: t, dur:floor?floorTime[kind]+4:dur, floor, ...extra };
@@ -263,7 +276,7 @@
   const {catchPush,beatOf,updateCup} = cupPlay;
 
   const encounters = K.createIdleEncounters({state:S,options:opts,springs:P,paws,held:heldByPaw,tail:tailTap,
-    clock:now,startScene,hasFloorPose,floorTime,mousing,strike,tailPat,popup,say,post});
+    clock:now,startScene,hasFloorPose,floorTime,mousing,strike,tailPat,say,post});
 
   const rhythm = K.createCompanionRhythm(S,opts,{
     springs:P, badge, mousing, poke, speak, say, heart, startScene, endScene, endNag,
@@ -272,14 +285,20 @@
   const advanceRest = K.createRestTransition(S,P,floorTime);
   const social = K.createSocialMotion(S,P,opts,{heart,say,startScene});
   const bodyPerformance = K.createBodyPerformance({state:S,options:opts,paws,springs:P,tail:tailTap,
-    restMotion,mousing,beatOf,strike,popup,releasePlayKey});
+    restMotion,mousing,beatOf,strike,releasePlayKey});
   const turnMatrix=new THREE.Matrix4(),turnOrigin=V(),turnYaw=new THREE.Matrix4();
   const gestureFace = K.createGestureFace({cat,keyboard,cup,paws,tailTap,state:S,springs:P,screen,lick});
   function update(t, dt) {
     K.turnPose.restore();
     K.shopItems?.step(t);
     const {idle,pet} = rhythm.sleepAndTouch(t,dt);
-    for(const paw of Object.values(paws)) if(!paw.down && t-paw.t0>1.25) paw.key=null;
+    // A wake-up move gets the same grip window as a seated move. Begin
+    // that window once the cat's rising pose has released its planted paws.
+    if(mouseAfterRise && !S.lying && !S.asleep){S.lastMouse=t;mouseAfterRise=false;}
+    tickKeys(t);
+    for(const paw of Object.values(paws)) {
+      if(!paw.down && (t-paw.releasedAt>.60 || paw===paws.L && mousing(t))) paw.key=null;
+    }
     const slamAge=t-(S.boardSlam??-100);
     const lifting=slamAge>=0&&slamAge<.52;
     const broken=slamAge>=.52&&slamAge<1.52;
@@ -287,7 +306,6 @@
     K.gamepad.show(usingPad);mouseProp.setVisible(opts.role!=='keys'&&!usingPad);keyboard.group.visible=opts.role!=='mouse'&&!broken&&!usingPad;
     keyboard.breakApart(broken?slamAge-.52:-1);
     if (S.boardSlam && slamAge>=1.52)S.boardSlam=null;
-    keyboard.update(dt);
     mouseProp.update(dt, S.mouseDown, S.asleep);
     K.deskOrnament.update(dt);
     updatePaw('L', paws.L, t, dt);
@@ -350,16 +368,20 @@
     for (const arm of cat.arms) { const p = arm.s < 0 ? paws.L : paws.R; cat.updateArm(arm, p.pos, p.limp, p.elbow, p.aim); }
     const hiss=cat.species==='cat'&&S.cross&&!shot
       ? .48*smooth(.12,.30,t-S.crossSince)*(1-smooth(.68,1.02,t-S.crossSince)) : 0;
+    const fullFigure=cat.art.id==='inkpaw' && cat.art.mesh;
+    if(fullFigure){landKeys(t);keyboard.update(dt);}
     if(cat.art.mesh)cat.art.animate({state:S,eyes:cat.eyes,ears:cat.ears,paws,tailTip:cat.tailTip(tmp3),tailWeight:Math.max(reach,cross),space:reach,tailPhase:S.tailPhase,thump:smooth(0,.60,cross)*(1-reach)*(1-lie),lift:S.thumpLift,t,dt,breathe,headYaw:P.yaw.x+shake,
       blink,cross,mouse:mousing(t)||S.rub>.02,acting:usingPad||lifting||S.lying||S.scene?.kind==='stretch'||S.purr>.6||t<S.friendTapUntil,
       cupPaw:pushing?paws.L.pos:null, actingLeft:pushing||(S.scene?.kind==='swat'&&S.scene.paw==='L'),
       actingRight:!!K.shopItems?.swat||S.act?.kind==='groom'||(S.scene?.kind==='swat'&&S.scene.paw==='R'),gaze:[P.gazeX.x,P.gazeY.x],open:Math.max(yawnOpen,hiss),lick:tongueOut,blush:cat.blushMat.opacity,sleep:S.sleep,lie:cat.lying.amount});
 
+    if(!fullFigure){landKeys(t);keyboard.update(dt);}
     K.shopItems?.fitWear();
     if(S.turnAt!=null){
       const age=t-S.turnAt;
       const yaw=Math.PI*(smooth(.05,3.65,age)+smooth(4.30,7.90,age));
-      const lead=.25*(Math.sin(Math.PI*smooth(.05,3.65,age))+Math.sin(Math.PI*smooth(4.30,7.90,age)));
+      const glance=fullFigure?.21*smooth(0,.32,age)*(1-smooth(.36,1.05,age)):0;
+      const lead=glance+.25*(Math.sin(Math.PI*smooth(.05,3.65,age))+Math.sin(Math.PI*smooth(4.30,7.90,age)));
       S.busyUntil=Math.max(S.busyUntil,S.turnAt+8.2);
       if(cat.art.mesh)cat.art.turnFrame(yaw,lead);
       else if(age<7.90){
@@ -379,21 +401,36 @@
     angerMark.visible = cross > 0.1 || P.flinch.x > 0.3;
     if (angerMark.visible) {
       const center=angerMark.position, edge=tmp;
-      if (!cat.art.angerLandmarks(center,edge)) {
-        // Editable sculpt: build the same two points in the head's local eye space.
-        const eye=cat.eyes[0].group.position;
-        const span=cat.eyes[1].group.position.x-eye.x;
-        center.copy(eye);center.x-=span*.20;center.y+=span*.58;center.z-=span*.18;
-        edge.copy(center);edge.x+=span*.52;
-        cat.head.localToWorld(center);cat.head.localToWorld(edge);
-      }
-      tmp2.copy(center).applyMatrix4(camera.matrixWorldInverse);
-      edge.applyMatrix4(camera.matrixWorldInverse).sub(tmp2);
       const strength=clamp(Math.max(cross,P.flinch.x),0,1);
       const pulse=1+.12*(1-smooth(0,.24,t-S.lastSlam));
-      const size=Math.hypot(edge.x,edge.y)*(.82+.18*strength)*pulse;
-      angerMark.scale.set(size,size,1);
-      angerMark.material.rotation=Math.atan2(edge.y,edge.x)-.12;
+      const bounds=cat.art.angerScreenBounds?.();
+      if(bounds){
+        const halfW=innerWidth/2,halfH=innerHeight/2;
+        const width=(bounds.right-bounds.left)*halfW;
+        const height=(bounds.top-bounds.bottom)*halfH;
+        const size=Math.min(width,height)*.23*(.82+.18*strength)*pulse;
+        const x=Math.min(innerWidth-size/2-2,(1+bounds.right)*halfW+size*.72);
+        const y=Math.max(size/2+2,(1-bounds.top)*halfH+size*.73);
+        const worldSize=size*bounds.depth/(camera.projectionMatrix.elements[5]*halfH);
+        center.set(0,0,-bounds.depth).applyMatrix4(camera.projectionMatrix);
+        center.set(x/halfW-1,1-y/halfH,center.z).unproject(camera);
+        angerMark.scale.set(worldSize,worldSize,1);
+        angerMark.material.rotation=-.12;
+      }else{
+        if (!cat.art.angerLandmarks(center,edge)) {
+          // Editable sculpt: build the same two points in the head's local eye space.
+          const eye=cat.eyes[0].group.position;
+          const span=cat.eyes[1].group.position.x-eye.x;
+          center.copy(eye);center.x-=span*.20;center.y+=span*.58;center.z-=span*.18;
+          edge.copy(center);edge.x+=span*.52;
+          cat.head.localToWorld(center);cat.head.localToWorld(edge);
+        }
+        tmp2.copy(center).applyMatrix4(camera.matrixWorldInverse);
+        edge.applyMatrix4(camera.matrixWorldInverse).sub(tmp2);
+        const size=Math.hypot(edge.x,edge.y)*(.82+.18*strength)*pulse;
+        angerMark.scale.set(size,size,1);
+        angerMark.material.rotation=Math.atan2(edge.y,edge.x)-.12;
+      }
       angerMark.material.opacity=strength;
     }
 
@@ -404,6 +441,8 @@
       p.sprite.scale.set(p.sprite.userData.aspect*h,h,1);
       p.sprite.position.copy(p.sprite.userData.base);
       p.sprite.position.y+=.68*(1-Math.exp(-2.7*age));
+      // Lift the label out of the planted toes' silhouette after impact.
+      p.sprite.position.y+=p.edgeLoad*.21*(1-Math.exp(-22*age));
       const ndc=tmp.copy(p.sprite.position).project(camera);
       const half=0.5*p.sprite.scale.x*camera.projectionMatrix.elements[0]/(-tmp2.copy(p.sprite.position).applyMatrix4(camera.matrixWorldInverse).z);
       const inset=Math.min(.9,half+2*6/window.innerWidth);
@@ -567,12 +606,15 @@
       if(hasFloorPose()){wake(t);startScene(kind,t);}
     }])),
     stretch: t => {wake(t); startScene('stretch',t);},
+    ...Object.fromEntries(Object.entries({tilt:1.8,look:2.2,ear:.4,slowBlink:1.4,tail:1,oops:1.4}).map(([kind,dur])=>
+      [kind,t=>{wake(t);S.act={kind,t0:t,dur,side:1};}])),
+    swat: t=>{wake(t);startScene('swat',t,{paw:'R'});},
     groom: t => {wake(t); S.act={kind:'groom',t0:t,dur:3,side:1};},
     smash: t=>{wake(t);S.boardSlam=t;},
     annoy: t => {wake(t);S.annoy=1;S.lastPoke=t;angry(t);},
     bubble: t => {wake(t);speak('idle',3.2);S.nextChatter=t+45;},
     voice: () => {if(opts.persist && !K.deskPreview)sound.voice(cat.species,opts.keyVolume??.45);},
-    curious: () => window.cat.curiousNow(3),
+    curious: () => api.curiousNow(3),
     push: t => {
       wake(t); S.cupFall = null; S.cupBackAt = 0; S.cupV = 0; cup.group.position.copy(cup.home); cup.group.rotation.set(0, 0, 0); S.cupIn = 0;
       startScene('push', t, {showCup:true});
@@ -581,7 +623,12 @@
     yawn: when=>{S.yawnAt=when;},
     nag: t => { wake(t); S.workStart = Date.now() - TUNING.breakAfter * 60e3 - 1000; S.lastInputWall = Date.now(); },
     nudge: when=>{wake(when);startScene('nudge',when);},
-    knead: t => { wake(t); window.cat.pet(true, 180); S.petStart = t - TUNING.purrAfter - 1; setTimeout(() => window.cat.pet(false), 5000); },
+    knead: t => {
+      wake(t);api.pet(true,innerWidth/2);
+      if(cat.art.id==='inkpaw')S.kneadDemo=true;
+      else S.petStart=t-TUNING.purrAfter-1;
+      if(!K.deskPreview)setTimeout(()=>api.pet(false),5000);
+    },
   };
 
   const api = {
@@ -604,7 +651,7 @@
       if(shot||(S.hidden&&!(performance.now()<S.obsUntil)))return;
       const t = now();
       if (Math.abs(dx) + Math.abs(dy) < 0.5) return;
-      S.lastMouse = t;S.mouseReleased=false;
+      S.lastMouse = t;S.mouseReleased=false;S.mouseInterrupted=false;
       // Distance travelled, for the pointer speed that makes the cat curious.
       S.moves.push([t, Math.hypot(dx, dy)]);
       const gain=.00072*TUNING.mouseGain/100*(TUNING.catMouse?-1:1);
@@ -615,7 +662,7 @@
     wheel(direction=1) {
       if(shot || !direction || (S.hidden && !(performance.now()<S.obsUntil)))return;
       const t=now();
-      if(opts.role!=='keys'){mouseProp.scroll(direction);K.deskOrnament.wheel(direction);S.lastMouse=t;S.mouseReleased=false;}
+      if(opts.role!=='keys'){mouseProp.scroll(direction);K.deskOrnament.wheel(direction);S.lastMouse=t;S.mouseReleased=false;S.mouseInterrupted=false;}
       noteInput('mouse');wake(t,true);
     },
     mouseButton(down, button=0) {
@@ -624,7 +671,7 @@
       if(down)mouseButtons.add(button);else mouseButtons.delete(button);
       const t=now();
       S.mouseDown=mouseButtons.size>0 && opts.role!=='keys';
-      S.lastMouse=t;
+      mouseAfterRise=false;S.lastMouse=t;S.mouseInterrupted=false;
       S.mouseReleased=!down&&!mouseButtons.size;
       if(opts.role!=='keys')mouseProp.button(down,button);
       if(down && opts.role!=='keys')K.deskOrnament.click();
@@ -637,27 +684,35 @@
       const t=now(), prior=S.cursor;
       if (!prior || Math.abs(x-prior.x)+Math.abs(y-prior.y)>3) S.cursorSeen=t;
       S.cursor={x,y};
+      if(S.petting)S.petX=petOffset(x);
       S.busyUntil=Math.max(S.busyUntil,t+.6);
     },
     pet(pressed,x) {
-      if (shot) return;
+      if (shot || (!pressed && !S.petting)) return;
       const t=now(),start=!!pressed && !S.petting;
       S.petting=!!pressed;
       if (!pressed) {
-        S.petStart=-1;
-        if (S.rub>0) S.petUntil=Math.max(S.petUntil,t+.25);
-        return;
-      }
-      if (start || S.petStart<0) S.petStart=t;
-      S.petUntil=t+.65;
-      const head=screen(cat.head.getWorldPosition(tmp2),tmp2);
-      S.petX=Number.isFinite(x) ? (x-head.x)/120 : 0;
-      if (start) {
-        if (!K.deskPreview && opts.persist && !bubble && !S.pomo && !S.cross && t>=(S.nextPetLine||0)) {
+        const stroked=S.petStart>=0 && t-S.petStart>=.55;
+        if(stroked && !S.petRefused && !S.cross && !K.deskPreview && opts.persist && !bubble && !S.pomo && t>=(S.nextPetLine||0)){
           speak('pet',2.35);
           S.nextPetLine=t+30;
           S.nextChatter=Math.max(S.nextChatter,t+30);
         }
+        S.petStart=-1;S.kneadDemo=false;
+        if(S.petRefused)S.petUntil=0;
+        else if(S.rub>0)S.petUntil=Math.max(S.petUntil,t+.25);
+        S.petRefused=false;
+        return;
+      }
+      if (start || S.petStart<0) {
+        S.petStart=t;
+        if(!cat.art.eyeCenter(tmp2))cat.head.getWorldPosition(tmp2);
+        S.petCenterX=screen(tmp2,tmp2).x;
+      }
+      S.petUntil=t+.65;
+      S.petX=Number.isFinite(x) ? petOffset(x) : 0;
+      if (start) {
+        S.petRefused=S.cross;
         noteInput('pet');
         life.add('pets');
         if (S.lastPetDown>t-.45) S.blinkAskAt=t+1;
@@ -669,11 +724,12 @@
     options(o) {
       if(Object.keys(o).some(k=>k in cat.look && cat.look[k]!==o[k]))stopTurn();
       const wasPomo = opts.pomodoro, oldWardrobe=opts.wardrobe, oldSpecies=cat.species;
+      if ('role' in o && opts.role !== o.role) clearKeys();
       Object.assign(opts, o);
       if('language' in o || 'systemLanguage' in o)mouseProp.setLanguage(petLanguage());
       K.updateGreeting?.(opts);
       if('shopDecor' in o)K.shopItems?.decor(o.shopDecor);
-      if(opts.privacy){discardHints();}
+      if(opts.privacy){forgetHints();discardHints();}
       if('groupSize' in o||'powerSave' in o){const ratio=Math.min(opts.powerSave||opts.groupSize>4?1:opts.groupSize>2?1.25:1.5,window.devicePixelRatio||1);
         if(renderer.getPixelRatio()!==ratio){renderer.setPixelRatio(ratio);K.resize();}}
       // `tune` holds only the settings that differ from the defaults, so start from those.
@@ -687,9 +743,9 @@
       }
       if('deskKit' in o){
         opts.deskKit=DeskStudio.clean(o.deskKit);
-        if(keyboard.layout!==(opts.deskKit.layout||'auto')){
+        if(keyboard.layout!==(opts.deskKit.layout||'auto') || opts.deskKit.controller==='gamepad'){
           discardHints();
-          for(const [side,paw] of Object.entries(paws)){heldByPaw[side].clear();paw.key=null;paw.down=false;}
+          clearKeys();
           Object.assign(tailTap,{key:null,down:false,reach:0,from:0});
         }
         keyboard.setKit(opts.deskKit);K.setClockImage(opts.deskKit.clockImage);
@@ -774,27 +830,44 @@
       pendingPhotos.push(pose);startPhoto();
     },
     releaseInputs() {
+      mouseAfterRise=false;
       S.typingBeats.length=0;S.fastSince=null;S.typingSince=undefined;S.lastMash=-100;
-      heldByPaw.L.clear(); heldByPaw.R.clear(); S.mods.clear(); modifiers.clear(); mouseButtons.clear();
-      for(const paw of Object.values(paws)) paw.down=false;
-      tailTap.down=false; S.mouseDown=false; mouseProp.clearFeedback();
-      S.petting=false; S.petStart=-1; keyboard.releaseAll(); K.gamepad.release();
+      clearKeys(); S.mods.clear(); modifiers.clear(); mouseButtons.clear();
+      S.mouseDown=false;mouseProp.clearFeedback();
+      S.petting=false; S.petStart=-1; S.kneadDemo=false; S.petUntil=0; S.petRefused=false; keyboard.releaseAll(); K.gamepad.release();
     },
     record(seconds = 3) { recorder.start(seconds); },
     friend(x,y) { S.friend=Number.isFinite(x) && Number.isFinite(y) ? {x,y} : null; },
     friendEvent:encounters.receive,
-    test(name) { const run = TESTS[name]; if (run) { stopTurn();run(now()); S.busyUntil = Math.max(S.busyUntil,now()+3); } },
-    sleepNow() { stopTurn();if(S.scene)endScene(now(),true);S.sleepPose='loaf';S.asleep = true; S.lastInput = now() - opts.sleepAfter; },
+    test(name) {
+      const t=now();
+      if(typeof name==='string' && name.startsWith('inkpaw') && cat.art.id==='inkpaw'){
+        const duration=cat.art.gestureDuration(name);
+        if(!duration && !cat.art.pending)return;
+        stopTurn();wake(t);
+        const act={kind:name,t0:t,dur:duration||3};
+        S.act=act;
+        if(!duration)cat.art.pending.then(()=>{
+          if(S.act!==act)return;
+          act.dur=cat.art.gestureDuration(name)||0;
+          act.t0=now();S.busyUntil=act.t0+act.dur;
+        });
+        return;
+      }
+      const run=Object.hasOwn(TESTS,name) && TESTS[name];
+      if(run){stopTurn();run(t);S.busyUntil=Math.max(S.busyUntil,t+3);}
+    },
+    sleepNow() { stopTurn();if(cat.art.gestureDuration?.(S.act?.kind))S.act=null;if(S.scene)endScene(now(),true);S.sleepPose='loaf';S.asleep = true; S.lastInput = now() - opts.sleepAfter; },
     annoyNow() { TESTS.annoy(now()); },
     curiousNow(seconds = 3) { const t = now(); S.curiousUntil = t + seconds; S.busyUntil = t + seconds + 1; wake(t); },
     reset() {
       K.shopItems?.clearUse();
       mouseProp.resetTravel();
-      S.mouseDown = false; S.lastMouse = -100; S.mouseReleased = false; S.lastUserKey = -100; S.lastKey = -100; S.petting = false; S.petUntil = 0;
+      S.mouseDown = false; S.lastMouse = -100; S.mouseReleased = false; S.lastUserKey = -100; S.lastKey = -100; S.petting = false; S.kneadDemo=false; S.petUntil = 0;
       stopTurn();
       S.asleep = false; S.sleep = 0; S.lastInput = now(); S.busyUntil = now() + 2;
       S.strokes = []; S.typingBeats=[]; S.fastSince=null; S.lastMash=-100; S.excite = 0; S.act = null; S.nextAct = now() + 4;
-      S.annoy = 0; S.cross = false; S.crossSince=-100; S.angerReason=null; S.angerReady=-100; S.nextChatter=now()+7; S.nextPointerLine=S.nextPetLine=S.treatUntil=0; S.petStart = -1; S.thumpLift = 0;
+      S.annoy = 0; S.cross = false; S.crossSince=-100; S.angerReason=null; S.angerReady=-100; S.nextChatter=now()+7; S.nextPointerLine=S.nextPetLine=S.treatUntil=0; S.petStart = -1; S.petRefused=false; S.rub=S.rubLean=S.rubLift=0; S.rubSide=1; S.thumpLift = 0;
       S.moves = []; S.mouseSpeed = 0; S.curiousUntil = -100;
       S.scene = null; encounters.reset();S.nextPush = 0; S.cupIn = 0; S.yawn = null; S.yawnAt = 0; S.stretchUntil = 0; S.sleepPose = 'loaf';
       S.purr = 0; S.blinkAskAt = 0; S.nag = null; S.sulkUntil = 0; S.cupFall = null; S.cupBackAt = 0; S.cupV = 0;
@@ -833,8 +906,10 @@
       pet(down) { api.pet(down, innerWidth*.5); },
       pointer(x,y,dx,dy) { api.cursor(x,y); api.mouseMove(dx,dy); },
       curious() { api.curiousNow(1.5); },
+      mouseButton(down) { api.mouseButton(down,0); },
+      canDemo(name) { return Object.hasOwn(TESTS,name) && name!=='voice'; },
       reaction(name,id) {
-        if(['annoy','bubble','turnaround','yawn','push','drink','snack','chew','resting','sidelying','stretch','sleeping'].includes(name))api.test(name);
+        if((typeof name==='string' && name.startsWith('inkpaw'))||Object.hasOwn(TESTS,name) && name!=='voice')api.test(name);
         if((name==='feed'||name==='play') && typeof id==='string'){
           K.reactToItem((name==='feed'?'food':'play')+':'+id);
           if(name!=='feed'||!hasFloorPose())K.shopItems?.use(id);
@@ -858,7 +933,7 @@
   if (K.dev) {
     window.cat.inspect = () => ({
       smash:S.boardSlam,speech:bubble?.text||null,angerMark:angerMark.visible,
-      paws:Object.fromEntries(Object.entries(paws).map(([name,p])=>[name,{key:p.key?.code,down:p.down,position:p.pos.toArray()}])),
+      paws:Object.fromEntries(Object.entries(paws).map(([name,p])=>[name,{key:p.key?.code,down:p.down,onMouse:!!p.onMouse,position:p.pos.toArray()}])),
       hints:popups.map(p=>({key:p.key.code,screen:screen(p.sprite.position,V()).toArray(),origin:screen(p.sprite.userData.base,V()).toArray(),width:p.sprite.scale.x})),
       tailKey:tailTap.key?.code,tailReach:tailTap.reach,ear:P.ears.x,thump:S.thumpLift,
       pupils:cat.eyes.map(e=>e.pupil.scale.x),gaze:[P.yaw.x,P.pitch.x,P.gazeX.x],sleep:S.sleep,

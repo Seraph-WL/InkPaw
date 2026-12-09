@@ -48,7 +48,10 @@ K.createTransientArt = function createTransientArt({state, clock}) {
     for (const stamp of particles) {
       const age = Math.max(0, t - stamp.born), u = age / stamp.duration;
       const {kind, sprite, origin, width} = stamp;
-      if (u >= 1) {
+      const interrupted = (kind === 'sleep' && !state.asleep) || (kind === 'heart' && state.cross);
+      if (interrupted && stamp.fadeAt === undefined) stamp.fadeAt = t;
+      const fade = stamp.fadeAt === undefined ? 1 : 1 - ease((t-stamp.fadeAt)/.12);
+      if (u >= 1 || fade === 0) {
         removeSprite(sprite);
         particles.delete(stamp);
         continue;
@@ -69,7 +72,7 @@ K.createTransientArt = function createTransientArt({state, clock}) {
         opacity = dust ? .9 * (1-u) : ease((1-u) / (bang ? .51 : .39));
       }
       sprite.scale.set(scale, scale, 1);
-      sprite.material.opacity = opacity;
+      sprite.material.opacity = opacity * fade;
     }
   }
 
@@ -106,7 +109,7 @@ K.createTransientArt = function createTransientArt({state, clock}) {
   }
 
   function tick(t) {
-    if (state.sleep > .7 && t >= state.nextZ) snore(t);
+    if (state.asleep && state.sleep > .7 && t >= state.nextZ) snore(t);
     updateStickers(t);
     updateCard(t);
   }

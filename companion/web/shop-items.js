@@ -282,6 +282,7 @@
     }
   }
   const base=V(),focus=V(),swat=V(),localContact=V(),lever=V();
+  const playPose={gather:0,reach:0};
   let playing=false,watching=false;
   function clearUse(){
     if(!active)return;
@@ -312,6 +313,8 @@
     // after contact; the wand suspends its feathers beside the same paw.
     const beat=(age%1.53)/1.53;
     const bat=K.smooth(.14,.39,beat)*(1-K.smooth(.56,.83,beat))*fade;
+    playPose.gather=K.smooth(0,.15,beat)*(1-K.smooth(.18,.40,beat))*fade;
+    playPose.reach=bat;
     const recoil=K.smooth(.49,.72,beat)*(1-K.smooth(.74,1.,beat));
     const bob=Math.sin(age*3.2);
     focus.set(base.x+.32+(teaser?.07*bob+.20*(1-bat):.13*recoil),
@@ -325,7 +328,7 @@
     playing=true;watching=true;
   }
   K.shopItems={model,step,fitWear,outfitAnchor,
-    clearUse,get gaze(){return watching?focus:null;},get swat(){return playing?swat:null;},
+    clearUse,get gaze(){return watching?focus:null;},get swat(){return playing?swat:null;},get playPose(){return playing?playPose:null;},
     wear(id){const next=['apron','sailor'].includes(id)?id:'';if(next!==outfit){outfit=next;replace(outfitAnchor,next);}},
     decor(id){const next=['moss','lamp'].includes(id)?id:'';if(next!==decor){decor=next;replace(deskAnchor,next);}},
     use(id){if(!['kibble','mousse','teaser','yarn','chickenKibble','tennisBall'].includes(id))return;playing=watching=false;active=id;start=null;replace(useAnchor,id);},

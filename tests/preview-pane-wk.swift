@@ -1,4 +1,4 @@
-// swift tests/preview-pane-wk.swift companion/web/settings.html
+// tests/run-wk-scene.sh tests/preview-pane-wk.swift companion/web/settings.html
 import Cocoa
 import WebKit
 
@@ -16,7 +16,7 @@ enum PreviewError: Error { case failed(String) }
 
 @MainActor func runCheck() async throws {
     let page = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
-    let config = WKWebViewConfiguration(), probe = PreviewProbe()
+    let config = ModelResource.configuration(webDirectory: page.deletingLastPathComponent()), probe = PreviewProbe()
     config.websiteDataStore = .nonPersistent()
     let controller = config.userContentController
     for name in ["settings","cat","stats","probe"] { controller.add(probe,name:name) }

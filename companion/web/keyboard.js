@@ -234,6 +234,7 @@
   const boardPoint = V();
   K.keyboard = {
     group:board, hitMeshes:[caseMesh,plate],
+    get width() { return W; },
     get layout() { return layout.id; },
     get count() { return keys.size; },
     releaseAll() {
@@ -277,6 +278,9 @@
       for (const key of keys.values()) paintKey(key);
     },
     randomLetter() { return letterKeys[Math.floor(Math.random() * letterKeys.length)]; },
+    rearLip(x,out) {
+      return board.localToWorld(out.set(x-board.position.x,H+.013,-D/2+.047));
+    },
     surfaceAt(x, z) {
       const dx = x - board.position.x, dz = z - board.position.z;
       const edge = Math.max(Math.abs(dx) - W * .5, Math.abs(dz) - D * .5);
@@ -479,6 +483,9 @@
       if (sleeping) this.target.multiplyScalar(Math.exp(-3*dt));
       this.offset.copy(positionFilter.step(this.target,dt));
       const room = Math.max(.001,MOUSE_ROOM);
+      // Keep the solid cat's grip inside the panel at its outward drag stop.
+      if(this.offset.x<-.04 && K.cat?.art?.mesh?.name==='InkPawFullFigure')
+        this.offset.x=-.04+.004*Math.expm1((this.offset.x+.04)/.004);
       if (this.offset.x > 0) this.offset.x = room * -Math.expm1(-this.offset.x/room);
       mouse.position.addVectors(this.home,this.offset);
       this.pressed = K.mix(this.pressed,Number(!!down),K.approach(33,dt));
@@ -539,9 +546,10 @@
       paintMouseShell();
     },
     top(out) {
-      const z = -.063;
+      const solid=K.cat?.art?.mesh?.name==='InkPawFullFigure';
+      const z=solid?-.013:-.063;
       shape.updateWorldMatrix(true,false);
-      return shape.localToWorld(out.set(0,onTop(0,z)+.045,z));
+      return shape.localToWorld(out.set(0,onTop(0,z)+(solid?.004:.045),z));
     },
   };
 

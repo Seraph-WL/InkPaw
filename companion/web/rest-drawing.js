@@ -3,7 +3,7 @@
 'use strict';
 (()=>{
   const {V,clamp,smooth}=K;
-  K.hasRestDrawing=id=>Object.hasOwn(window.PET_ART||{},id)&&(id==='spaniel'||CatProfiles.speciesOf({coat:id})==='cat');
+  K.hasRestDrawing=id=>id!=='inkpaw'&&Object.hasOwn(window.PET_ART||{},id)&&(id==='spaniel'||CatProfiles.speciesOf({coat:id})==='cat');
   K.createRestDrawing=(c,id,images,h)=>{
     const [painting,sheet]=images,{stage,box,pins,pose:d}=sheet.poseRegistration,unit=d.width/720;
     const group=new THREE.Group();group.matrixAutoUpdate=false;c.mesh.add(group);
@@ -100,6 +100,11 @@
       return world.compose(anchor,rotation,scale.setScalar(lastGirth*(dog?1-.18*smooth(.04,.98,K.cat.lying.amount):1)));
     }
     function pawTarget(i,out){
+      if(id==='inkpaw'){
+        const u=clamp((K.cat.lying.amount-.025)/.939,0,1);
+        const p=marks.paws[i].at(u);
+        return fromStage(p.x,p.y,out).applyMatrix4(frame());
+      }
       const [x,y]=d.paws[i];return out.set((x-d.paws[0][0])*unit,(d.paws[0][1]-y)*unit,0).applyMatrix4(frame());
     }
     // A cel carries its own registration for hats, eyes, pointer hits and bubbles.

@@ -48,6 +48,11 @@ def bake(id):
         core_a=f[:,:,:3]+(f[:,:,4:]-f[:,:,:3])*(interior*np.clip((6-df)/4,0,1))[:,:,None]
         core_b=g[:,:,:3]+(g[:,:,4:]-g[:,:,:3])*(interior*np.clip((6-dg)/4,0,1))[:,:,None]
         rgb=(core_a*wa[:,:,None]+core_b*wb[:,:,None])/np.maximum(.0001,(wa+wb)[:,:,None])
+        if id=='inkpaw':
+            # Carry one complete coat through the roll. The head, front foot and
+            # rump change source together after the foreleg has crossed the chest.
+            drawing=f if i<8 else g
+            rgb=drawing[:,:,:3];alpha=np.clip(.5+drawing[:,:,3]*.55,0,1)
         tile=Image.fromarray((np.clip(np.dstack((rgb,alpha)),0,1)*255+.5).astype('uint8'))
         atlas.paste(tile,((i%4)*w,(i//4)*h))
     enc=io.BytesIO();atlas.save(enc,'WEBP',quality=94,method=5,exact=True)

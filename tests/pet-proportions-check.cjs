@@ -1,5 +1,5 @@
 // Compare the source PNG with the actual neutral artwork through the desktop scene's complete transform.
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium } = require('./chromium-file-scene.cjs');
 const { readFileSync, writeFileSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -57,6 +57,46 @@ const assert = require('node:assert/strict');
           }
           const w = right - left + 1, h = bottom - top + 1;
           return { x: left, y: top, w, h, ratio: w / h };
+        }
+        // The GLB's mesh groups have no drawing-grid UV landmarks. Compare
+        // the same posed model against its projection in the native window.
+        if(id==='inkpaw'){
+          if(mesh?.name!=='InkPawFullFigure')throw Error('Missing live InkPaw GLB');
+          cat.step(.3);
+          const hidden=[];
+          for(let node=mesh;node.parent;node=node.parent){
+            for(const other of node.parent.children)if(other!==node && other.visible){hidden.push(other);other.visible=false;}
+          }
+          function measure(camera){
+            K.renderer.render(K.scene,camera);
+            const box=imageBox(K.renderer.domElement);
+            const landmark=name=>{
+              const node=mesh.getObjectByName(name),v=K.V();
+              if(node.isSkinnedMesh){
+                const p=K.V(),pos=node.geometry.attributes.position;
+                for(let i=0;i<pos.count;i++)v.add(node.boneTransform(i,p));
+                node.localToWorld(v.divideScalar(pos.count));
+              }else node.getWorldPosition(v);
+              v.project(camera);
+              return new THREE.Vector2(v.x*innerWidth,v.y*innerHeight);
+            };
+            const a=landmark('Iris.L'),b=landmark('Iris.R'),mouth=landmark('Mark.Mouth');
+            return {box,face:Math.abs(a.x-b.x)/Math.abs((a.y+b.y)/2-mouth.y)};
+          }
+          const live=measure(K.camera),png=capture?K.renderer.domElement.toDataURL():null;
+          // Project a second view with square pixels, the same lens and camera
+          // transform. The crop may translate and uniformly scale the result.
+          const reference=K.camera.clone();
+          reference.clearViewOffset();reference.aspect=innerWidth/innerHeight;
+          reference.updateProjectionMatrix();
+          // Recenter the reference so a wide or narrow view cannot cut off the ears.
+          const center=mesh.getObjectByName('Chest').getWorldPosition(K.V()).project(reference);
+          reference.projectionMatrix.elements[8]+=center.x;
+          reference.projectionMatrix.elements[9]+=center.y;
+          const original=measure(reference);
+          for(const node of hidden)node.visible=true;
+          return {source:original.box,drawn:live.box,scale:live.box.ratio/original.box.ratio,
+            landmark:live.face/original.face,top:live.box.y*innerHeight/K.renderer.domElement.height,png};
         }
         // Preserve the active camera and every world transform. Remove the desk and collar only so
         // their opaque pixels cannot move the measured border of the illustration.

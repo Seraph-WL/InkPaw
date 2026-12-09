@@ -63,14 +63,12 @@ K.createGestureFace = function createGestureFace({cat, keyboard, cup, paws, tail
       aim.x = mix(aim.x, state.act.side * .79, f.actEnv);
       aim.y = mix(aim.y, -.28, f.actEnv);
     }
-    const alert = f.pet || state.sleep > .5 ? .20 : 1;
+    const alert = (f.pet && !state.cross) || state.asleep ? .20 : 1;
     springs.gazeX.step(aim.x * alert, f.dt);
     springs.gazeY.step(aim.y * alert, f.dt);
 
-    const brushing = f.pet || state.rubCursor;
-    state.rub = mix(state.rub, brushing ? 1 : 0, approach(brushing ? 8.3 : 4.7, f.dt));
-    const side = clamp(state.rubCursor ? (state.cursor.x - f.hs.x) / 92 : state.petX, -1, 1);
-    const affection = state.rub * side;
+    const side = state.rubSide;
+    const affection = state.cross ? 0 : state.rub * side;
     const control = cat.coat.brush;
     const grooming = Math.max(state.act?.kind === 'groom' ? f.actEnv : 0, clamp(((state.treatUntil ?? -1) - f.t) * 3, 0, 1));
     const strokes = lick(f.t);
@@ -79,13 +77,13 @@ K.createGestureFace = function createGestureFace({cat, keyboard, cup, paws, tail
 
     const refusal = Math.max(f.cross, f.sulking ? .78 : 0);
     const yaw = aim.x * alert * (.30 + (.20 + (control?.watch || 0)) * f.curious);
-    const turnAway = aim.x < 0 ? .32 : -.32;
+    const turnAway = (state.angerReason === 'petLimit' ? side : aim.x) < 0 ? .32 : -.32;
     springs.yaw.step(mix(yaw, turnAway, refusal) + affection * (.18 + .42 * (control?.pet || 0)) + .14 * grooming, f.dt);
     const nod = state.act?.kind === 'nod' ? Math.sin(f.actU * Math.PI * 2) * .21 : 0;
     const stretch = state.scene?.kind === 'stretch' ? .115 * f.scEnv : 0;
     const pitch = -.28 + springs.hunch.x * .49 + (f.mousing ? .06 : 0)
       + aim.y * alert * (.12 + f.curious * .10) * (1 - refusal)
-      + state.sleep * .5 + .08 * f.cross - .5 * f.yawnOpen + nod - stretch + grooming * (.16 + .10 * strokes);
+      + state.sleep * .5 + .08 * f.cross - .5 * f.yawnOpen + nod - stretch - state.rubLift*.64 + grooming * (.16 + .10 * strokes);
     springs.pitch.step(pitch, f.dt);
 
     const lean = state.act?.kind === 'tilt' || state.act?.kind === 'oops' ? state.act.side * .25 * f.actEnv : 0;
@@ -94,7 +92,7 @@ K.createGestureFace = function createGestureFace({cat, keyboard, cup, paws, tail
     const roll = (f.striking ? clamp(springs.shift.x * 1.16,-.18,.18) : tiltAtRest) + lean
       - (.2 + .57 * (control?.watch || 0)) * f.curious * Math.tanh(2.25 * aim.x)
       + (f.push?.b.kind === 'innocent' ? .16 : 0) + (state.sleepPose === 'curl' ? .43 : .08) * state.sleep
-      - (.12 + .71 * (control?.pet || 0)) * affection - .14 * grooming;
+      - (.23 + .55 * (control?.pet || 0)) * affection - .24*state.rubLean - .14 * grooming;
     springs.roll.step(roll, f.dt);
 
     const neckWeight = cat.lieAt(cat.NECK_S);
@@ -171,11 +169,11 @@ K.createGestureFace = function createGestureFace({cat, keyboard, cup, paws, tail
   function eyelids(f, target) {
     const cupMode = f.push?.b.kind;
     if (f.t > state.nextBlink + .155) state.nextBlink = f.t + (Math.random() < .19 ? .12 : 2.6 + 3.9 * Math.random());
-    if (f.curiousNow || f.hunt > .5 || cupMode === 'caught') state.nextBlink = Math.max(state.nextBlink, f.t + .5);
+    if (f.curiousNow || f.hunt > .5 || cupMode === 'caught' || (state.cross && f.t-state.crossSince < .4)) state.nextBlink = Math.max(state.nextBlink, f.t + .5);
     const deliberate = state.act?.kind === 'slowBlink' ? .86 * wave(f.actU) : 0;
     output.blink = f.shot ? 0 : Math.max(wave((f.t - state.nextBlink) / .155), deliberate);
-    const resting = (f.pet && !state.cross) || state.sleep > .5 || state.purr > .5 || f.yawnOpen > .45
-      || (state.act?.kind === 'groom' && f.actEnv > .5);
+    const resting = !state.cross && (f.pet || state.asleep || state.purr > .5 || f.yawnOpen > .45
+      || (state.act?.kind === 'groom' && f.actEnv > .5));
     const attention = Math.max(f.curious, .71 * f.hunt, cupMode === 'caught' || cupMode === 'innocent' ? .8 : 0, state.nag && state.lying ? .85 : 0);
     const dilation = Math.min(2.6, mix(1 + .26 * state.excite, TUNING.pupilSize * .01, attention) * (1 - .50 * f.cross));
     const eyeSize = cat.proportions.eyes;
@@ -184,7 +182,9 @@ K.createGestureFace = function createGestureFace({cat, keyboard, cup, paws, tail
       const smile = !resting && (!!state.play || (f.stopping && eye.s > 0));
       const closed = f.shot ? photoClosed.has(f.shot.pose) : resting || smile;
       cat.setLid(eye, smile || f.yawnOpen > .45 ? -1 : 1);
-      eye.closure = mix(eye.closure || 0, closed ? 1 : 0, approach(closed ? 20 : 12, f.dt));
+      const lidSpeed = closed ? (state.asleep && !f.shot ? 5.5 : 20) : 12;
+      eye.closure = mix(eye.closure || 0, closed ? 1 : 0, approach(lidSpeed, f.dt));
+      if (state.cross && !f.shot) eye.closure = Math.min(eye.closure,.34);
       const line = eye.closure > .85;
       eye.arc.visible = line;
       eye.iris.visible = eye.pupil.visible = eye.shine.visible = !line;
@@ -208,7 +208,7 @@ K.createGestureFace = function createGestureFace({cat, keyboard, cup, paws, tail
       pos.x = clamp(mix(pos.x, clamp(.07 * px - eye.s * .012,-room,room), gazeBlend),-room,room);
       pos.y = mix(pos.y, -.02 * py, gazeBlend);
     }
-    cat.blushMat.opacity = Math.max(.85 * state.rub, cat.look.blush ? .73 : cat.coat.cheek, state.play ? .80 : 0) * (1 - f.cross);
+    cat.blushMat.opacity = state.cross ? 0 : Math.max(.85 * state.rub, cat.look.blush ? .73 : cat.coat.cheek, state.play ? .80 : 0) * (1 - f.cross);
   }
 
   function tail(f) {

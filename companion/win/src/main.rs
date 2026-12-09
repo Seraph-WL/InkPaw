@@ -70,6 +70,7 @@ const BRIDGE: &str = r#"(() => {
     } };
   }
   window.webkit = {messageHandlers};
+  window.inkPawWaitForCoat = true;
   document.addEventListener("contextmenu", event => event.preventDefault());
 })();"#;
 

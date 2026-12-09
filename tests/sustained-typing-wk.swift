@@ -5,7 +5,7 @@ import WebKit
 struct Failure: Error { let reason: String }
 @MainActor func measure() async throws {
     let file = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
-    let config = WKWebViewConfiguration()
+    let config = ModelResource.configuration(webDirectory: file.deletingLastPathComponent())
     config.websiteDataStore = .nonPersistent()
     let seed = "let seed=3026;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);"
     config.userContentController.addUserScript(WKUserScript(source: seed, injectionTime: .atDocumentStart, forMainFrameOnly: true))

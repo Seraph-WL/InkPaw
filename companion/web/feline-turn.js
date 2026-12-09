@@ -114,13 +114,30 @@
       }
       g.restore();
     }
+    if(id==='inkpaw'){
+      // The nape, shoulder blades and folded haunches use the same flat ink
+      // values as the seated illustration. The bib stops at the brisket.
+      for(const seam of [0,400])for(const sign of [-1,1]){
+        g.save();g.translate(seam,0);g.scale(sign,1);
+        if(part==='head'){
+          fill('#2d2329','M0 19 Q31 14 64 41 Q51 26 41 21 Q65 27 78 43 Q56 14 22 11 L0 12Z');
+          fill('#31262c','M19 138 Q42 138 64 119 Q57 131 44 137 L51 136 Q38 145 21 147Z');
+          fill('#221a20','M0 174 Q33 178 68 149 Q49 179 20 183 L0 183Z');
+        }else{
+          fill('#3b3036','M8 22 C29 23 57 43 67 69 Q55 48 41 44 Q50 53 51 58 Q35 39 17 35Z');
+          fill('#44373e','M31 161 C18 145 17 129 23 116 C31 99 46 92 59 94 C45 96 34 106 29 120 C23 135 26 151 34 161Z');
+          fill('#251c22','M6 184 C28 182 52 181 72 166 Q52 188 13 189 L0 188Z');
+        }
+        g.restore();
+      }
+    }
     if(part==='body'){
       if(['inkpaw','tuxedo','ragdoll','maine','siamese','calico','white','golden','shaded'].includes(id)){
         const mantle=id==='ragdoll'||id==='maine';
         fill(bib,mantle?'M0 -4 H400 V46 Q360 39 332 61 L326 31 Q308 49 292 54 L293 47 Q268 75 253 83 L254 76 Q233 108 201 132 Q163 108 145 78 L147 87 Q121 69 110 47 L108 57 Q78 41 69 29 Q39 40 0 46Z':
           'M96 -6 Q105 26 125 39 Q138 68 150 110 Q166 143 198 165 Q229 152 246 115 Q259 81 271 49 Q288 24 304 -6Z');
       }
-      if(id==='inkpaw')fill(bib,'M40 -2 H128 L138 34 Q114 22 99 20 Q67 18 40 -2Z');
+
     }else if(part==='head'){
       if(id==='ragdoll'||id==='maine'){
         fill(bib,'M0 177 Q18 178 32 167 L28 175 Q53 171 68 154 L65 163 Q87 156 104 151 Q145 159 198 160 Q255 154 299 151 Q318 154 337 169 L334 159 Q352 172 374 177 L370 170 Q386 178 400 177 V201 H0Z');
@@ -153,6 +170,7 @@
   }
   K.makeFelineTurn=function(c,id,eyeShader,mouthShader,cheekShader){
     const meta=c.meta,root=new THREE.Group(),head=new THREE.Group(),body=new THREE.Group(),feet=[],ears=[];
+    const inkpaw=id==='inkpaw';
     const width=c.width,pal=palettes[id],m=meta.mouth,n=meta.neck,foot=meta.foot;
     const eyeY=(meta.eyes[0][1]+meta.eyes[1][1])*.5,cx=(meta.eyes[0][0]+meta.eyes[1][0])*.5;
     const span=meta.eyes[1][0]-meta.eyes[0][0],long=['ragdoll','maine'].includes(id);
@@ -166,6 +184,7 @@
     head.position.copy(headCenter).sub(pivot);
     const surfaces=[],owned=[],tex={head:cloth(id,'head',pal),body:cloth(id,'body',pal)};
     
+    const frontStamp={value:1};
     const jawVertex=`
       #ifdef HEAD
       attribute vec2 jawOffset;uniform float jaw;
@@ -177,20 +196,21 @@
         return p;
       }
     `;
-    const vertex=jawVertex+'attribute vec2 frontUV;varying vec2 atlas,front;varying vec3 normalEye;void main(){atlas=uv;front=frontUV;normalEye=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(seatedPosition(position),1.);}';
+    const registration=inkpaw?'attribute vec2 seatUV;varying vec2 seat;':'';
+    const vertex=jawVertex+registration+'attribute vec2 frontUV;varying vec2 atlas,front;varying vec3 normalEye;void main(){'+(inkpaw?'seat=seatUV;':'')+'atlas=uv;front=frontUV;normalEye=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(seatedPosition(position),1.);}';
     function outline(color,size,withJaw=false){
       const mat=new THREE.ShaderMaterial({side:THREE.BackSide,defines:withJaw?{HEAD:1}:{},uniforms:{jaw:c.uniforms.jaw,outlineTone:{value:new THREE.Color(color)}},
         vertexShader:jawVertex+'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(seatedPosition(position)+normalize(normal)*'+size.toFixed(4)+',1.);}',
         fragmentShader:'uniform vec3 outlineTone;void main(){gl_FragColor=vec4(outlineTone,1.);}'});
       owned.push(mat);return mat;
     }
-    const inkEdge=outline('#554641',.013),paperEdge=outline('#fcf3e1',.026);
-    const headOutline=[outline('#fcf3e1',.026,true),outline('#554641',.013,true)];
+    const inkEdge=outline('#554641',inkpaw?.016:.013),paperEdge=outline(inkpaw?'#fff8ef':'#fcf3e1',inkpaw?.039:.026);
+    const headOutline=[outline(inkpaw?'#fff8ef':'#fcf3e1',inkpaw?.039:.026,true),outline('#554641',inkpaw?.016:.013,true)];
     function skin(part,source,frontAmount=1,base=pal[0]){
       const u=c.uniforms;
-      const uniforms={...u,art:{value:source},mapAround:{value:part==='head'?tex.head:tex.body},baseTone:{value:new THREE.Color(base)},
+      const uniforms={...u,art:{value:source},...(inkpaw?{frontStamp}:{}),mapAround:{value:part==='head'?tex.head:tex.body},baseTone:{value:new THREE.Color(base)},
         marking:{value:new THREE.Color(pal[2])},stocking:{value:new THREE.Color(pal[1])},frontAmount:{value:frontAmount},garment:{value:0},earSide:{value:0},noseLevel:{value:m[1]-(id==='inkpaw'?.033:.029)},earA:{value:new THREE.Vector4(...meta.ears[0])},earB:{value:new THREE.Vector4(...meta.ears[1])},oblique:{value:0},center:{value:new THREE.Vector4(cx,eyeY,span,top)},pawTint:{value:new THREE.Color()},customPaw:{value:0}};
-      const frag=`uniform sampler2D art,mapAround;uniform vec3 baseTone,marking,stocking,furTo,furFrom,colorL,colorR,lidL,lidR,mouth,pawTint;uniform vec4 eyeL,eyeR,poseL,poseR;uniform vec2 eyePaint;uniform vec4 center,earA,earB;uniform float garment,blush,jaw,tongue,noseLevel,earSide,oblique,frontAmount,changeFur,shine,angry,customPaw;varying vec2 atlas,front;varying vec3 normalEye;`+eyeShader+mouthShader+cheekShader+`
+      const frag=(inkpaw?'uniform float frontStamp;varying vec2 seat;':'')+`uniform sampler2D art,mapAround;uniform vec3 baseTone,marking,stocking,furTo,furFrom,colorL,colorR,lidL,lidR,mouth,pawTint;uniform vec4 eyeL,eyeR,poseL,poseR;uniform vec2 eyePaint;uniform vec4 center,earA,earB;uniform float garment,blush,jaw,tongue,noseLevel,earSide,oblique,frontAmount,changeFur,shine,angry,customPaw;varying vec2 atlas,front;varying vec3 normalEye;`+eyeShader+mouthShader+cheekShader+`
       float earFootprint(vec2 p,vec4 ear){
         float t=clamp((p.y-ear.y)/max(.008,ear.w-ear.y),0.,1.);
         float spread=center.z*(.15+.52*t);
@@ -266,6 +286,41 @@
           weight*=smoothstep(.19,.34,atlas.y);
         #endif
         vec3 color=mix(coat,paper.rgb,weight);
+        #if defined(INKPAW) && defined(HEAD)
+          // Ink the oblique face on the curved head. A projected frontal eye
+          // and both whisker pads would stretch over the temple in profile.
+          float bearing=abs(angle);
+          float profile=smoothstep(.23,.93,oblique);
+          vec3 black=vec3(.100,.074,.087),cream=vec3(.979,.946,.940);
+          float profileCheek=noseLevel-.026+.091*smoothstep(.25,1.76,bearing);
+          profileCheek+=.004*sin(17.*bearing)*smoothstep(1.25,1.79,bearing);
+          float muzzle=smoothstep(profileCheek-.002,profileCheek+.002,front.y)*(1.-smoothstep(1.88,2.16,bearing));
+          float blazeWidth=.035+.24*smoothstep(center.w+.065,noseLevel,front.y);
+          float blaze=(1.-smoothstep(blazeWidth-.014,blazeWidth+.014,abs(angle-.045)))
+             *smoothstep(center.w+.045,center.w+.080,front.y);
+          vec3 illustrated=mix(black,cream,max(blaze,muzzle));
+          // A half-lidded golden eye with a round pupil follows the same gaze
+          // and lid as the frontal ink. Its corners stay in the same socket.
+          vec4 ep=angle<0.?poseL:poseR;
+          float ex=(bearing-mix(.365,.86,profile))/mix(.18,.32,profile),ey=(front.y-center.y)/eyeL.w;
+          float ellipse=sqrt(max(0.,1.-ex*ex));
+          float blink=smoothstep(.08,.98,ep.z);
+          float upper=.08-.81*ellipse+.14*ex,lower=.10+1.00*ellipse+.14*ex;
+          upper=mix(upper,lower-.075,blink);
+          float socket=smoothstep(upper-.16,upper-.025,ey)*(1.-smoothstep(lower+.04,lower+.16,ey))*(1.-smoothstep(.97,1.03,abs(ex)));
+          float iris=smoothstep(upper,upper+.085,ey)*(1.-smoothstep(lower-.075,lower,ey))*(1.-smoothstep(.91,1.,abs(ex)))*(1.-blink);
+          illustrated=mix(illustrated,vec3(.059,.040,.048),socket);
+          vec3 gold=mix(vec3(.80,.69,.35),angle<0.?colorL:colorR,angle<0.?eyePaint.x:eyePaint.y);
+          illustrated=mix(illustrated,gold,iris);
+          vec2 pupil=vec2((ex+.10+ep.x*.33)/(.41*ep.w),(ey+.12-ep.y*.34)/.65);
+          illustrated=mix(illustrated,vec3(.052,.037,.041),iris*(1.-smoothstep(.90,1.03,length(pupil))));
+          float glint=1.-smoothstep(.12,.23,length(pupil-vec2(-.30,-.41)));
+          illustrated=mix(illustrated,cream,glint*iris);
+          float orbitInk=smoothstep(.008,.14,oblique)*(1.-smoothstep(1.25,1.95,abs(ey)))*smoothstep(.10,.18,bearing)
+            *(1.-smoothstep(1.47,1.72,bearing));
+          float chinInk=smoothstep(.07,.32,oblique)*smoothstep(center.y-eyeL.w,center.y+.022,front.y);
+          color=mix(color,illustrated,max(max(profile,orbitInk),chinInk)*(1.-smoothstep(1.96,2.47,bearing)));
+        #endif
         #ifdef EAR
           float outer=smoothstep(.36,.88,-side);
           float ridge=1.-smoothstep(.06,.24,abs(sin((atlas.x-.5)*6.283)-earSide*(.60*atlas.y-.18)));
@@ -300,7 +355,14 @@
           float breadth=.46*sqrt(max(0.,1.-nv*nv))*(1.-.24*nv);
           float leather=(1.-smoothstep(breadth-.04,breadth+.01,abs(angle)))*(1.-smoothstep(.90,1.,abs(nv)));
           vec3 pigment=paint(vec2(mouth.x,noseLevel+.002*nv)).rgb;
-          color=mix(color,pigment,leather*oblique);
+          #ifdef INKPAW
+            pigment=vec3(.090,.058,.069);
+          #endif
+          #ifdef INKPAW
+            color=mix(color,pigment,leather*smoothstep(.07,.32,oblique));
+          #else
+            color=mix(color,pigment,leather*oblique);
+          #endif
           float cheekArc=abs(angle)/.61;
           float lipY=noseLevel+.031+.006*sin(3.14159*cheekArc)-.006*cheekArc;
           float line=(1.-smoothstep(.0014,.0036,abs(front.y-lipY)))*smoothstep(.03,.17,cheekArc)*(1.-smoothstep(.72,1.,cheekArc));
@@ -309,6 +371,12 @@
           // never samples the duplicated frontal UVs for an open mouth.
           vec2 lip=vec2(mix((front.x-mouth.x)/mouth.z,angle*1.81,oblique),(front.y-mouth.y)/mouth.z);
           if(side>.18)color=paintMouth(color,lip,jaw,tongue);
+          #ifdef INKPAW
+            float lowerJaw=mouth.y+.064-.036*smoothstep(.06,1.70,abs(angle))+.009*jaw;
+            float chinLine=(1.-smoothstep(.0011,.0041,abs(front.y-lowerJaw)))
+                *(1.-smoothstep(1.55,2.16,abs(angle)));
+            color=mix(color,vec3(.121,.087,.099),chinLine);
+          #endif
 
         #endif
         #ifdef BODY
@@ -338,20 +406,38 @@
           color+=vec3(.020,.017,.020)*smoothstep(.36,.71,light)*dark*(1.-weight);
         #endif
         float rim=1.-smoothstep(.07,.20,abs(n.z));
-        color=mix(color,marking*.72,rim*.63);gl_FragColor=vec4(color,1.);
+        #ifdef INKPAW
+          // Keep the outer fur flat, like the portrait's ink-and-paper edge.
+          color=mix(color,marking,rim*.28);
+        #else
+          color=mix(color,marking*.72,rim*.63);
+        #endif
+        #if defined(INKPAW) && defined(HEAD)
+          // The face turns as one drawing. Keep the chin registered to the
+          // original portrait without stamping its flat ears onto the skull.
+          if(frontStamp>.0){
+            vec4 stamp=paint(seat);
+            stamp=eye(stamp,seat,eyeL,poseL,colorL,lidL,eyePaint.x);
+            stamp=eye(stamp,seat,eyeR,poseR,colorR,lidR,eyePaint.y);
+            float middle=1.-smoothstep(.65,1.13,abs(seat.x-center.x)/center.z);
+            float brow=smoothstep(center.w+.033,center.w+.10,seat.y);
+            color=mix(color,stamp.rgb,frontStamp*middle*brow*smoothstep(.55,.95,stamp.a));
+          }
+        #endif
+        gl_FragColor=vec4(color,1.);
       }`;
       const sock=['inkpaw','tuxedo','ragdoll','calico','maine','white'].includes(id);
-      const mat=new THREE.ShaderMaterial({vertexShader:vertex,fragmentShader:frag,uniforms,defines:{[part.toUpperCase()]:1,...(['inkpaw','tuxedo','ragdoll'].includes(id)?{BIB:1}:{}),...(part==='ear'&&id==='inkpaw'?{CURL:1}:{}),SOCK:sock?'1.':'0.',POINTS:id==='siamese'?'1.':'0.',LONGSOCK:['inkpaw','tuxedo','ragdoll','white'].includes(id)?'1.':'0.',LEGSTRIPE:tabbies.has(id)?'1.':'0.'}});
+      const mat=new THREE.ShaderMaterial({vertexShader:vertex,fragmentShader:frag,uniforms,defines:{[part.toUpperCase()]:1,...(inkpaw?{INKPAW:1}:{}),...(['inkpaw','tuxedo','ragdoll'].includes(id)?{BIB:1}:{}),...(part==='ear'&&id==='inkpaw'?{CURL:1}:{}),SOCK:sock?'1.':'0.',POINTS:id==='siamese'?'1.':'0.',LONGSOCK:['inkpaw','tuxedo','ragdoll','white'].includes(id)?'1.':'0.',LEGSTRIPE:tabbies.has(id)?'1.':'0.'}});
       owned.push(mat);return mat;
     }
     // Each cross section closes round its own axis. Front UVs sample the pet
     // drawing in rest coordinates even as the head, ears and legs turn separately.
     function surface(name,parent,material,evalPoint,center,rows=38,cols=72,edged=true){
-      const positions=[],uv=[],front=[],index=[],jawOffset=[];
+      const positions=[],uv=[],front=[],seatUV=[],index=[],jawOffset=[];
       for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
         const t=i/rows,s=j/cols,a=(s-.5)*2*pi,q=evalPoint(t,a);
         const pos=point(q[0],q[1],q[2]).sub(center);
-        positions.push(pos.x,pos.y,pos.z);uv.push(s,t);front.push(q[3]??q[0],q[4]??q[1]);
+        positions.push(pos.x,pos.y,pos.z);if(inkpaw)seatUV.push(q[0],q[1]);uv.push(s,t);front.push(q[3]??q[0],q[4]??q[1]);
         if(name==='turnSkull'){
           const lip=(q[4]-m[1])/m[2],frontFace=smooth(.10,.85,Math.cos(a));
           const hinge=smooth(-.14,1.4,lip)*frontFace;
@@ -361,12 +447,14 @@
         if(i<rows&&j<cols){const k=i*(cols+1)+j;index.push(k,k+cols+1,k+1,k+1,k+cols+1,k+cols+2);}
       }
       const geo=new THREE.BufferGeometry();
+      if(inkpaw)geo.setAttribute('seatUV',new THREE.Float32BufferAttribute(seatUV,2));
       if(jawOffset.length)geo.setAttribute('jawOffset',new THREE.Float32BufferAttribute(jawOffset,2));
       geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
       geo.setAttribute('frontUV',new THREE.Float32BufferAttribute(front,2));geo.setIndex(index);geo.computeVertexNormals();
       const mesh=new THREE.Mesh(geo,material);mesh.name=name;parent.add(mesh);surfaces.push(mesh);
       if(edged){
-        for(const mat of name==='turnSkull'?headOutline:[paperEdge,inkEdge]){
+        const edges=name==='turnSkull'?headOutline:inkpaw&&name.startsWith('turnHind')?[inkEdge]:[paperEdge,inkEdge];
+        for(const mat of edges){
           const line=new THREE.Mesh(geo,mat);parent.add(line);surfaces.push(line);
         }
       }
@@ -375,7 +463,7 @@
     const torso=skin('body',c.uncovered||c.texture),face=skin('head',c.texture);
     const legMat=skin('foot',c.texture,0),hindMat=skin('hind',c.texture,0);
     const legs=[];
-    const zero=V(),floor=foot[1]-.012,bodyTop=n[1]-.12,hipWidth=clamp(hr*(long?1.32:1.28),.30,.40);
+    const zero=V(),floor=foot[1]-.012,bodyTop=n[1]-(inkpaw?.054:.12),hipWidth=clamp(hr*(long?1.32:1.28),.30,.40);
     const torsoPoint=(t,a)=>{
       const r=curve([[0,.08],[.08,.49],[.20,.70],[.38,.80],[.54,.81],[.70,.94],[.81,1],[.91,.89],[.97,.68],[1,.27]],t);
       const haunch=Math.sin(pi*t*.82),rad=hipWidth*r*(long?.80+.20*smooth(.13,.41,t):.70+.30*smooth(.13,.41,t));
@@ -387,7 +475,7 @@
       const lock=fall*(.5+.5*Math.cos(9*a+t*11))**2+(long?(id==='maine'?.016:.009)*locks:0);
       // The sternum sits over the front toes. The pelvis sits behind it;
       // the outline follows the nape into the withers and then the folded hock.
-      const spine=.13-.34*smooth(.08,.82,t);
+      const spine=.13-(inkpaw?.28:.34)*smooth(.08,.82,t)-(inkpaw?.039*(1-smooth(.13,.52,t)):0);
       const depth=(rad+lock)*(.76+.17*haunch);
       return [foot[0]+Math.sin(a)*(rad+lock),bodyTop+(floor-bodyTop)*t,spine+Math.cos(a)*depth];
     };
@@ -445,8 +533,8 @@
     const actualY=y=>skullTop+(skullBottom-skullTop)*level(y);
     const faceZ=(x,y)=>skullPoint(y,Math.asin(clamp((x-cx)/Math.max(.00001,radiusAt(y)),-1,1)))[2];
     for(const [i,e] of meta.ears.entries()){
-      const side=i?1:-1,baseX=e[2],baseY=Math.max(e[3],top+.052),tipY=e[1],er=clamp(hr*(id==='devon'?.46:id==='inkpaw'?.285:.36),.055,.16);
-      const earLift=(id==='inkpaw'?.034:wedge?.026:.031);
+      const side=i?1:-1,baseX=e[2],baseY=Math.max(e[3],top+.052),tipY=e[1],er=clamp(hr*(id==='devon'?.46:id==='inkpaw'?.32:.36),.055,.16);
+      const earLift=(id==='inkpaw'?.043:wedge?.026:.031);
       const joint=point(baseX,baseY,-.045),group=new THREE.Group();group.position.copy(joint).sub(headCenter);head.add(group);ears.push(group);
       const earTone=id==='siamese'||id==='ragdoll'?pal[2]:id==='calico'?(i?pal[3]:pal[2]):pal[0];
       const earMat=skin('ear',c.texture,1,earTone);earMat.uniforms.earSide.value=side;
@@ -454,7 +542,7 @@
         const taper=(id==='inkpaw'?(.55+.48*t)*Math.sin(pi*(t**.78))**.51:
           (.08+.98*t**.77)*smooth(0,.09,t)**.55*(1-smooth(.76,1,t))**.57);
         const u=e[0]+(baseX-e[0])*t;
-        return [u+Math.sin(a)*er*taper,tipY+(baseY+.012-tipY)*t-earLift*(1-.65*t)+(id==='inkpaw'?side*Math.sin(a)*.012*taper:0),(id==='inkpaw'?.036-.06*t:-.027-.046*t)+Math.cos(a)*er*taper*(id==='inkpaw'?.69:.49)+side*Math.sin(a)*er*taper*.42];
+        return [u+Math.sin(a)*er*taper,tipY+(baseY+.012-tipY)*t-earLift*(1-.65*t)+(id==='inkpaw'?side*Math.sin(a)*.012*taper:0),(id==='inkpaw'?.036-.06*t:-.027-.046*t)+Math.cos(a)*er*taper*(id==='inkpaw'?.94:.49)+side*Math.sin(a)*er*taper*.42];
       };
       surface('turnEar'+i,group,earMat,shell,joint,30,48);
       const helix=[.20,.32,.47,.64,.75].map((t,j)=>{
@@ -504,7 +592,7 @@
       const joint=point(l.base[0],l.base[1]-.09,.17),group=new THREE.Group();group.position.copy(joint);group.userData.restY=joint.y;body.add(group);feet.push(group);
       const legPoint=(t,a)=>{
         const v=l.base[1]-.09+(floor+.027-l.base[1]+.09)*t;
-        const radius=span*curve([[0,.012],[.1,.39],[.28,.418],[.66,.32],[.80,.30],[.91,.41],[.966,.405],[1,.012]],t);
+        const radius=span*(inkpaw?1.19:1)*curve([[0,.012],[.1,.39],[.28,.418],[.66,.32],[.80,.30],[.91,.41],[.966,.405],[1,.012]],t);
         const u=l.base[0]+(l.tip[0]-l.base[0])*smooth(0,.9,t);
         const z=.106-.053*Math.sin(pi*t)+.062*smooth(.38,.69,t)+.075*smooth(.78,.96,t);
         return [u+Math.sin(a)*radius,v,z+Math.cos(a)*radius*(1+.44*t)];
@@ -520,11 +608,11 @@
       surface('turnHind'+i,hock,hindMat,(t,a)=>{
         // The folded hock ends in a low, forward-facing foot. Keep a wide
         // sole almost to the last ring rather than balancing on a pointed cap.
-        const leg=span*.67*curve([[0,.025],[.17,.78],[.38,1],[.59,.87],[.72,.59],
+        const leg=span*(inkpaw?.76:.67)*curve([[0,.025],[.17,.78],[.38,1],[.59,.87],[.72,.59],
           [.82,.63],[.91,.72],[.968,.59],[1,.08]],t);
         const toe=smooth(.56,.92,t);
         return [hip+Math.sin(a)*leg,floor-.305+t*.332,
-          -.24+.18*toe+Math.cos(a)*leg*(1.02+.65*toe)];
+          (inkpaw?-.27-.07*toe:-.24+.18*toe)+Math.cos(a)*leg*(1.02+.65*toe)];
       },zero,20,36);
     }
     const tailPart=c.parts[c.fins.length],spine=tailPart.spine,sections=spine.rest.length,tailPts=[];
@@ -649,7 +737,8 @@
       const lag=Math.sin(yaw*1.5)*engage;
       for(let i=0;i<pos.count;i++){
         const u=Math.floor(i/17)/(sections-1),k=u*u;
-        pos.setXYZ(i,tailRest[i*3]-.07*lag*k,tailRest[i*3+1]+.045*engage*Math.sin(yaw*2-.8*u)*k,tailRest[i*3+2]-.16*lag*k);
+        const curl=inkpaw?width*smooth(1.12,1.93,1-Math.cos(yaw))*k:0;
+        pos.setXYZ(i,tailRest[i*3]-.07*lag*k-.10*curl,tailRest[i*3+1]+.045*engage*Math.sin(yaw*2-.8*u)*k-.045*curl,tailRest[i*3+2]-.16*lag*k-.13*curl);
       }
       pos.needsUpdate=true;
     }
@@ -658,6 +747,7 @@
     root.name='turningCat';root.visible=false;
     function pose(yaw,lead,look){
       const profile=Math.abs(Math.sin(yaw+lead));
+      if(inkpaw)frontStamp.value=1-smooth(.12,.48,Math.abs(Math.atan2(Math.sin(yaw+lead),Math.cos(yaw+lead))));
       const worn=K.cat.outfit.kind;torso.uniforms.garment.value=worn==='apron'?1:worn==='sailor'?2:0;
       root.rotation.set(.022*smooth(.04,.85,1-Math.cos(yaw)),yaw,0,'XYZ');
       head.rotation.y=lead;
@@ -685,6 +775,14 @@
       }
       const engagement=Math.abs(Math.atan2(Math.sin(yaw),Math.cos(yaw)));
       head.position.copy(headCenter).sub(pivot);head.position.z+=width*.078*smooth(0,.72,engagement);head.rotation.x=.075*smooth(0,.72,engagement);head.position.y-=.032*Math.sin(yaw*3)**2*smooth(0,.4,engagement);
+      if(inkpaw){
+        // A curled ear, heavy cheek and stout forefeet are part of Inkpaw's
+        // silhouette at every bearing. Keep the chin seated on the brisket.
+        const side=smooth(.08,1.05,engagement);
+        head.scale.set(1+.038*profile,1+.075*side,1+.025*side);
+        head.position.y-=width*.026*side;
+        head.position.z-=width*.057*side;
+      }
       body.updateWorldMatrix(true,false);stride(yaw,engagement);
       whiskers.visible=look.whiskers!==false;legMat.uniforms.customPaw.value=look.glove?1:0;if(look.glove)legMat.uniforms.pawTint.value.set(look.glove);
     }

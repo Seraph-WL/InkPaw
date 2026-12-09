@@ -53,10 +53,26 @@ def lookup(p,q):
     fitted=(qc+np.stack((dot*gx-cross*gy,cross*gx+dot*gy),axis=1)).reshape(len(ys),len(xs),2)
     return np.stack([RectBivariateSpline(ys,xs,fitted[:,:,i])(Y[:,0],X[0]) for i in range(2)],axis=-1)
 
+def write_atlas(name,atlas,meta,columns):
+    encoded=io.BytesIO();atlas.save(encoded,'WEBP',quality=94,method=5,exact=True)
+    registration=json.dumps({'stage':meta['rest'],'box':BOX,'pose':meta['pose'],'pins':np.round(np.column_stack(columns),2).tolist()},separators=(',',':'))
+    key='settle-'+name;payload=base64.b64encode(encoded.getvalue()).decode()
+    (ROOT/'companion/web/pet-art'/f'{key}.texture.js').write_text(f'K.petArtPayload("{key}","data:image/webp;base64,{payload}",{registration});\n')
+    return atlas
+
 def bake(name):
     meta=json.loads((ROOT/'tools/rest-poses'/f'{name}.json').read_text())
     new=np.array(meta['pins'],dtype=float)[:,:2]
     a=np.asarray(meta['controls']);b=project(new,meta['rest'],(720,360))
+    atlas=Image.new('RGBA',(TILE*4,TILE*4))
+    if name=='inkpaw':
+        from inkpaw_settle import bake_frames
+        assets=ROOT/'assets/pose-sources'
+        with Image.open(assets/'inkpaw-crouch.png') as seated,Image.open(assets/'inkpaw-rest.png') as resting:
+            for index,frame in enumerate(bake_frames(seated,resting,np.asarray(meta['rest']))):
+                cell=frame.crop(tuple(2*v for v in BOX)).resize((TILE,TILE),Image.Resampling.LANCZOS)
+                atlas.paste(cell,(index%4*TILE,index//4*TILE))
+        return write_atlas(name,atlas,meta,[new,a])
     sit=field(Image.open(ROOT/'assets/pose-sources'/f'{name}-crouch.png'),6)
     rest=field(Image.open(ROOT/'assets/pose-sources'/f'{name}-rest.png').resize((1440,720),Image.Resampling.LANCZOS),16)
     # All keys have a source coordinate system and corresponding stage pins.
@@ -74,7 +90,6 @@ def bake(name):
         image=Image.open(ROOT/'assets/pose-sources'/f'{name}-half.png').convert('RGBA')
         keys.append((field(image,10),uv,m,(600,600),half['scale']*600/image.width))
     keys.append((rest,new,b,(720,360),stage_width/1440))
-    atlas=Image.new('RGBA',(TILE*4,TILE*4))
     for index in range(16):
         if half and index<=7:
             left,right,t=keys[0],keys[1],index/7
@@ -106,12 +121,8 @@ def bake(name):
         rgb=np.where(total>.001,(c1*w1[:,:,None]+c2*w2[:,:,None])/np.maximum(.001,total),np.where((df>dg)[:,:,None],c1,c2))
         out=Image.fromarray((np.clip(np.dstack((rgb,alpha)),0,1)*255+.5).astype('uint8'))
         atlas.paste(out,(index%4*TILE,index//4*TILE))
-    encoded=io.BytesIO();atlas.save(encoded,'WEBP',quality=94,method=5,exact=True)
-    columns=[new,a,m] if half else [new,a]
-    registration=json.dumps({'stage':meta['rest'],'box':BOX,'pose':meta['pose'],'pins':np.round(np.column_stack(columns),2).tolist()},separators=(',',':'))
-    key='settle-'+name;payload=base64.b64encode(encoded.getvalue()).decode()
-    (ROOT/'companion/web/pet-art'/f'{key}.texture.js').write_text(f'K.petArtPayload("{key}","data:image/webp;base64,{payload}",{registration});\n')
-    return atlas
+    return write_atlas(name,atlas,meta,[new,a,m] if half else [new,a])
+
 
 if __name__=='__main__':
     for name in sys.argv[1:] or sorted(p.stem for p in (ROOT/'tools/rest-poses').glob('*.json')):

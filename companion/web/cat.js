@@ -623,9 +623,7 @@
     point:'#71594b',points:1,light:'#fff9ee',muzzle:1,bib:1,socks:1,long:true,ragdollV:1,tufts:1,ears:1.06,
     shape:{head:1.08,girth:1.07,eyes:.85,tail:1.25},nose:'#ec939a',mouth:'#926e66',inner:'#bd9a90',innerAmt:1,shade:.53});
   Object.assign(COATS, {
-    inkpaw: {...COATS.tuxedo, inkPaw:1, fur:'#222229', light:'#fff9ed', paw:'#fff9ed',
-      ink:'#16161b', nose:'#282126', mouth:'#876e66', eye:'olive', lid:'#b9ae59',
-      inner:'#99838a', ears:0.77, rim:'#f8f4e9', arm:'#a69b90', whisker:'#ede9da'},
+    inkpaw: {...COATS.tuxedo,...CatProfiles.inkPaw},
     golden: {...COATS.orange, fur:'#f1ca85', light:'#fff5dc', tabby:'#986236', tipping:1, striped:false, eye:'green'},
     shaded: {...COATS.silver, fur:'#eff0ed', light:'#fffdf8', tabby:'#737a84', tipping:1, striped:false, eye:'green'},
     maine: {...COATS.lihua, fur:'#977355', tabby:'#47352d', ears:1.32, eye:'amber', bib:1},
@@ -634,7 +632,7 @@
   });
   const whaleBase={...COATS.white,species:'whale',cheek:0,fur:'#5398de',light:'#e2f4fb',point:'#377cbd',eye:'#315e81',nose:'#375d80',
       rim:'#d6eef7',arm:'#367cb3',paw:'#559bd7',ink:'#4891ca',toe:'#4888bb',bib:1,shape:{girth:1.09,eyes:.8,tail:1.18}};
-  COATS.deepseekChan={...whaleBase,species:'whalegirl',silhouette:'deepseekChan',fur:'#678ccb',light:'#f0f5fa',point:'#395ea4',eye:'#589ada',parts:[]};
+  COATS.deepseekChan={...whaleBase,species:'whalegirl',silhouette:'deepseekChan',fur:'#678ccb',light:'#f0f5fa',point:'#395ea4',tabby:whaleBase.ink,inner:'#f7bfc2',eye:'#589ada',parts:[]};
   for(const [id,definition] of Object.entries(CatProfiles.presets)){
     COATS[id]={...COATS.lihua,...CatProfiles.asLook(definition),originalName:definition.name};
   }
@@ -703,7 +701,7 @@
   const seatedSculpt=[bodyMesh,bodyRim,...hind,...hind.map(p=>p.userData.rim),...hindLegs.flatMap(p=>p.all)];
   const hiddenWithFullFigure=[...seatedSculpt,...arms.flatMap(a=>[a.paw,a.rim,...a.limb.meshes,...a.limb.rims])];
   let fullFigure=false,paintedTail=false;
-  const art=K.createPaintedPet(head,body,originalFace,hats,collar,(enabled,anchors,full)=>{
+  const art=K.createPetFigure(head,body,originalFace,hats,collar,(enabled,anchors,full)=>{
     fullFigure=Boolean(enabled && full);
     paintedTail=Boolean(enabled && (speciesParts.whale || full));
     speciesParts.reanchor(anchors);
@@ -808,21 +806,9 @@
     // A preset exported and imported again can use its painted silhouette and eye colours.
     const baseLook=COATS[id];
     const savedPreset=look.coat==='custom'&&baseLook;
-    const alteredMarks=savedPreset&&['calico','points','tuxedo','van','spots','socks','tipping','ragdollV','inkPaw','striped'].some(k=>!!c[k]!==!!baseLook[k]);
-    const editedPattern=look.pattern!=='auto' && (look.pattern==='tabby')!==!!baseLook?.striped;
-    const editedHair=look.hair!=='auto' && (look.hair==='long')!==!!(baseLook?.long||id==='maine');
-    const ownDrawing=savedPreset&&(c.parts?.length||alteredMarks||['point','patchA','patchB','inner','light','nose','tabby'].some(k=>c[k]&&baseLook[k]&&c[k]!==baseLook[k]));
-    const shapeRatio={};
-    if(savedPreset)for(const key of ['head','girth','ears','eyes','tail']){
-      const baseline=(key==='ears'?baseLook.ears??baseLook.shape?.ears:baseLook.shape?.[key])??1;
-      const value=(key==='ears'?c.ears??c.shape?.ears:c.shape?.[key])??1;
-      shapeRatio[key]=value/baseline;
-    }
-    const editedShape=Object.values(shapeRatio).some(r=>Math.abs(r-1)>.0001);
-    // A changed base pigment belongs to the editable coat across the whole animal,
-    // including forelegs and tail. The full-body paintings retain their own colours.
+    const {matches,editedShape,shapeRatio}=CatProfiles.presetFit(look,id,c,baseLook);
     const editedFullCoat=savedPreset&&window.PET_ART?.[id]?.anatomy&&c.fur!==baseLook.fur;
-    const idForArt=baseLook&&!editedFullCoat&&(id==='deepseekChan'||(!ownDrawing&&!editedShape&&!editedHair&&!editedPattern))?id:'';
+    const idForArt=baseLook&&!editedFullCoat&&(id==='deepseekChan'||matches)?id:'';
     const artwork=c.fur===baseLook?.fur?K.catCoatArt.select(idForArt,c):null;
     coat.brush=artwork?.profile;shapeChest(c,long,id,coat.brush);K.paintBreedCoat(artwork);
     if(artwork && look.gloves==='auto')K.setPawFur(artwork.palette.paw,glove.toe||c.arm,c.pad||'#f19aa6');
@@ -842,6 +828,7 @@
       node.visible = id===kind || (id==='top' && kind==='topOffice');
       if (node.visible && node.userData.build) {node.add(...node.userData.build());delete node.userData.build;}
     }
+    if(fullFigure)art.fitHeadwear();
     scarf.visible=kind==='cny'; plaid.visible=kind==='plaid';
     badgeCard.visible=['office','topOffice'].includes(kind);
     const showBand=Object.hasOwn(COLLARS,look.collar) && !scarf.visible;
@@ -864,5 +851,6 @@
     portraitRoots:[body,...tail.meshes,...tail.rims,...speciesParts.fins,K.scene.getObjectByName('petTailTip'),...outlineParts],
     dragMeshes:[bodyMesh,tail.body,...arms.flatMap(arm=>[arm.limb.body,arm.paw]),...speciesParts.fins,...hind],
   };
-  setLook({});
+  // Native panels and the embedded preview receive the selected coat from their host.
+  if (!window.inkPawWaitForCoat && !K.deskPreview) setLook({});
 })();

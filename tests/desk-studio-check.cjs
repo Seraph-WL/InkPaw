@@ -1,5 +1,5 @@
 // Browser-level interaction, local file, animation and rendered-pixel regression.
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).href;
@@ -8,9 +8,18 @@ const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).h
  try{
  const page=await browser.newPage({viewport:{width:432,height:442}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('console',e=>{if(e.type()==='error')errors.push(e.text());});
- await page.addInitScript(()=>{window.saves=[];window.webkit={messageHandlers:{cat:{postMessage(m){if(m.saveFile)window.saves.push({...m.saveFile,arcs:K.cat.eyes.map(e=>e.arc.visible),iris:K.cat.eyes.map(e=>e.iris.material.color.getHexString()),mouth:window.mouth});}}}};});
+ await page.addInitScript(()=>{
+  window.saves=[];
+  window.webkit={messageHandlers:{cat:{postMessage(m){
+   if(!m.saveFile)return;
+   const part=name=>K.cat.art.mesh.getObjectByName(name);
+   const morph=(node,key)=>node.morphTargetInfluences[node.morphTargetDictionary[key]];
+   saves.push({...m.saveFile,arcs:['L','R'].map(s=>morph(part('Eye.'+s),'Blink')>.85),
+    iris:['L','R'].map(s=>part('Iris.'+s).material.color.getHexString()),mouth:morph(part('Mouth'),'Open')});
+  }}}};
+ });
  await page.goto(url('index.html')+'?dev&nopointer');
- await page.evaluate(()=>{cat.freeze();cat.options({festival:false,wardrobe:'none',tune:{nightOn:false,breakAfter:0},privacy:true,role:'both',persist:true});cat.step(.15);});
+ await page.evaluate(async()=>{cat.freeze();await K.cat.art.pending;cat.options({festival:false,wardrobe:'none',tune:{nightOn:false,breakAfter:0},privacy:true,role:'both',persist:true});cat.step(.15);});
  const data=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=256;c.height=128;const g=c.getContext('2d');g.fillStyle='#f00030';g.fillRect(0,0,128,128);g.fillStyle='#1750ff';g.fillRect(128,0,128,128);return c.toDataURL();});
  const result=await page.evaluate(data=>{
   const ok=(x,label)=>{if(!x)throw Error(label);};
@@ -39,8 +48,10 @@ const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).h
   const passed=[],ok=(v,name)=>{if(!v)throw Error(name);passed.push(name);},pos=()=>K.mouseProp.group.position.x;
   cat.options({deskKit:{controller:'gamepad'},pomodoro:false});cat.step(.1);
   ok(!K.keyboard.group.visible&&!K.mouseProp.group.visible,'常驻手柄可在未连接设备时显示');
-  const home=cat.inspect().paws.L.position;cat.gamepad(4096,0,0,-.8,.4);cat.step(.28);
-  ok(new THREE.Vector3(...home).distanceTo(new THREE.Vector3(...cat.inspect().paws.L.position))>.015,'按手柄 A 后爪子移动');
+  const part=name=>K.cat.art.mesh.getObjectByName(name);
+  const toe=()=>part('ToeContact.R').getWorldPosition(K.V());
+  const home=toe();cat.gamepad(4096,0,0,-.8,.4);cat.step(.28);
+  ok(home.distanceTo(toe())>.015,'按手柄 A 后爪子移动');
   cat.options({deskKit:{controller:'auto'}});cat.releaseInputs();cat.step(.2);
   ok(K.keyboard.group.visible&&K.mouseProp.group.visible,'回到键鼠桌面');
   cat.reset();const x0=pos();cat.mouseMove(50,0);cat.step(.15);const dx=pos()-x0;
@@ -57,18 +68,27 @@ const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).h
   cat.reset();cat.options({tune:{catMouse:true,mouseGain:100}});cat.mouseMove(100,70);cat.step(.3);
   ok(pos()<x0-.04&&K.mouseProp.group.position.z<homeZ-.035,'按猫的视角反转两个方向');
   cat.reset();cat.options({tune:{}});
-  cat.options({sleepAfter:60});cat.sleepNow();cat.step(1.2);cat.mouseMove(12,2);cat.step(.48);
-  const gripDistance=()=>new THREE.Vector3(...cat.inspect().paws.L.position).distanceTo(K.mouseProp.top(K.V()));
+  cat.options({sleepAfter:60});cat.sleepNow();cat.step(1.2);cat.mouseMove(12,2);
+  ok(!cat.state.asleep && cat.state.lying,'鼠标立即唤醒趴卧中的猫');
+  let rise=0;
+  while(cat.state.lying && rise++<120)cat.step(1/60);
+  ok(!cat.state.lying,'起身后前脚离开趴卧位置');cat.step(.32);
+  const gripDistance=()=>toe().distanceTo(K.mouseProp.top(K.V()));
   ok(!cat.state.asleep&&gripDistance()<.14,'鼠标唤醒后爪子重新搭上鼠标');
-  cat.step(.78);ok(gripDistance()<.14,'刚停止移动时保持搭爪');
-  cat.step(.7);ok(gripDistance()>.35,'停止操作 1.4 秒后自行收爪');
+  cat.step(.15);ok(gripDistance()<.14,'起身后保留正常的半秒搭爪时间');
+  cat.step(.40);ok(gripDistance()>.35,'搭爪结束后自行收爪');
   cat.mouseButton(true,1);cat.step(3);ok(gripDistance()<.14,'长按右键时一直握住');
   cat.mouseButton(false,1);cat.step(1.9);ok(gripDistance()>.35,'松开后收爪');
   cat.wheel(-1);cat.step(.4);ok(gripDistance()<.14,'滚轮操作唤回前爪');
-  const before=cat.inspect().paws.L.position;cat.pet(true,145);cat.pet(false);cat.step(.25);
-  const midway=cat.inspect().paws.L.position;
-  ok(new THREE.Vector3(...before).distanceTo(new THREE.Vector3(...midway))>.035&&K.cat.eyes.every(e=>e.arc.visible),'单击揉头带动右前爪并眯眼');
+  const before=toe();cat.pet(true,145);cat.pet(false);cat.step(.25);
+  const midway=toe();
+  ok(before.distanceTo(midway)>.035&&['R','L'].every(s=>{const eye=part('Eye.'+s);return eye.morphTargetInfluences[eye.morphTargetDictionary.Blink]>.85;}),'单击揉头带动右前爪并眯眼');
   cat.step(1.6);ok(gripDistance()>.35,'揉头结束且无鼠标输入时收爪');
+  cat.reset();cat.sleepNow();cat.step(1.2);cat.mouseMove(12,2);cat.step(.1);
+  cat.key('KeyG',true);cat.key('KeyG',false);
+  let tookMouse=false;
+  for(let i=0;i<120;i++){cat.step(1/60);tookMouse ||= gripDistance()<.14;}
+  ok(!tookMouse,'起身途中敲键可以取消待执行的握鼠动作');
   cat.reset();cat.options({privacy:false});cat.key('Escape',true);cat.step(.25);
   const hint=cat.inspect().hints.find(h=>h.key==='Escape');const sprite=K.scene.children.find(o=>o.isSprite&&o.userData.base&&o.material.map?.image);
   const depth=-sprite.getWorldPosition(new THREE.Vector3()).applyMatrix4(K.camera.matrixWorldInverse).z;
@@ -81,7 +101,6 @@ const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).h
   ok(K.scene.children.filter(o=>o.isMesh&&o.userData.start?.isVector3&&o.geometry.attributes.uv?.count===20).length===8,'散开八枚带原键帽图案的按键');
   cat.step(1.8);ok(K.keyboard.group.visible&&!K.scene.children.some(o=>o.userData.start?.isVector3),'碎片回收及键盘复原');
   cat.options({tune:{nightOn:false},privacy:false});
-  const openMouth=K.cat.setYawn;K.cat.setYawn=v=>{window.mouth=v;openMouth(v);};
   for(const pose of ['yawn','squint','sleeping','sitting'])cat.photo(pose);
   // Sleep waits for its painted pose to decode, then the next queued photo starts.
   for(let elapsed=0;elapsed<12&&saves.length<4;elapsed+=.1){

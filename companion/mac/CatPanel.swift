@@ -27,11 +27,13 @@ final class CatPanel: NSObject {
     var isMain: Bool { index == 0 }
     var prefix: String { index > 0 ? "cat\(index + 1)." : "" }
 
-    init(app: AppDelegate, index: Int) {
+    init(app: AppDelegate, index: Int, webDirectory: URL? = Bundle.main.resourceURL?.appendingPathComponent("web")) {
         self.index = index
         self.app = app
 
-        let configuration = WKWebViewConfiguration()
+        let configuration = ModelResource.configuration(webDirectory: webDirectory)
+        configuration.userContentController.addUserScript(WKUserScript(source: "window.inkPawWaitForCoat = true",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.suppressesIncrementalRendering = true
         webView = WebCatView(frame: .zero, configuration: configuration)

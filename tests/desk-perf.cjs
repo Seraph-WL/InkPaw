@@ -3,17 +3,24 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const path=require('node:path'),{pathToFileURL}=require('node:url');
 (async()=>{
-  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--allow-file-access-from-files','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});
   try {
     const page=await browser.newPage({viewport:{width:360,height:368}});
     const session=await page.context().newCDPSession(page);await session.send('Performance.enable');
     await page.goto(pathToFileURL(path.resolve(process.argv[2]||'companion/web','index.html')).href+'?dev&nopointer');
     await page.evaluate(()=>cat.options({festival:false,privacy:false,sleepAfter:60,tune:{nightOn:false}}));
+    await page.evaluate(()=>{
+      // Count one desktop frame with all of its actor-mask passes.
+      K.renderer.info.autoReset=false;
+      K.scene.onBeforeRender=()=>K.renderer.info.reset();
+      window.benchFrames=0;
+      K.scene.onAfterRender=()=>++window.benchFrames;
+    });
     await page.waitForTimeout(3500);
     async function snap(){
       await session.send('HeapProfiler.collectGarbage');
       const perf=Object.fromEntries((await session.send('Performance.getMetrics')).metrics.map(x=>[x.name,x.value]));
-      const gpu=await page.evaluate(()=>({frames:K.renderer.info.render.frame,draws:K.renderer.info.render.calls,geometries:K.renderer.info.memory.geometries,textures:K.renderer.info.memory.textures,ticks:cat.state.ticks}));
+      const gpu=await page.evaluate(()=>({frames:window.benchFrames,draws:K.renderer.info.render.calls,geometries:K.renderer.info.memory.geometries,textures:K.renderer.info.memory.textures,ticks:cat.state.ticks}));
       return {time:perf.Timestamp,cpu:perf.TaskDuration,heap:perf.JSHeapUsedSize,...gpu};
     }
     for(const mode of ['idle','typing','hidden']){

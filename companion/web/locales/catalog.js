@@ -1,5 +1,23 @@
 // One entry per line: Simplified Chinese | English | Japanese. Shared by both native menus and WebViews.
 globalThis.InkPawCatalog = `
+保存时点头|Nod on save|保存のうなずき
+复制和粘贴|Copy and paste|コピーと貼り付け
+全部动作|All actions|すべての動作
+重播|Replay|もう一度
+端坐|Sit upright|おすわり
+握住并拖动鼠标|Drag the mouse|マウスをドラッグ
+睡醒起身|Wake and rise|目を覚まして起きる
+慢眨眼|Slow blink|ゆっくりまばたき
+歪头|Tilt head|首をかしげる
+四处张望|Look around|見回す
+抖耳朵|Flick an ear|耳を動かす
+轻甩尾尖|Flick tail tip|しっぽの先を振る
+轻敲键盘|Tap a key|キーを軽くたたく
+跟着敲键|Type along|一緒にタイピング
+伸爪轻拍|Swat gently|前足で軽くタッチ
+敲错键|Mistyped key|打ち間違い
+尾巴按空格|Tap space with tail|しっぽでスペースキー
+扑玩具|Pounce on a toy|おもちゃにじゃれる
 喝水|Drink water|水を飲む
 吃小鱼干|Nibble a fish treat|小魚を食べる
 啃骨头饼干|Gnaw a bone biscuit|骨型ビスケットをかじる
@@ -89,6 +107,10 @@ globalThis.InkPawCatalog = `
 当前桌宠|Current pet|現在のペット
 摸摸头|Pet|なでる
 转身|Turn around|振り向く
+侧耳倾听|Listen closely|耳を澄ます
+抬起左爪|Lift left paw|左の前足を上げる
+抬头仰望|Look up|見上げる
+卷尾轻摆|Sweep tail|しっぽを揺らす
 快打|Type fast|速く打つ
 晃鼠标|Wiggle mouse|マウスを振る
 桌宠快捷设置|Quick controls|クイック設定

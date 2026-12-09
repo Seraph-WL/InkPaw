@@ -62,7 +62,7 @@ final class SettingsWindow: NSObject {
     private func openWorkspace() -> NSWindow {
         let size = CGSize(width: 1080, height: 720)
         let rect = CGRect(origin: .zero, size: size)
-        let browser = WKWebView(frame: rect)
+        let browser = WKWebView(frame: rect, configuration: ModelResource.configuration())
         let pane = NSWindow(contentRect: rect, styleMask: [.resizable, .closable, .titled, .miniaturizable],
                             backing: .buffered, defer: false)
         window = pane
