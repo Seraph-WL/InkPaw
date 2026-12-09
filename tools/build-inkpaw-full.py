@@ -581,6 +581,12 @@ def loft(name,rows,width,height,sides):
                                       [0,0,-14,-22,-6,13,20,18,9,0]))
             depth += dorsal * max(0,math.cos(q))
             depth -= 11*math.exp(-((y-709)/31)**2)*max(0,-math.cos(q))**2
+            # Taper the skin on the inside of the elbow into the forearm.
+            # The caudal point keeps its volume when the limb bears weight.
+            medial = (1 if name.endswith('R') else -1)*math.sin(q)
+            hollow = math.exp(-((y-720)/44)**2)
+            x -= 8*hollow*max(0,medial)*math.sin(q)
+            depth -= 6*hollow*max(0,math.cos(q))**2
         if name.startswith('Haunch'):
             # Give the seated hip depth under the loin, tapering into the hock.
             depth+=float(np.interp(row(s),[500,620,755,843,910,962],[-20,-18,-6,20,67,91]))

@@ -29,11 +29,19 @@ const {chromium} = require('./chromium-file-scene.cjs');
       const rest=chains.map(chain=>points(chain)[3]);
       // In the front camera a resting elbow should sit close to the line
       // from its shoulder to its wrist. The old pose formed a wide W.
-      for(const chain of chains){
-        const [a,e,w]=points(chain).map(v=>v.project(K.camera));
-        const dx=(w.x-a.x)*innerWidth,dy=(w.y-a.y)*innerHeight;
-        const ex=(e.x-a.x)*innerWidth,ey=(e.y-a.y)*innerHeight;
-        if(Math.abs(ex*dy-ey*dx)>.25*(dx*dx+dy*dy))throw Error('Resting elbow flares outside the ribs');
+      function checkSeatedAlignment(){
+        for(const chain of chains){
+          const joints=points(chain);
+          if(joints[1].z>=Math.min(joints[0].z,joints[2].z))throw Error('Resting elbow folded forward');
+          const [a,e,w]=joints.map(v=>v.project(K.camera));
+          const dx=(w.x-a.x)*innerWidth,dy=(w.y-a.y)*innerHeight;
+          const ex=(e.x-a.x)*innerWidth,ey=(e.y-a.y)*innerHeight;
+          if(Math.abs(ex*dy-ey*dx)>.045*(dx*dx+dy*dy))throw Error('Resting elbow flares outside the ribs');
+        }
+      }
+      for(let i=0;i<8;i++){
+        checkSeatedAlignment();
+        cat.step(.4);
       }
       // Slide relative to the ribcage, independent of how far the whole cat leans.
       const chest=figure.getObjectByName('Chest');

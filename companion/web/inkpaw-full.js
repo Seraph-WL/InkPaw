@@ -231,6 +231,9 @@
             indices.fromBufferAttribute(geo.attributes.skinIndex,i);
             values.fromBufferAttribute(geo.attributes.skinWeight,i);
             for(let j=0;j<4;j++)if(indices.getComponent(j)===bone)weights[i]+=values.getComponent(j);
+            // Skin weights extend up the forearm to flex the carpus. End
+            // the glove at the wrist instead of tinting that whole span.
+            weights[i]=smooth(.40,.96,weights[i]);
           }
         }
         const colors=new THREE.Float32BufferAttribute(new Float32Array(count*3),3);
@@ -400,8 +403,8 @@
     // A paw bearing weight on the mouse needs a bent elbow, even while
     // the other paw types. Let the torso and scapula cover the extra reach.
     function maxSpan(limb){
-      const support=limb.mode==='mouse'?smooth(.055,.265,limb.age):
-        limb.mode==='key'?.50*smooth(0,.040,limb.age):0;
+      const support=limb.mode==='mouse'?.47*smooth(.055,.265,limb.age):
+        limb.mode==='key'?.32*smooth(0,.040,limb.age):0;
       return (.97-.095*Math.max(limb.keyLoad,support))*(limb.lenA+limb.lenB);
     }
     const carry=V(),flat=V(),offsets=limbs.map(()=>V());
@@ -451,13 +454,15 @@
       out.copy(point).applyMatrix4(K.camera.matrixWorldInverse);
       return out.multiplyScalar(-1/out.z);
     }
-    function fitVisibleForearm(limb,radius){
+    function fitVisibleForearm(limb,radius,settled){
       // The elbow can swivel on a circle without moving either contact or
       // changing either bone. Measure spans in the camera's image plane.
       const restWrist=ray.copy(original.get(limb.paw).at).add(seat);
       const restDepth=-restWrist.applyMatrix4(K.camera.matrixWorldInverse).z;
       const span=.975*limb.lenB/restDepth;
       screenRay(wrist,pWrist);screenRay(shoulder,pShoulder);
+      const sx=pWrist.x-pShoulder.x,sy=pWrist.y-pShoulder.y;
+      const axisLengthSq=sx*sx+sy*sy+1e-10;
       tangent.crossVectors(dir,pole);
       let best=Infinity;
       for(const [c,s] of elbowSamples){
@@ -468,12 +473,12 @@
         screenRay(candidate,ray);
         const dx=pWrist.x-ray.x,dy=pWrist.y-ray.y;
         const length=Math.hypot(dx,dy);
-        const ax=pShoulder.x-ray.x,ay=pShoulder.y-ray.y;
-        const cosine=(ax*dx+ay*dy)/(Math.hypot(ax,ay)*length);
-        // Keep an outward, loaded elbow bent in the image (cos 149° ≈ -.86).
-        const flatness=limb.keyLoad>.2 || limb.mode==='mouse'?Math.max(0,-.86-cosine):0;
-        const error=Math.max(0,Math.abs(length/span-1)-.011);
-        const score=error + .07*flatness + .05*inward + .007*(1-c);
+        // The hinge can flex in depth while the front silhouette reads
+        // nearly straight. Favor that plane within the visible span budget.
+        const flare=Math.abs(dx*sy-dy*sx)/axisLengthSq;
+        const error=Math.max(0,Math.abs(length/span-1)-.007);
+        const working=error+5*Math.max(0,error-.005)+.11*flare+.045*inward+.009*(1-c);
+        const score=mix(working,1-c,settled);
         if(score<best){best=score;elbow.copy(candidate);}
         if(best===0)break;
       }
@@ -491,14 +496,26 @@
       const max=maxSpan(limb), min=Math.sqrt(a*a+b*b-2*a*b*Math.cos(Math.PI/6));
       const glide=clamp(distance-max,0,scapulaTravel(limb));
       shoulder.addScaledVector(dir,glide);
+      let settled=0;
       if(atDesk){
-        const remaining=scapulaTravel(limb)-glide;
-        // The keyboard raises even a resting paw. Let its scapula rise
-        // over the ribs so the humerus can fold back alongside the chest.
+        const travel=scapulaTravel(limb)-glide;
+        const reach=Math.max(limbs[0].goal.distanceTo(limbs[0].home),
+                             limbs[1].goal.distanceTo(limbs[1].home));
+        const load=smooth(.06,.40,reach);
+        if(limbs.every(leg=>leg.mode==='home')){
+          settled=(1-load)*smooth(.25,.45,Math.min(limbs[0].age,limbs[1].age));
+        }
+        // When both paws bear weight, the wrist supports a folded forelimb.
+        // Let the ribcage breathe past the scapula without swiveling the elbow.
         const planted=1-smooth(.22,.65,Math.hypot(wrist.x-shoulder.x,wrist.z-shoulder.z));
-        const lift=Math.min(.14*planted, Math.max(0,max-distance), remaining);
-        shoulder.y+=lift;
-        shoulder.z+=clamp(wrist.z-shoulder.z-forelegDepth,0,remaining-lift);
+        const margin=Math.max(0,max-distance);
+        const lift=Math.min(.16*planted*load,travel,margin);
+        const retract=Math.min(.12*planted*(1-load),travel-lift,margin-lift);
+        const forward=clamp(wrist.z-shoulder.z-forelegDepth,0,travel-lift)-retract;
+        const supportY=wrist.y+.95*a+.79*b;
+        const supportZ=wrist.z+.30*a-.60*b;
+        p1.set(0,mix(lift,supportY-shoulder.y,settled),mix(forward,supportZ-shoulder.z,settled));
+        shoulder.add(p1.clampLength(0,travel));
         dir.subVectors(wrist,shoulder);
         distance=Math.max(.0001,dir.length());
         dir.divideScalar(distance);
@@ -506,7 +523,7 @@
       distance=clamp(distance,min,max);
       wrist.copy(shoulder).addScaledVector(dir,distance);
       const along=(a*a-b*b+distance*distance)/(2*distance);
-      if(atDesk)pole.set(limb.sign*.14,-.05,-1).applyAxisAngle(upright,yaw);
+      if(atDesk)pole.set(limb.sign*.14*(1-settled),-.05,-1).applyAxisAngle(upright,yaw);
       else pole.set(limb.sign*.55,-.12,-1).applyQuaternion(padRotation);
       pole.addScaledVector(dir,-pole.dot(dir)).normalize();
       const radius=Math.sqrt(Math.max(0,a*a-along*along));
@@ -525,7 +542,7 @@
         pole.lerp(up.multiplyScalar(height).addScaledVector(sideways,lateral),tuck).normalize();
       }
       elbow.copy(elbowCenter).addScaledVector(pole,radius);
-      if(atDesk)fitVisibleForearm(limb,radius);
+      if(atDesk && settled<1)fitVisibleForearm(limb,radius,settled);
       // The scapula slides over the ribs while its socket follows the paw.
       // Its upper edge travels less, allowing the blade to rotate under the coat.
       const blade=limb.scapula;
