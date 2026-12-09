@@ -60,10 +60,11 @@
       function demo(request) {
         const action = typeof request === 'string' ? request : request?.action;
         const rigAction=typeof action==='string' && action.startsWith('inkpaw');
-        if (!rigAction && !['typing','pet','curious','bubble','annoy','turnaround','yawn','push','feed','play','drink','snack','chew','resting','sidelying','stretch','sleeping'].includes(action)) return;
+        const custom=['typing','pet','curious','wake','drag','space','save','clipboard','knead','feed','play'];
+        if (!rigAction && !custom.includes(action) && !hooks.canDemo(action)) return;
         if(!rigAction || !previousRigAction || left<=0)hooks.clearDemo();
         previousRigAction=rigAction;
-        left = 0; elapsed = 0; step = 0; sequence = []; scriptedPose=rigAction || ['push','feed','drink','snack','chew','resting','sidelying','sleeping','stretch'].includes(action);
+        left = 0; elapsed = 0; step = 0; sequence = []; scriptedPose=action!=='curious';
         if(rigAction){
           hooks.reaction(action);run(3);
         } else if (action === 'typing') {
@@ -77,9 +78,35 @@
           hooks.pet(true);
           sequence.push([1.0,()=>hooks.pet(false)]);
           run(1.8);
-        } else if (['bubble','annoy','turnaround','yawn','push','feed','play','drink','snack','chew','resting','sidelying','stretch','sleeping'].includes(action)) {
+        } else if (action==='save' || action==='clipboard') {
+          const keys=action==='save'?['KeyS']:['KeyC','KeyV'];
+          hooks.key('ControlLeft',true);
+          keys.forEach((code,i)=>sequence.push([.08+i*.65,()=>hooks.key(code,true)],
+            [.18+i*.65,()=>hooks.key(code,false)]));
+          sequence.push([1.15,()=>hooks.key('ControlLeft',false)]);
+          run(2.5);
+        } else if (action==='space') {
+          hooks.key('Space',true);sequence.push([.42,()=>hooks.key('Space',false)]);run(1.25);
+        } else if (action==='wake') {
+          hooks.reaction('sleeping');
+          sequence.push([2.7,()=>hooks.key('KeyJ',true)],[2.78,()=>hooks.key('KeyJ',false)]);
+          run(5.8);
+        } else if (action==='drag') {
+          hooks.pointer(innerWidth*.4,innerHeight*.5,-55,12);
+          hooks.mouseButton(true);
+          for(const [at,dx,dy] of [[.55,-70,22],[.74,95,-35],[1.05,55,15]]){
+            sequence.push([at,()=>hooks.pointer(innerWidth*.5,innerHeight*.5,dx,dy)]);
+          }
+          sequence.push([1.32,()=>hooks.mouseButton(false)]);
+          run(2.1);
+        } else if (action==='knead'){
+          hooks.reaction('knead');
+          sequence.push([4.8,()=>hooks.pet(false)]);
+          run(5.8);
+        } else if (action!=='curious') {
           hooks.reaction(action,request?.id);
-          run(action === 'push' ? 13 : action === 'turnaround' ? 8.3 : action === 'annoy' ? 7 : action === 'bubble' ? 3.6 : action === 'yawn' ? 3.1 : action==='play'?4.6:10);
+          const duration={push:13,turnaround:8.3,annoy:7,bubble:3.6,yawn:3.1,play:4.6};
+          run(duration[action]??10);
         } else {
           // Move the same desk prop and paw that respond to a real pointer.
           for (const [at,dx] of [[0,-200],[.22,430],[.50,-380],[.78,260]]) {
@@ -251,8 +278,30 @@
   });
   function showDemo(request) {
     if (!frame) return;
+    const id=typeof request==='string'?request:request?.action;
+    if(picker && [...picker.options].some(option=>option.value===id && !option.hidden))picker.value=id;
     if (ready) send(frame.contentWindow,'demo',request);
     else pendingDemo = request;
+  }
+  const picker=document.getElementById('preview-motion');
+  if(picker){
+    const add=(id,label,species)=>{
+      if([...picker.options].some(option=>option.value===id))return;
+      const option=new Option(label,id);
+      if(species)option.dataset.forAnimal=species;
+      picker.add(option);
+    };
+    for(const button of actions)add(button.dataset.previewAction,button.textContent.replace(/^[☕◡↻]\s*/, '').trim(),
+      button.dataset.previewAction==='turnaround'?'cat':null);
+    for(const button of document.querySelectorAll('#habit-demos [data-test]'))
+      add(button.dataset.test,button.textContent,button.dataset.animal);
+    for(const [id,label] of [['sitting','端坐'],['drag','握住并拖动鼠标'],['wake','睡醒起身'],
+      ['squint','眯眼'],['slowBlink','慢眨眼'],['tilt','歪头'],['look','四处张望'],['ear','抖耳朵'],
+      ['tail','轻甩尾尖'],['nudge','轻敲键盘'],['friendtyping','跟着敲键'],['swat','伸爪轻拍'],
+      ['oops','敲错键'],['space','尾巴按空格'],['save','保存时点头'],['clipboard','复制和粘贴'],['play','扑玩具']])add(id,label);
+    const play=()=>showDemo(picker.value==='play'?{action:'play',id:'yarn'}:picker.value);
+    picker.addEventListener('change',play);
+    document.getElementById('replay-motion').addEventListener('click',play);
   }
   for(const b of document.querySelectorAll('[data-animal][data-test],[data-test="stretch"]'))
     b.addEventListener('click',()=>showDemo(b.dataset.test));
@@ -278,6 +327,8 @@
       const animals={both:isCat||isDog,cat:isCat,dog:isDog,
         inkpaw:CatProfiles.usesInkPaw(next)};
       for(const button of document.querySelectorAll('[data-animal]'))button.hidden=!animals[button.dataset.animal];
+      for(const option of picker?.options || [])if(option.dataset.forAnimal)option.hidden=!animals[option.dataset.forAnimal];
+      if(picker?.selectedOptions[0]?.hidden)picker.selectedIndex=0;
       if (accepted) finishFitting(); else publish();
     },
     setOwned(ids) { if (Array.isArray(ids)) {owned=ids.filter(id=>typeof id==='string'); publish();} },

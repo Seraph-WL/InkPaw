@@ -425,7 +425,7 @@
       for(let pass=0;pass<16;pass++){
         let adjusted=false;
         for(const [i,limb] of limbs.entries()){
-          if(limb.mode==='gesture')continue;
+          if(limb.mode==='gesture' || limb.mode==='yawn')continue;
           dir.copy(offsets[i]).sub(carry);
           const limit=maxSpan(limb)+scapulaTravel(limb)-.005;
           if(dir.lengthSq()<=limit*limit+.000001)continue;
@@ -502,7 +502,9 @@
         const reach=Math.max(limbs[0].goal.distanceTo(limbs[0].home),
                              limbs[1].goal.distanceTo(limbs[1].home));
         const load=smooth(.06,.40,reach);
-        if(limbs.every(leg=>leg.mode==='home')){
+        if(limb.mode==='yawn')settled=1-limb.cover;
+        else if(limb.mode==='home' && (limb.yawnReturn || limbs.some(leg=>leg.mode==='yawn' || leg.yawnReturn)))settled=1;
+        else if(limbs.every(leg=>leg.mode==='home')){
           settled=(1-load)*smooth(.25,.45,Math.min(limbs[0].age,limbs[1].age));
         }
         // When both paws bear weight, the wrist supports a folded forelimb.
@@ -525,6 +527,7 @@
       const along=(a*a-b*b+distance*distance)/(2*distance);
       if(atDesk)pole.set(limb.sign*.14*(1-settled),-.05,-1).applyAxisAngle(upright,yaw);
       else pole.set(limb.sign*.55,-.12,-1).applyQuaternion(padRotation);
+      if(limb.mode==='yawn' && atDesk)pole.set(1,0,0).cross(dir);
       pole.addScaledVector(dir,-pole.dot(dir)).normalize();
       const radius=Math.sqrt(Math.max(0,a*a-along*along));
       elbowCenter.copy(shoulder).addScaledVector(dir,along);
@@ -538,11 +541,11 @@
         const sideways=p2.crossVectors(up,dir);
         const support=K.keyboard.surfaceAt(elbowCenter.x,elbowCenter.z)+.11;
         const height=clamp((support-elbowCenter.y)/(radius*up.y),-1,1);
-        const lateral=Math.sqrt(1-height*height);
+        const lateral=limb.sign*Math.sqrt(1-height*height);
         pole.lerp(up.multiplyScalar(height).addScaledVector(sideways,lateral),tuck).normalize();
       }
       elbow.copy(elbowCenter).addScaledVector(pole,radius);
-      if(atDesk && settled<1)fitVisibleForearm(limb,radius,settled);
+      if(atDesk && settled<1 && limb.mode!=='yawn')fitVisibleForearm(limb,radius,settled);
       // The scapula slides over the ribs while its socket follows the paw.
       // Its upper edge travels less, allowing the blade to rotate under the coat.
       const blade=limb.scapula;
@@ -560,12 +563,12 @@
     const tailBind=tailNodes.map(node=>node.getWorldPosition(V()));
     const lengths=tail.map((_,i)=>tailBind[i].distanceTo(tailBind[i+1]));
     const tailLength=lengths.reduce((a,b)=>a+b),tailTarget=V(),tailOrigin=V();
-    function reachTail(target,weight){
+    function reachTail(target,weight,allowStretch=true){
       const last=tail.length;
       tailNodes.forEach((node,i)=>node.getWorldPosition(tailPoints[i]));
       tailOrigin.copy(tailPoints[0]);tailTarget.lerpVectors(tailPoints[last],target,weight);
       const distance=tailOrigin.distanceTo(tailTarget);
-      const stretch=Math.max(1,(distance/.97-lengths[last-1])/(tailLength-lengths[last-1]));
+      const stretch=allowStretch?Math.max(1,(distance/.97-lengths[last-1])/(tailLength-lengths[last-1])):1;
       const length=i=>lengths[i]*(i===last-1?1:stretch);
       for(let pass=0;pass<16;pass++){
         tailPoints[last].copy(tailTarget);
@@ -587,7 +590,15 @@
       const p=f.paws[limb.side];
       homePad(limb,limb.home);
       if(!initialized){limb.from.copy(limb.home);limb.last.copy(limb.home);limb.age=1;}
-      const mode=p.down&&p.key?'key':p.onMouse?'mouse':(f.acting&&!f.state.lying || (limb.side==='L'?f.actingLeft:f.actingRight))?'gesture':'home';
+      const yawn=f.state.yawn;
+      const phase=yawn?(f.t-yawn.t0)/yawn.dur:1;
+      const cover=limb.side==='R' && !f.state.lying && f.state.turnAt==null && f.cross<.05
+        ? smooth(.02,.36,phase)*(1-smooth(.58,.94,phase)):0;
+      const mode=p.down&&p.key?'key':p.onMouse?'mouse':cover>.001?'yawn':(f.acting&&!f.state.lying || (limb.side==='L'?f.actingLeft:f.actingRight))?'gesture':'home';
+      // Keep a continuous hinge plane through the lift and back onto the desk.
+      // The projected forearm length can shorten as the paw approaches the face.
+      if(mode==='yawn')limb.cover=cover;
+      limb.yawnReturn=mode==='home' && (limb.mode==='yawn' || limb.yawnReturn && limb.age<.45);
       const started=mode!==limb.mode || mode==='key'&&(limb.key!==p.key || limb.strikeTime!==p.t0);
       if(started){
         limb.from.copy(limb.last);limb.age=0;limb.mode=mode;limb.key=p.key;limb.strikeTime=p.t0;
@@ -613,7 +624,7 @@
       const flight=mode==='mouse'?smooth(.055,.265,limb.age):
         mode==='key'?clamp((f.t-p.t0)/Math.max(.001,p.dur),0,1):1;
       const curl=flight<1?(mode==='mouse'?.65:.42)*Math.sin(Math.PI*flight):0;
-      const pitchGoal=curl-((mode==='mouse'||mode==='key')?.22:0);
+      const pitchGoal=curl-(mode==='yawn'?.62*cover:0)-((mode==='mouse'||mode==='key')?.22:0);
       const follow=K.approach(mode==='key'?42:20,f.dt);
       limb.padYaw+=(yawGoal-limb.padYaw)*follow;
       limb.padPitch+=(pitchGoal-limb.padPitch)*follow;
@@ -628,6 +639,11 @@
         K.mouseProp.top(target);
         const u=smooth(.055,.265,limb.age);
         target.lerp(limb.from,1-u);target.y+=.12*Math.sin(Math.PI*u);
+      }else if(mode==='yawn'){
+        mouth.getWorldPosition(p2);
+        p2.x+=limb.sign*.19;p2.y-=.12;p2.z+=.09;
+        target.lerpVectors(limb.home,p2,cover);
+        target.z+=.14*Math.sin(Math.PI*cover);
       }else if(mode==='gesture'){
         target.copy(p.pos).lerp(limb.from,1-smooth(0,.12,limb.age));
       }else{
@@ -660,15 +676,16 @@
     // stifle folds in its original outward/forward plane around the fixed hock.
     const heelGoal=V(),kneePole=V(),soleRotation=Q();
     const stride=Math.PI/4;
-    function turnStep(late){
+    function turnStep(late,hind=false){
       const phase=yaw/stride,beat=Math.floor(phase);
-      return smooth(late?.5:0,late?1:.5,phase-beat);
+      const start=(late?.50:0)+(hind?.11:0);
+      return smooth(start,start+.36,phase-beat);
     }
     function plantHind(leg,amount,turning,stance){
       const {paw}=leg;
       let footYaw=0,lift=0;
       if(turning){
-        const u=turnStep(leg.side>0);
+        const u=turnStep(leg.side>0,true);
         footYaw=(Math.floor(yaw/stride)+u)*stride;
         lift=.10*Math.sin(Math.PI*u);
       }
@@ -727,7 +744,7 @@
       for(const leg of limbs){
         // For a long strike the chest starts moving toward the intended cap
         // as soon as the paw lifts, then finishes settling after contact.
-        if(leg.mode==='home' && leg.brace>0)continue;
+        if(leg.mode==='yawn' || leg.mode==='home' && leg.brace>0)continue;
         const aim=leg.mode==='key' && leg.keyLoad>.001 ? K.keyboard.keyTop(leg.key,p2) :
           leg.mode==='mouse' ? K.mouseProp.top(p2).lerp(leg.home,1-smooth(0,.18,leg.age+.018)) : leg.goal;
         const dx=aim.x-leg.home.x,dz=aim.z-leg.home.z;
@@ -750,15 +767,24 @@
       const reach=Math.hypot(lean,forward);
       const reachPitch=clamp(.31*forward+.17*carried,0,Math.PI/18);
       const reachYaw=clamp(.20*lean-.25*transfer,-Math.PI/12,Math.PI/12);
-      const pitch=.97*lie;
-      rotation.setFromEuler(angles.set(pitch,yaw-.98*lie,-.10*lean+.43*sideRoll*lie,'YXZ'));
+      // Rise off the haunches before swinging the first foot. The head leads,
+      // then the chest catches up as the feet take shorter, staggered steps.
+      const turnAge=f.state.turnAt==null?0:f.t-f.state.turnAt;
+      const standing=smooth(0,.55,turnAge)*(1-smooth(7.42,7.98,turnAge));
+      const routine=f.state.scene;
+      const stretchAge=routine?.kind==='stretch'?f.t-routine.t0:0;
+      const stretching=stretchAge>0?lie*smooth(.30,1.35,stretchAge)*(1-smooth(routine.dur-.9,routine.dur,stretchAge)):0;
+      const pitch=.96*lie+.14*standing+.10*stretching;
+      const restYaw=-.48-.35*sideRoll;
+      rotation.setFromEuler(angles.set(pitch,yaw+restYaw*lie,-.10*lean+.43*sideRoll*lie,'YXZ'));
       pivot.copy(hip);pivot.z+=.49*(1-lie);
       base.copy(seat).add(pivot);
       // At the desk edges the haunches scoot with the shoulder while the
       // opposite sole keeps its world-space contact. Central taps stay small.
+      base.x+=.044*standing*Math.sin(2*Math.PI*yaw/stride)*Math.cos(yaw);
       base.x+=(.11+.17*edge+.08*mouseLoad)*lean+.63*lie+.025*transfer;
-      base.y+=-.055*reach+(.095+.04*sideRoll)*lie-.015*carried+f.breathe*.34;
-      base.z+=.17*forward+.025*carried+(f.state.lieAt==='board'?.58:-.17)*lie;
+      base.y+=.10*standing+.075*stretching-.055*reach+(.095+.04*sideRoll)*lie-.015*carried+f.breathe*.34;
+      base.z+=.17*forward+.025*carried+(f.state.lieAt==='board'?.58:-.54)*lie;
       base.sub(p1.copy(pivot).applyQuaternion(rotation));
       matrix.compose(base,rotation,scale);
       body.updateWorldMatrix(true,false);
@@ -774,9 +800,10 @@
       spine.position.add(p1.set(watchLean+rubLean+.18*lean*mouseLoad,rubLift,0).applyQuaternion(pelvisRestInverse));
       const chestShare=.55*(1-mouseLoad);
       rotateBone(spine,(1-chestShare)*reachPitch-.085*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
-      rotateBone(chest,chestShare*reachPitch,chestShare*reachYaw+.40*lie,-lean*.11*(1-mouseLoad));
-      rotateBone(neck,-.23*forward+(-.30+.30*f.sleep)*lie-.18*carried,.31*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
-      rotateBone(head,-.30-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
+      rotateBone(chest,chestShare*reachPitch,chestShare*reachYaw+.18*lie+.14*lead,-lean*.11*(1-mouseLoad));
+      rotateBone(neck,-.14*standing-.23*forward+(-.30+.30*f.sleep)*lie-.18*carried,.31*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
+      const saveNod=f.state.act?.kind==='nod'?.18*Math.sin(2*Math.PI*clamp((f.t-f.state.act.t0)/f.state.act.dur,0,1)):0;
+      rotateBone(head,-.30+saveNod-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
         f.headYaw*.60+lead+.40*lie, K.cat.head.rotation.z*.72+lean*mix(.23,.08,mouseLoad)-.20*sideRoll*lie);
       if(lie>0){
         // Keep the resting face directed toward the desk viewer as the torso
@@ -798,9 +825,10 @@
       }
       const phase=(f.t%6.1)/2.5;
       const sweep=phase<1 ? Math.sin(Math.PI*phase)**2*lie*f.sleep : 0;
+      const flick=f.state.act?.kind==='tail'?Math.sin(2*Math.PI*(f.t-f.state.act.t0)/f.state.act.dur):0;
       for(const [i,b] of tail.entries()){
-        const wave=Math.sin(f.t*1.7-i*.46)*(1-.91*lie);
-        rotateBone(b,.045*wave+.12*f.lift+(i===1?-.05:0)*lie,.075*wave+(i>1?-.09:.08)*lie+.13*sweep*(i/4),-.04*wave+(i>1?-.05:-.06)*lie);
+        const wave=Math.sin(f.t*1.7-i*.46)*(1-.91*lie)*(1-f.thump)+flick*(i/4)**2;
+        rotateBone(b,.045*wave+.035*f.lift*(i/4)+(i===1?-.05:0)*lie,.075*wave+(i>1?-.09:.08)*lie+.13*sweep*(i/4),-.04*wave+(i>1?-.05:-.06)*lie);
       }
       if(lie>0){
         // Roll the curl forward around the first bend, leaving the tail
@@ -818,7 +846,7 @@
           heelGoal.x-=.10;
           heelGoal.z+=.12;
           heelGoal.y=K.keyboard.surfaceAt(heelGoal.x,heelGoal.z)+original.get(leg.paw).at.y;
-          solveHind(leg,lie,yaw-.98*lie,lie);
+          solveHind(leg,lie,yaw+restYaw*lie,lie);
         }
       }else if(!gesture){
         const weight=turning?1:clamp(Math.max(mouseSupport/.88,reach*12),0,1);
@@ -826,14 +854,19 @@
       }
       for(const [i,leg] of limbs.entries()){
         const goal=p3.copy(leg.goal);
-        let footYaw=leg.padYaw*(1-lie)-leg.sign*.68*lie;
+        let footYaw=mix(leg.padYaw,restYaw-leg.sign*.14,lie);
         if(lie>.0001){
           // Plant the pads under the live chin, slightly staggered in depth.
           mouth.getWorldPosition(p2);
-          p2.x+=leg.sign*.111+.055*sideRoll;
-          p2.z+=-.015-leg.sign*.042;
+          // Rest each wrist on its own side of the brisket. Fold the elbows
+          // before settling the chin between the planted paws.
+          const tuck=smooth(.06,.83,lie);
+          const back=.36+.045*leg.sign-.48*stretching;
+          const width=leg.sign*(.18-.055*sideRoll);
+          p2.x+=width*Math.cos(restYaw)-back*Math.sin(restYaw);
+          p2.z-=width*Math.sin(restYaw)+back*Math.cos(restYaw);
           p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.024+(i===0?.018:0);
-          goal.lerp(p2,lie);
+          goal.lerp(p2,tuck);
         }
         if(turning){
           // One forefoot pivots on the desk while the other lifts, then they
@@ -842,7 +875,7 @@
           footYaw=(Math.floor(yaw/stride)+u)*stride;
           goal.sub(turnCenter).applyAxisAngle(upright,footYaw).add(turnCenter);
           const support=K.keyboard.group.visible?K.keyboard.surfaceAt(goal.x,goal.z):.005;
-          goal.y=support+.11*Math.sin(Math.PI*u);
+          goal.y=mix(leg.home.y,support,smooth(0,.32,Math.min(yaw,2*Math.PI-yaw)))+.12*Math.sin(Math.PI*u);
         }
         solveLeg(leg,goal,footYaw,!turning && lie<.001,lie);
         if(advance)leg.toe.getWorldPosition(leg.last);
@@ -853,14 +886,14 @@
         else {p3.copy(f.tailTip);p3.y-=.075;p3.z+=.02;}
         reachTail(p3,f.space);
       }else if(f.thump>.01){
-        // Place the end of the falling tail on the local support surface
-        // before the desk recoil and impact effect use its world position.
-        p3.copy(f.tailTip);
-        // Keep the sideways lash beside the haunch. The sculpt's depth
-        // puts the floor strike behind the raised case in the desk camera.
-        tail[0].getWorldPosition(p2);p3.z=p2.z;
-        p3.y=K.keyboard.surfaceAt(p3.x,p3.z)+.01+.84*f.lift;
-        reachTail(p3,smooth(0,.85,f.thump));
+        // Sweep low beside the rump. The caudal joints keep their lengths
+        // through the reversal and the tip taps on the existing impact beat.
+        tail[0].getWorldPosition(p2);
+        const beat=f.state.thumpPhase;
+        const sweep=Math.cos(Math.PI*beat);
+        p3.set(p2.x+.92+.25*sweep,0,p2.z+.16+.27*Math.sin(Math.PI*beat));
+        p3.y=K.keyboard.surfaceAt(p3.x,p3.z)+.012+.21*f.lift;
+        reachTail(p3,smooth(0,.85,f.thump),false);
       }
       if(gesture){
         applyGesture(gesture,f.state.act,f.t);
@@ -879,7 +912,8 @@
         // The late-night proxy also narrows its whole eye group. During a
         // refused stroke the authored lid has already opened for the reaction.
         const squint=f.state.petting && f.state.petRefused ? 0 : 1-eye.group.scale.y;
-        const closed=clamp(Math.max(f.blink,f.sleep,eye.closure||0,squint),0,1);
+        const closed=clamp(Math.max(f.blink,f.sleep,eye.closure||0,squint,
+          f.state.scene?.kind==='sidelying'?smooth(.60,.96,sideRoll):0),0,1);
         lids[i].material.opacity=Math.max(lie,smooth(.55,.88,f.sleep))*smooth(.86,.99,closed);
         lids[i].visible=lids[i].material.opacity>.002;
         const radius=eye.round ? .068 : eye.softEye ? .071 : .044;

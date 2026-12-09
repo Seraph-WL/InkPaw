@@ -136,6 +136,11 @@
       impact.y=.04+keyboard.surfaceAt(impact.x,impact.z);
     }
     S.lastSlam=t;
+    if(cat.art.id==='inkpaw'){
+      effect('bang',impact,.15,S.thumpPhase<1?.20:.09,V(0,.07,0),42);
+      P.desk.kick(.10);
+      return;
+    }
     effect('bang',impact,.24,.36,V(0,.15,0),42);
     for(let n=0;n<3;n++) effect('dust',impact,.5,.13+.04*Math.random(),V(.5*n-.4,.3+.15*Math.random(),.1),41);
     P.squash.kick(.25);
@@ -375,7 +380,8 @@
     if(S.turnAt!=null){
       const age=t-S.turnAt;
       const yaw=Math.PI*(smooth(.05,3.65,age)+smooth(4.30,7.90,age));
-      const lead=.25*(Math.sin(Math.PI*smooth(.05,3.65,age))+Math.sin(Math.PI*smooth(4.30,7.90,age)));
+      const glance=fullFigure?.21*smooth(0,.32,age)*(1-smooth(.36,1.05,age)):0;
+      const lead=glance+.25*(Math.sin(Math.PI*smooth(.05,3.65,age))+Math.sin(Math.PI*smooth(4.30,7.90,age)));
       S.busyUntil=Math.max(S.busyUntil,S.turnAt+8.2);
       if(cat.art.mesh)cat.art.turnFrame(yaw,lead);
       else if(age<7.90){
@@ -600,12 +606,15 @@
       if(hasFloorPose()){wake(t);startScene(kind,t);}
     }])),
     stretch: t => {wake(t); startScene('stretch',t);},
+    ...Object.fromEntries(Object.entries({tilt:1.8,look:2.2,ear:.4,slowBlink:1.4,tail:1,oops:1.4}).map(([kind,dur])=>
+      [kind,t=>{wake(t);S.act={kind,t0:t,dur,side:1};}])),
+    swat: t=>{wake(t);startScene('swat',t,{paw:'R'});},
     groom: t => {wake(t); S.act={kind:'groom',t0:t,dur:3,side:1};},
     smash: t=>{wake(t);S.boardSlam=t;},
     annoy: t => {wake(t);S.annoy=1;S.lastPoke=t;angry(t);},
     bubble: t => {wake(t);speak('idle',3.2);S.nextChatter=t+45;},
     voice: () => {if(opts.persist && !K.deskPreview)sound.voice(cat.species,opts.keyVolume??.45);},
-    curious: () => window.cat.curiousNow(3),
+    curious: () => api.curiousNow(3),
     push: t => {
       wake(t); S.cupFall = null; S.cupBackAt = 0; S.cupV = 0; cup.group.position.copy(cup.home); cup.group.rotation.set(0, 0, 0); S.cupIn = 0;
       startScene('push', t, {showCup:true});
@@ -614,7 +623,7 @@
     yawn: when=>{S.yawnAt=when;},
     nag: t => { wake(t); S.workStart = Date.now() - TUNING.breakAfter * 60e3 - 1000; S.lastInputWall = Date.now(); },
     nudge: when=>{wake(when);startScene('nudge',when);},
-    knead: t => { wake(t); window.cat.pet(true, 180); S.petStart = t - TUNING.purrAfter - 1; setTimeout(() => window.cat.pet(false), 5000); },
+    knead: t => { wake(t); api.pet(true, innerWidth/2); S.petStart = t - TUNING.purrAfter - 1; if(!K.deskPreview)setTimeout(() => api.pet(false), 5000); },
   };
 
   const api = {
@@ -840,7 +849,7 @@
         });
         return;
       }
-      const run=TESTS[name];
+      const run=Object.hasOwn(TESTS,name) && TESTS[name];
       if(run){stopTurn();run(t);S.busyUntil=Math.max(S.busyUntil,t+3);}
     },
     sleepNow() { stopTurn();if(cat.art.gestureDuration?.(S.act?.kind))S.act=null;if(S.scene)endScene(now(),true);S.sleepPose='loaf';S.asleep = true; S.lastInput = now() - opts.sleepAfter; },
@@ -892,8 +901,10 @@
       pet(down) { api.pet(down, innerWidth*.5); },
       pointer(x,y,dx,dy) { api.cursor(x,y); api.mouseMove(dx,dy); },
       curious() { api.curiousNow(1.5); },
+      mouseButton(down) { api.mouseButton(down,0); },
+      canDemo(name) { return Object.hasOwn(TESTS,name) && name!=='voice'; },
       reaction(name,id) {
-        if((typeof name==='string' && name.startsWith('inkpaw'))||['annoy','bubble','turnaround','yawn','push','drink','snack','chew','resting','sidelying','stretch','sleeping'].includes(name))api.test(name);
+        if((typeof name==='string' && name.startsWith('inkpaw'))||Object.hasOwn(TESTS,name) && name!=='voice')api.test(name);
         if((name==='feed'||name==='play') && typeof id==='string'){
           K.reactToItem((name==='feed'?'food':'play')+':'+id);
           if(name!=='feed'||!hasFloorPose())K.shopItems?.use(id);

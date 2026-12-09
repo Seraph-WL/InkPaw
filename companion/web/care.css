@@ -68,6 +68,7 @@ nav button[aria-pressed="true"] .icon{color:#edcf81}
 .scene-caption small,.scene-caption strong{display:block}.scene-caption small{font-size:10px;color:var(--muted)}.scene-caption strong{font-size:16px;line-height:1.25}
 .preview-reactions{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px;margin:10px 0 22px}
 .preview-reactions button{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;font-size:12px;padding:7px 3px}
+.preview-motion{display:flex;align-items:center;gap:6px;margin:0 0 12px;flex-wrap:wrap}.preview-motion select{flex:1;min-width:80px}.preview-motion label,.preview-motion button{font-size:12px}
 .preview-reactions .icon{width:15px;height:15px}
 .quick{border-top:1px solid var(--line);padding-top:17px}.quick h2{font-size:14px;margin-bottom:12px}
 .quick label,.action-line,.care-row,.head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
@@ -128,7 +129,7 @@ summary{cursor:pointer;font-weight:600;padding:12px 0}summary::marker{color:var(
   #desk-preview{border:0;border-bottom:1px solid var(--line);padding:8px 18px}
   #desk-preview .pane-title{margin:0}#desk-preview .pane-title h2{font-size:12px}
   .preview-content{display:grid;grid-template-columns:minmax(100px,160px) minmax(100px,1fr);gap:6px 14px;margin-top:7px}
-  .scene-card{grid-row:span 2}.scene-stage #scene-mount{height:min(145px,22vh);max-width:145px}.scene-caption{padding:4px 8px}.scene-caption img{width:25px;height:25px}.scene-caption small{display:none}.scene-caption strong{font-size:12px}
+  .scene-card{grid-row:span 3}.preview-motion{margin:0}.scene-stage #scene-mount{height:min(145px,22vh);max-width:145px}.scene-caption{padding:4px 8px}.scene-caption img{width:25px;height:25px}.scene-caption small{display:none}.scene-caption strong{font-size:12px}
   .preview-reactions{margin:0;align-self:end;flex-wrap:wrap}.quick{padding-top:6px;align-self:start}.quick h2{display:none}
   .appbar{padding:0 18px}#settings-main{padding:16px 18px 30px}h1{font-size:23px}
 }

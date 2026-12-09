@@ -36,6 +36,23 @@ const {chromium} = require('./chromium-file-scene.cjs');
     await settings.locator('[data-tab="习性"]').click();
     const child=await (await settings.locator('#scene-mount iframe').elementHandle()).contentFrame();
     await child.waitForFunction(()=>K.cat.art.mesh?.getObjectByName('InkPawRig'));
+    const picker=settings.locator('#preview-motion');
+    const missing=await settings.evaluate(()=>{
+      const choices=new Set(Array.from(document.getElementById('preview-motion').options,o=>o.value));
+      return [...document.querySelectorAll('#habit-demos [data-test]')].filter(b=>!choices.has(b.dataset.test)).map(b=>b.dataset.test);
+    });
+    assert.deepEqual(missing,[]);
+    await picker.selectOption('yawn');
+    const pawAtMuzzle=()=>{const figure=K.cat.art.mesh;
+      const point=name=>figure.getObjectByName(name).getWorldPosition(K.V());
+      return point('ToeContact.L').distanceTo(point('Mark.Mouth'))<.4;
+    };
+    await child.waitForFunction(pawAtMuzzle);
+    await settings.locator('#replay-motion').click();
+    await child.waitForFunction(()=>{const figure=K.cat.art.mesh;
+      return figure.getObjectByName('ToeContact.L').getWorldPosition(K.V()).y<.35;
+    });
+    await child.waitForFunction(pawAtMuzzle);
     await child.evaluate(()=>addEventListener('message',event=>{
       if(event.data?.kind!=='demo')return;
       window.lastDemo=event.data.value;
@@ -132,6 +149,29 @@ const {chromium} = require('./chromium-file-scene.cjs');
     });
     assert(rest.asleep && rest.lying>.7 && !['inkpawLift','inkpawListen'].includes(rest.pose) && rest.resumed,
       JSON.stringify(rest));
+    const motion=await desktop.evaluate(()=>{
+      cat.reset();cat.step(.6);
+      const point=name=>K.cat.art.mesh.getObjectByName(name).getWorldPosition(K.V());
+      cat.test('yawn');
+      const supporting=point('ToeContact.R');
+      let previous=point('ForeLower.L'),maxStep=0,supportDrift=0,closest=Infinity;
+      for(let i=0;i<96;i++){
+        cat.step(1/30);
+        const elbow=point('ForeLower.L');
+        maxStep=Math.max(maxStep,elbow.distanceTo(previous));previous=elbow;
+        supportDrift=Math.max(supportDrift,point('ToeContact.R').distanceTo(supporting));
+        closest=Math.min(closest,point('ToeContact.L').distanceTo(point('Mark.Mouth')));
+      }
+      cat.test('resting');cat.step(2);
+      const angles=['L','R'].map(side=>{
+        const elbow=point('ForeLower.'+side);
+        return point('ForeUpper.'+side).sub(elbow).angleTo(point('ForePaw.'+side).sub(elbow))*180/Math.PI;
+      });
+      return {maxStep,supportDrift,closest,angles};
+    });
+    assert(motion.maxStep<.15 && motion.supportDrift<.025 && motion.closest<.4,JSON.stringify(motion));
+    assert(motion.angles.every(angle=>angle>30 && angle<100) &&
+      Math.abs(motion.angles[0]-motion.angles[1])<20,JSON.stringify(motion));
     const definition=await desktop.evaluate(()=>K.cat.exportCat().cat);
     const imported={coat:'custom',custom:{...definition.colors,fur:'#945678',definition}};
     await settings.evaluate(look=>inkPreview.sync(look),imported);
