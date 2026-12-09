@@ -48,7 +48,7 @@ K.createSocialMotion = function (state, springs, options, callbacks) {
     const age = state.rubCursor ? t : t-state.lastPetDown;
     const stroke = .5-.5*Math.cos(4.8*age);
     state.rubLean = state.rubSide*state.rub*(.13+.14*stroke);
-    const cuddled = pet && state.petStart >= 0 && t-state.petStart > TUNING.purrAfter && !state.cross && !sulking;
+    const cuddled = pet && state.petStart >= 0 && (state.kneadDemo || t-state.petStart > TUNING.purrAfter) && !state.cross && !sulking;
     state.purr = clamp(springs.purr.step(Number(cuddled || state.rubCursor),dt),0,1);
     state.breath += dt*(.45-.07*state.purr);
     state.rubLift = state.rub*(.035+.105*stroke)+.050*state.purr*Math.sin(4*Math.PI*state.breath);

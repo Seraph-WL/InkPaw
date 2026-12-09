@@ -623,7 +623,12 @@
     yawn: when=>{S.yawnAt=when;},
     nag: t => { wake(t); S.workStart = Date.now() - TUNING.breakAfter * 60e3 - 1000; S.lastInputWall = Date.now(); },
     nudge: when=>{wake(when);startScene('nudge',when);},
-    knead: t => { wake(t); api.pet(true, innerWidth/2); S.petStart = t - TUNING.purrAfter - 1; if(!K.deskPreview)setTimeout(() => api.pet(false), 5000); },
+    knead: t => {
+      wake(t);api.pet(true,innerWidth/2);
+      if(cat.art.id==='inkpaw')S.kneadDemo=true;
+      else S.petStart=t-TUNING.purrAfter-1;
+      if(!K.deskPreview)setTimeout(()=>api.pet(false),5000);
+    },
   };
 
   const api = {
@@ -693,7 +698,7 @@
           S.nextPetLine=t+30;
           S.nextChatter=Math.max(S.nextChatter,t+30);
         }
-        S.petStart=-1;
+        S.petStart=-1;S.kneadDemo=false;
         if(S.petRefused)S.petUntil=0;
         else if(S.rub>0)S.petUntil=Math.max(S.petUntil,t+.25);
         S.petRefused=false;
@@ -829,7 +834,7 @@
       S.typingBeats.length=0;S.fastSince=null;S.typingSince=undefined;S.lastMash=-100;
       clearKeys(); S.mods.clear(); modifiers.clear(); mouseButtons.clear();
       S.mouseDown=false;mouseProp.clearFeedback();
-      S.petting=false; S.petStart=-1; S.petUntil=0; S.petRefused=false; keyboard.releaseAll(); K.gamepad.release();
+      S.petting=false; S.petStart=-1; S.kneadDemo=false; S.petUntil=0; S.petRefused=false; keyboard.releaseAll(); K.gamepad.release();
     },
     record(seconds = 3) { recorder.start(seconds); },
     friend(x,y) { S.friend=Number.isFinite(x) && Number.isFinite(y) ? {x,y} : null; },
@@ -858,7 +863,7 @@
     reset() {
       K.shopItems?.clearUse();
       mouseProp.resetTravel();
-      S.mouseDown = false; S.lastMouse = -100; S.mouseReleased = false; S.lastUserKey = -100; S.lastKey = -100; S.petting = false; S.petUntil = 0;
+      S.mouseDown = false; S.lastMouse = -100; S.mouseReleased = false; S.lastUserKey = -100; S.lastKey = -100; S.petting = false; S.kneadDemo=false; S.petUntil = 0;
       stopTurn();
       S.asleep = false; S.sleep = 0; S.lastInput = now(); S.busyUntil = now() + 2;
       S.strokes = []; S.typingBeats=[]; S.fastSince=null; S.lastMash=-100; S.excite = 0; S.act = null; S.nextAct = now() + 4;

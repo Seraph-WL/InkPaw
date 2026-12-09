@@ -139,7 +139,10 @@
     const hindLimbs=['R','L'].map((side,i)=>{
       const [upper,lower,paw]=['HindUpper','HindLower','HindPaw'].map(name=>req(name+'.'+side));
       const thigh=original.get(upper).at,knee=original.get(lower).at,heel=original.get(paw).at;
-      return {upper,lower,paw,side:i?1:-1,a:thigh.distanceTo(knee),b:knee.distanceTo(heel)};
+      const a=thigh.distanceTo(knee),b=knee.distanceTo(heel);
+      // Keep some stifle flexion even when the opposite hind paw is airborne.
+      const maxSpan=Math.sqrt(a*a+b*b-2*a*b*Math.cos(163*Math.PI/180));
+      return {upper,lower,paw,side:i?1:-1,a,b,maxSpan};
     });
     const zero=V(),p1=V(),p2=V(),p3=V(),dir=V(),pole=V(),elbow=V(),wrist=V(),shoulder=V();
     const qa=Q(),qb=Q(),angles=new THREE.Euler(),matrix=m4(),inverse=m4(),rotation=Q(),scale=V(1,1,1);
@@ -289,9 +292,8 @@
       for(const m of coatSurfaces)m.material.map=color?tintTexture:atlas;
     }
 
-    // Keep the illustrated dish at the posed muzzle on the desk. The anchor
-    // is in world space because the torso leans forward and rolls to rest.
-    let dish,meal;
+    // Place the dish once when the cat arrives, then lap or bite over it.
+    let dish,meal,mealScene;
     function updateMeal(f){
       const sc=f.state.scene;
       const feeding=sc?.floor && ['drink','snack','chew'].includes(sc.kind);
@@ -303,8 +305,11 @@
         dish=new THREE.Group();K.scene.add(dish);meal=K.restProp(dish);
       }
       dish.visible=true;
-      mouth.getWorldPosition(dish.position);dish.position.z+=.14;
-      dish.position.y=K.keyboard.surfaceAt(dish.position.x,dish.position.z)+.095;
+      if(mealScene!==sc){
+        mealScene=sc;
+        mouth.getWorldPosition(dish.position);dish.position.z+=.04;
+        dish.position.y=K.keyboard.surfaceAt(dish.position.x,dish.position.z)+.095;
+      }
       dish.quaternion.copy(K.camera.quaternion);
       const age=f.t-sc.readyAt,strength=smooth(0,.58,age)*(1-smooth(sc.dur-.85,sc.dur,f.t-sc.t0));
       const kind=sc.kind==='drink'?'water':sc.food==='mousse'?'mousse':sc.food==='chickenKibble'?'grain':sc.food==='kibble'?'fishBowl':sc.kind==='chew'?'bone':'fish';
@@ -417,7 +422,7 @@
         const aim=limb.mode==='key'?K.keyboard.keyTop(limb.key,p2):limb.goal;
         p1.copy(limb.offset).applyQuaternion(orientPad(limb.padYaw,limb.padPitch));
         offsets[i].copy(aim).sub(p1).sub(shoulder);
-        if(limb.mode!=='gesture')carry.z=Math.max(carry.z,limb.goal.z-p1.z-shoulder.z-forelegDepth-scapulaTravel(limb));
+        if(limb.mode!=='gesture' && limb.mode!=='wash' && limb.mode!=='knead')carry.z=Math.max(carry.z,limb.goal.z-p1.z-shoulder.z-forelegDepth-scapulaTravel(limb));
         if(limb.mode==='key' && limbs[1-i].mode==='home')leadIn=Math.min(leadIn,clamp((f.t-limb.strikeTime)/f.paws[limb.side].dur,0,1));
       }
       // Both hands share one torso. Alternating projections find the nearest
@@ -425,7 +430,7 @@
       for(let pass=0;pass<16;pass++){
         let adjusted=false;
         for(const [i,limb] of limbs.entries()){
-          if(limb.mode==='gesture' || limb.mode==='yawn')continue;
+          if(!['home','mouse','key'].includes(limb.mode))continue;
           dir.copy(offsets[i]).sub(carry);
           const limit=maxSpan(limb)+scapulaTravel(limb)-.005;
           if(dir.lengthSq()<=limit*limit+.000001)continue;
@@ -502,8 +507,10 @@
         const reach=Math.max(limbs[0].goal.distanceTo(limbs[0].home),
                              limbs[1].goal.distanceTo(limbs[1].home));
         const load=smooth(.06,.40,reach);
-        if(limb.mode==='yawn')settled=1-limb.cover;
-        else if(limb.mode==='home' && (limb.yawnReturn || limbs.some(leg=>leg.mode==='yawn' || leg.yawnReturn)))settled=1;
+        if(limb.mode==='wash')settled=1-limb.wash;
+        else if(limb.mode==='knead')settled=1;
+        else if(limb.mode==='yawn')settled=1-limb.cover;
+        else if(limb.mode==='home' && (limb.quietReturn || limbs.some(leg=>leg.mode==='yawn' || leg.mode==='wash' || leg.quietReturn)))settled=1;
         else if(limbs.every(leg=>leg.mode==='home')){
           settled=(1-load)*smooth(.25,.45,Math.min(limbs[0].age,limbs[1].age));
         }
@@ -527,7 +534,8 @@
       const along=(a*a-b*b+distance*distance)/(2*distance);
       if(atDesk)pole.set(limb.sign*.14*(1-settled),-.05,-1).applyAxisAngle(upright,yaw);
       else pole.set(limb.sign*.55,-.12,-1).applyQuaternion(padRotation);
-      if(limb.mode==='yawn' && atDesk)pole.set(1,0,0).cross(dir);
+      const freePaw=limb.mode==='wash' || limb.mode==='yawn';
+      if(freePaw && atDesk)pole.set(1,0,0).cross(dir);
       pole.addScaledVector(dir,-pole.dot(dir)).normalize();
       const radius=Math.sqrt(Math.max(0,a*a-along*along));
       elbowCenter.copy(shoulder).addScaledVector(dir,along);
@@ -545,7 +553,7 @@
         pole.lerp(up.multiplyScalar(height).addScaledVector(sideways,lateral),tuck).normalize();
       }
       elbow.copy(elbowCenter).addScaledVector(pole,radius);
-      if(atDesk && settled<1 && limb.mode!=='yawn')fitVisibleForearm(limb,radius,settled);
+      if(atDesk && settled<1 && !freePaw)fitVisibleForearm(limb,radius,settled);
       // The scapula slides over the ribs while its socket follows the paw.
       // Its upper edge travels less, allowing the blade to rotate under the coat.
       const blade=limb.scapula;
@@ -586,6 +594,16 @@
       for(let i=0;i<last;i++)
         placeSegment(tail[i],tailPoints[i],tailPoints[i+1],tailBind[i+1],true);
     }
+    function washContact(out,phase){
+      // Wet the paw at the muzzle, sweep along the near cheek, then return
+      // to the mouth. The eye and muzzle anchors follow the animated skull.
+      mouth.getWorldPosition(out);
+      const wipe=smooth(.38,.55,phase)*(1-smooth(.62,.78,phase));
+      eyePin.getWorldPosition(ray);
+      out.lerp(ray,.85*wipe);
+      out.x+=.07+.28*wipe;out.z+=.035+.045*wipe;
+      return true;
+    }
     function prepareGoal(limb,f){
       const p=f.paws[limb.side];
       homePad(limb,limb.home);
@@ -594,11 +612,21 @@
       const phase=yawn?(f.t-yawn.t0)/yawn.dur:1;
       const cover=limb.side==='R' && !f.state.lying && f.state.turnAt==null && f.cross<.05
         ? smooth(.02,.36,phase)*(1-smooth(.58,.94,phase)):0;
-      const mode=p.down&&p.key?'key':p.onMouse?'mouse':cover>.001?'yawn':(f.acting&&!f.state.lying || (limb.side==='L'?f.actingLeft:f.actingRight))?'gesture':'home';
+      const washing=limb.side==='R' && f.state.act?.kind==='groom' && !f.state.lying;
+      const kneading=f.state.purr>.60 && !f.state.scene && !f.state.lying && f.t-f.state.lastKey>1.2;
+      let mode='home';
+      if(p.down && p.key)mode='key';
+      else if(p.onMouse)mode='mouse';
+      else if(cover>.001)mode='yawn';
+      else if(washing)mode='wash';
+      else if(kneading)mode='knead';
+      else if(f.acting && !f.state.lying || (limb.side==='L'?f.actingLeft:f.actingRight))mode='gesture';
       // Keep a continuous hinge plane through the lift and back onto the desk.
       // The projected forearm length can shorten as the paw approaches the face.
       if(mode==='yawn')limb.cover=cover;
-      limb.yawnReturn=mode==='home' && (limb.mode==='yawn' || limb.yawnReturn && limb.age<.45);
+      const washPhase=washing?clamp((f.t-f.state.act.t0)/f.state.act.dur,0,1):0;
+      limb.wash= washing?smooth(.03,.26,washPhase)*(1-smooth(.76,.98,washPhase)):0;
+      limb.quietReturn=mode==='home' && (limb.mode==='yawn' || limb.mode==='wash' || limb.mode==='knead' || limb.quietReturn && limb.age<.45);
       const started=mode!==limb.mode || mode==='key'&&(limb.key!==p.key || limb.strikeTime!==p.t0);
       if(started){
         limb.from.copy(limb.last);limb.age=0;limb.mode=mode;limb.key=p.key;limb.strikeTime=p.t0;
@@ -624,7 +652,7 @@
       const flight=mode==='mouse'?smooth(.055,.265,limb.age):
         mode==='key'?clamp((f.t-p.t0)/Math.max(.001,p.dur),0,1):1;
       const curl=flight<1?(mode==='mouse'?.65:.42)*Math.sin(Math.PI*flight):0;
-      const pitchGoal=curl-(mode==='yawn'?.62*cover:0)-((mode==='mouse'||mode==='key')?.22:0);
+      const pitchGoal=curl-(mode==='yawn'?.62*cover:mode==='wash'?.75*limb.wash:0)-((mode==='mouse'||mode==='key')?.22:0);
       const follow=K.approach(mode==='key'?42:20,f.dt);
       limb.padYaw+=(yawGoal-limb.padYaw)*follow;
       limb.padPitch+=(pitchGoal-limb.padPitch)*follow;
@@ -644,6 +672,15 @@
         p2.x+=limb.sign*.19;p2.y-=.12;p2.z+=.09;
         target.lerpVectors(limb.home,p2,cover);
         target.z+=.14*Math.sin(Math.PI*cover);
+      }else if(mode==='wash'){
+        limb.washPhase=washPhase;
+        target.copy(limb.home);
+      }else if(mode==='knead'){
+        // One pad presses the support while the opposite carpus lifts.
+        const beat=Math.max(0,limb.sign*Math.sin(4*Math.PI*f.state.breath));
+        target.copy(limb.home);
+        target.y+=.115*beat;target.z-=.035*beat;
+        target.lerp(limb.from,1-smooth(0,.20,limb.age));
       }else if(mode==='gesture'){
         target.copy(p.pos).lerp(limb.from,1-smooth(0,.12,limb.age));
       }else{
@@ -651,13 +688,14 @@
         target.copy(limb.home);
         const planted=smooth(0,1,limb.brace);
         target.x-=.19*planted;target.y+=.065*Math.sin(Math.PI*planted);
-        target.lerp(limb.from,1-u);target.y+=.14*Math.sin(Math.PI*u);
+        const lift=limb.quietReturn?.14*smooth(.08,.60,target.distanceTo(limb.from)):.14;
+        target.lerp(limb.from,1-u);target.y+=lift*Math.sin(Math.PI*u);
       }
     }
     const columns=[V(),V()];
     function separateGoals(){
       const [left,right]=limbs;
-      if(left.mode==='gesture' || right.mode==='gesture')return;
+      if(limbs.some(leg=>leg.mode==='gesture' || leg.mode==='wash' || leg.mode==='knead'))return;
       limbs.forEach((leg,i)=>columns[i].copy(leg.goal).project(K.camera));
       const stance=left.mode==='home' || right.mode==='home' ? .065 : .03;
       const gap=stance-(columns[1].x-columns[0].x);
@@ -675,7 +713,7 @@
     // During weight transfer keep the hind soles at the seated stance. Each
     // stifle folds in its original outward/forward plane around the fixed hock.
     const heelGoal=V(),kneePole=V(),soleRotation=Q();
-    const stride=Math.PI/4;
+    const stride=Math.PI/6;
     function turnStep(late,hind=false){
       const phase=yaw/stride,beat=Math.floor(phase);
       const start=(late?.50:0)+(hind?.11:0);
@@ -687,7 +725,7 @@
       if(turning){
         const u=turnStep(leg.side>0,true);
         footYaw=(Math.floor(yaw/stride)+u)*stride;
-        lift=.10*Math.sin(Math.PI*u);
+        lift=.075*Math.sin(Math.PI*u);
       }
       heelGoal.copy(original.get(paw).at).add(seat).sub(turnCenter)
         .applyAxisAngle(upright,footYaw).add(turnCenter);
@@ -707,7 +745,7 @@
       paw.getWorldPosition(wrist).lerp(heelGoal,amount);
       upper.getWorldPosition(shoulder);
       dir.subVectors(wrist,shoulder);
-      const d=clamp(dir.length(),Math.abs(a-b)+.0001,a+b-.0001);
+      const d=clamp(dir.length(),Math.abs(a-b)+.0001,leg.maxSpan);
       dir.normalize();wrist.copy(shoulder).addScaledVector(dir,d);
       const along=(a*a-b*b+d*d)/(2*d);
       lower.getWorldPosition(kneePole).sub(shoulder);
@@ -744,7 +782,7 @@
       for(const leg of limbs){
         // For a long strike the chest starts moving toward the intended cap
         // as soon as the paw lifts, then finishes settling after contact.
-        if(leg.mode==='yawn' || leg.mode==='home' && leg.brace>0)continue;
+        if(leg.mode==='wash' || leg.mode==='knead' || leg.mode==='yawn' || leg.mode==='home' && leg.brace>0)continue;
         const aim=leg.mode==='key' && leg.keyLoad>.001 ? K.keyboard.keyTop(leg.key,p2) :
           leg.mode==='mouse' ? K.mouseProp.top(p2).lerp(leg.home,1-smooth(0,.18,leg.age+.018)) : leg.goal;
         const dx=aim.x-leg.home.x,dz=aim.z-leg.home.z;
@@ -756,7 +794,8 @@
       const edge=smooth(.65,1.17,Math.abs(shift.x));
       if(advance){
         const carrying=Math.max(limbs[0].keyLoad,limbs[1].keyLoad)>.001;
-        const blend=carrying && initialized ? K.approach(23,f.dt) : 1;
+        const blend=carrying && initialized ? K.approach(23,f.dt) :
+          initialized && mouseSupport>.01 ? K.approach(10,f.dt) : 1;
         bodyLean+=(clamp(shift.x,-1.4,1.4)*(.15+.52*edge)-bodyLean)*blend;
         bodyForward+=(clamp(shift.z,0,1.4)*(.13+.37*edge)-bodyForward)*blend;
       }
@@ -774,7 +813,15 @@
       const routine=f.state.scene;
       const stretchAge=routine?.kind==='stretch'?f.t-routine.t0:0;
       const stretching=stretchAge>0?lie*smooth(.30,1.35,stretchAge)*(1-smooth(routine.dur-.9,routine.dur,stretchAge)):0;
-      const pitch=.96*lie+.14*standing+.10*stretching;
+      // Lower the neck toward the fixed bowl; leave the supporting wrists and
+      // folded hindquarters in their settled positions while lapping.
+      const eating=routine?.floor && ['drink','snack','chew'].includes(routine.kind) && routine.readyAt!=null;
+      const mealAge=eating?f.t-routine.readyAt:0;
+      const mealWeight=eating?lie*smooth(0,.55,mealAge)*(1-smooth(routine.dur-.7,routine.dur,f.t-routine.t0)):0;
+      const dip=mealWeight*(.90-.10*Math.cos(mealAge*(routine?.kind==='drink'?12:7)));
+      const toy=free && limbs[1].mode==='gesture'?K.shopItems?.playPose:null;
+      const gather=(toy?.gather||0)*free,bat=(toy?.reach||0)*free;
+      const pitch=.96*lie+.14*standing+.28*stretching+.08*gather+.14*bat;
       const restYaw=-.48-.35*sideRoll;
       rotation.setFromEuler(angles.set(pitch,yaw+restYaw*lie,-.10*lean+.43*sideRoll*lie,'YXZ'));
       pivot.copy(hip);pivot.z+=.49*(1-lie);
@@ -783,8 +830,8 @@
       // opposite sole keeps its world-space contact. Central taps stay small.
       base.x+=.044*standing*Math.sin(2*Math.PI*yaw/stride)*Math.cos(yaw);
       base.x+=(.11+.17*edge+.08*mouseLoad)*lean+.63*lie+.025*transfer;
-      base.y+=.10*standing+.075*stretching-.055*reach+(.095+.04*sideRoll)*lie-.015*carried+f.breathe*.34;
-      base.z+=.17*forward+.025*carried+(f.state.lieAt==='board'?.58:-.54)*lie;
+      base.y+=.065*standing+.235*stretching-.085*gather-.025*bat-.055*reach+(.095+.04*sideRoll)*lie-.015*carried+f.breathe*.34;
+      base.z+=.12*bat-.06*gather+.17*forward+.025*carried+(f.state.lieAt==='board'?.58:-.54)*lie;
       base.sub(p1.copy(pivot).applyQuaternion(rotation));
       matrix.compose(base,rotation,scale);
       body.updateWorldMatrix(true,false);
@@ -801,7 +848,7 @@
       const chestShare=.55*(1-mouseLoad);
       rotateBone(spine,(1-chestShare)*reachPitch-.085*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
       rotateBone(chest,chestShare*reachPitch,chestShare*reachYaw+.18*lie+.14*lead,-lean*.11*(1-mouseLoad));
-      rotateBone(neck,-.14*standing-.23*forward+(-.30+.30*f.sleep)*lie-.18*carried,.31*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
+      rotateBone(neck,.58*dip-.14*standing-.23*forward+(-.30+.30*f.sleep)*lie-.18*carried,.31*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
       const saveNod=f.state.act?.kind==='nod'?.18*Math.sin(2*Math.PI*clamp((f.t-f.state.act.t0)/f.state.act.dur,0,1)):0;
       rotateBone(head,-.30+saveNod-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
         f.headYaw*.60+lead+.40*lie, K.cat.head.rotation.z*.72+lean*mix(.23,.08,mouseLoad)-.20*sideRoll*lie);
@@ -809,7 +856,7 @@
         // Keep the resting face directed toward the desk viewer as the torso
         // settles obliquely behind it. Blend from the animated head rotation.
         head.parent.getWorldQuaternion(qa).invert();
-        qb.setFromEuler(angles.set(-.12+.27*f.sleep+.03*f.open,yaw-.06,-.045-.095*sideRoll,'YXZ'));
+        qb.setFromEuler(angles.set(-.12+.64*dip+.27*f.sleep+.03*f.open,yaw-.06,-.045-.095*sideRoll,'YXZ'));
         qa.multiply(qb).multiply(original.get(head).world);
         head.quaternion.slerp(qa,lie);
       }
@@ -825,10 +872,12 @@
       }
       const phase=(f.t%6.1)/2.5;
       const sweep=phase<1 ? Math.sin(Math.PI*phase)**2*lie*f.sleep : 0;
-      const flick=f.state.act?.kind==='tail'?Math.sin(2*Math.PI*(f.t-f.state.act.t0)/f.state.act.dur):0;
+      const flickPhase=f.state.act?.kind==='tail'?(f.t-f.state.act.t0)/f.state.act.dur:0;
       for(const [i,b] of tail.entries()){
-        const wave=Math.sin(f.t*1.7-i*.46)*(1-.91*lie)*(1-f.thump)+flick*(i/4)**2;
-        rotateBone(b,.045*wave+.035*f.lift*(i/4)+(i===1?-.05:0)*lie,.075*wave+(i>1?-.09:.08)*lie+.13*sweep*(i/4),-.04*wave+(i>1?-.05:-.06)*lie);
+        const wave=Math.sin(f.t*1.7-i*.46)*(1-.91*lie)*(1-f.thump);
+        const beat=clamp((flickPhase-.035*i)/.80,0,1);
+        const tipFlick=(i/4)**2*Math.sin(2*Math.PI*beat)*Math.sin(Math.PI*beat);
+        rotateBone(b,.045*wave+.035*f.lift*(i/4)+(i===1?-.05:0)*lie,.075*wave+(i>1?-.09:.08)*lie+.13*sweep*(i/4),-.04*wave+.46*tipFlick+(i>1?-.05:-.06)*lie);
       }
       if(lie>0){
         // Roll the curl forward around the first bend, leaving the tail
@@ -849,11 +898,17 @@
           solveHind(leg,lie,yaw+restYaw*lie,lie);
         }
       }else if(!gesture){
-        const weight=turning?1:clamp(Math.max(mouseSupport/.88,reach*12),0,1);
+        const weight=turning?1:clamp(Math.max(gather,bat,mouseSupport/.88,reach*12),0,1);
         if(weight>0.001)for(const leg of hindLimbs)plantHind(leg,weight,turning,hindStance);
       }
       for(const [i,leg] of limbs.entries()){
         const goal=p3.copy(leg.goal);
+        if(leg.mode==='wash'){
+          // The torso and head now have this frame's final pose.
+          washContact(p2,leg.washPhase);
+          goal.lerpVectors(leg.home,p2,leg.wash);
+          goal.z+=.15*Math.sin(Math.PI*leg.wash);
+        }
         let footYaw=mix(leg.padYaw,restYaw-leg.sign*.14,lie);
         if(lie>.0001){
           // Plant the pads under the live chin, slightly staggered in depth.
@@ -861,11 +916,18 @@
           // Rest each wrist on its own side of the brisket. Fold the elbows
           // before settling the chin between the planted paws.
           const tuck=smooth(.06,.83,lie);
-          const back=.36+.045*leg.sign-.48*stretching;
+          const back=.36+.045*leg.sign-.56*stretching;
           const width=leg.sign*(.18-.055*sideRoll);
           p2.x+=width*Math.cos(restYaw)-back*Math.sin(restYaw);
           p2.z-=width*Math.sin(restYaw)+back*Math.cos(restYaw);
           p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.024+(i===0?.018:0);
+          if(eating){
+            if(leg.mealScene!==routine){
+              leg.mealScene=routine;
+              (leg.mealPad??=V()).copy(p2);
+            }
+            p2.lerp(leg.mealPad,mealWeight);
+          }
           goal.lerp(p2,tuck);
         }
         if(turning){
@@ -893,7 +955,8 @@
         const sweep=Math.cos(Math.PI*beat);
         p3.set(p2.x+.92+.25*sweep,0,p2.z+.16+.27*Math.sin(Math.PI*beat));
         p3.y=K.keyboard.surfaceAt(p3.x,p3.z)+.012+.21*f.lift;
-        reachTail(p3,smooth(0,.85,f.thump),false);
+        // Uncurl over the first upbeat before the tip contacts the desk.
+        reachTail(p3,smooth(0,.85,f.thump)*smooth(0,.68,beat),false);
       }
       if(gesture){
         applyGesture(gesture,f.state.act,f.t);
@@ -1011,7 +1074,10 @@
       playPad(side,out){return position(limbs[side==='L'?0:1].toe,out);},
       seatedPad(side,out){homePad(limbs[side==='L'?0:1],out);return true;},
       mouthPosition:out=>position(mouth,out),eyeCenter:out=>position(eyePin,out),
-      groomContact(out){position(mouth,out);out.x+=.06;return true;},
+      groomContact(out){
+        const act=lastFrame?.state.act;
+        return washContact(out,act?.kind==='groom'?(lastFrame.t-act.t0)/act.dur:0);
+      },
       speechAnchor:out=>position(crown,out),tailImpact:out=>position(tailTip,out),
       angerScreenBounds,get rolling(){return sideRoll;},
       screenBounds:bounds,hitRegion(hit){return /head|face|eye|mouth|muzzle|nose|ear|whisk/i.test(hit.object.name)?'pet':'drag';},

@@ -9,11 +9,25 @@ window.beginReview = async function(kind) {
   await K.cat.art.pending;
   cat.state.nextAct=cat.state.nextTwitch=cat.state.nextBlink=1e8;
   cat.step(.6);
-  cat.test(kind);
+  if(kind==='drag'){
+    cat.mouseMove(-55,12);
+    cat.mouseButton(true,0);
+  }else if(kind==='play'){
+    K.reactToItem('play:yarn');
+    K.shopItems.use('yarn');
+  }else cat.test(kind);
   const model=K.cat.art.mesh;
   const point=name=>model.getObjectByName(name).getWorldPosition(K.V());
   window.reviewLog=[];
+  let step=0;
   window.reviewStep=()=>{
+    if(kind==='drag'){
+      if(step===17)cat.mouseMove(-70,22);
+      if(step===23)cat.mouseMove(95,-35);
+      if(step===40)cat.mouseButton(false,0);
+    }
+    if(kind==='knead' && step===144)cat.pet(false);
+    step++;
     cat.step(1/30);
     const tail=point('TailContact'),mouth=point('Mark.Mouth');
     const paws=['L','R'].map(side=>{
@@ -24,6 +38,6 @@ window.beginReview = async function(kind) {
     });
     reviewLog.push({paws,tail:tail.toArray(),lie:K.cat.lying.amount,roll:K.cat.art.rolling});
   };
-  return {annoy:123,turnaround:247,resting:252,sidelying:306,yawn:96}[kind];
+  return {annoy:123,turnaround:247,resting:252,sidelying:306,yawn:96,drag:64,groom:100,knead:160,drink:196,snack:180,tail:40,stretch:155,play:137}[kind];
 };
 true;
