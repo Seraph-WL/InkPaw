@@ -366,18 +366,18 @@
         placed(node,crown,mountOffset,q,.90);
       }
     }
-    function wear(lie){
+    function wear(lie,frontRest){
       neckWear.quaternion.copy(original.get(neck).world).invert();
       neckWear.position.set(0,0,0);
       if(lie>0){
         const headDelta=head.getWorldQuaternion(qa).multiply(qb.copy(original.get(head).world).invert());
-        mouth.getWorldPosition(p1).add(mountOffset.set(.055,-.15,-.515).applyQuaternion(headDelta));
+        mouth.getWorldPosition(p1).add(mountOffset.set(.055-.04*frontRest,-.15+.032*frontRest,-.515-.028*frontRest).applyQuaternion(headDelta));
         neckWear.position.copy(neck.worldToLocal(p1)).multiplyScalar(lie);
         neck.getWorldQuaternion(qb).invert().multiply(headDelta);
         neckWear.quaternion.slerp(qb,lie);
       }
       neckWear.scale.set(1-.21*lie,1,1+.03*lie);
-      const angle=.14+.07*lie;
+      const angle=.14+(.07-.17*frontRest)*lie;
       fullBell.position.set(.476*Math.sin(angle),-.133,strapDepth+.01+(strapRadius+.015)*Math.cos(angle));
       fitHeadwear();
       neckWear.visible = collar.visible && strap.visible;
@@ -502,10 +502,14 @@
         if(best===0)break;
       }
     }
+    // Slide each socket medially in the unloaded pose. Use a fixed offset,
+    // independent of the moving wrist, so the chest can lead a mouse pickup.
+    const seatedInset=.052;
     const bladeOrigin=V(), restingShoulder=V();
-    function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0,unseat=1){
+    function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0,unseat=1,frontRest=0){
+      const fold=frontRest*smooth(.3,.97,tuck);
       const {upper,lower,paw}=limb;
-      orientPad(yawAngle,mix(limb.padPitch,-.48,tuck));
+      orientPad(yawAngle,mix(limb.padPitch,-.48-.20*fold,tuck));
       upper.getWorldPosition(shoulder);
       restingShoulder.copy(shoulder);
       wrist.copy(goal).sub(p1.copy(limb.offset).applyQuaternion(padRotation));
@@ -540,7 +544,7 @@
         const lift=Math.min(.16*planted*load,travel,margin);
         const retract=Math.min(.12*planted*(1-load),travel-lift,margin-lift);
         const forward=clamp(wrist.z-shoulder.z-forelegDepth,0,travel-lift)-retract;
-        p1.set(0,mix(lift,supportY-shoulder.y,settled),mix(forward,supportZ-shoulder.z,settled));
+        p1.set(-limb.sign*seatedInset*settled,mix(lift,supportY-shoulder.y,settled),mix(forward,supportZ-shoulder.z,settled));
         // Over a planted pad, let the unloaded blade glide with the ribs
         // instead of kicking its elbow sideways on a far key. Follow the
         // returning paw until it settles, including after key-up.
@@ -561,12 +565,26 @@
       }else if(unseat<1){
         // Fade the seated blade support as the chest lowers or the first foot
         // pivots. Dropping it at the first nonzero turn made both elbows pop.
-        const support=p1.set(0,supportY-shoulder.y,supportZ-shoulder.z);
+        const support=p1.set(-limb.sign*seatedInset,supportY-shoulder.y,supportZ-shoulder.z);
         shoulder.addScaledVector(support.clampLength(0,scapulaTravel(limb)-glide),1-unseat);
         dir.subVectors(wrist,shoulder);
         distance=Math.max(.0001,dir.length());
         dir.divideScalar(distance);
       }else distance-=glide;
+      if(fold>0){
+        // Plan a low elbow just outside and behind the socket. Solve the
+        // required shoulder height and depth from the two bone lengths.
+        // Without this glide a fixed wrist forces the elbow out to the side.
+        const outside=.06, setback=.075;
+        const elbowY=K.keyboard.surfaceAt(wrist.x,wrist.z-.43)+.11;
+        const foreDepth=Math.sqrt(Math.max(0,b*b-(elbowY-wrist.y)**2-outside**2));
+        const upperHeight=Math.sqrt(Math.max(0,a*a-outside**2-setback**2));
+        p1.set(wrist.x,elbowY+upperHeight,wrist.z-foreDepth+setback).sub(shoulder);
+        shoulder.addScaledVector(p1.clampLength(0,scapulaTravel(limb)-glide),fold);
+        dir.subVectors(wrist,shoulder);
+        distance=Math.max(.0001,dir.length());
+        dir.divideScalar(distance);
+      }
       distance=clamp(distance,min,max);
       wrist.copy(shoulder).addScaledVector(dir,distance);
       const along=(a*a-b*b+distance*distance)/(2*distance);
@@ -592,6 +610,14 @@
         const height=clamp((support-elbowCenter.y)/(radius*up.y),-1,1);
         const lateral=limb.sign*Math.sqrt(1-height*height);
         pole.lerp(up.multiplyScalar(height).addScaledVector(sideways,lateral),tuck).normalize();
+      }
+      // As the sternum descends, keep the hinge in the fore-aft plane
+      // until the elbow reaches the surface and needs lateral clearance.
+      if(tuck>0 && tuck<1 && frontRest>0){
+        const sagittal=p1.set(0,-dir.z,dir.y).normalize();
+        const clearance=elbowCenter.y+radius*sagittal.y-K.keyboard.surfaceAt(elbowCenter.x,elbowCenter.z);
+        const hinge=smooth(.08,.32,clearance)*(1-smooth(.78,.98,tuck));
+        pole.lerp(sagittal,hinge*frontRest).normalize();
       }
       elbow.copy(elbowCenter).addScaledVector(pole,radius);
       if(atDesk && settled<1 && !freePaw)fitVisibleForearm(limb,radius,settled);
@@ -803,6 +829,7 @@
       paw.matrix.copy(inverse.copy(lower.matrixWorld).invert()).multiply(segmentMatrix);
       paw.matrixAutoUpdate=false;paw.matrixWorldNeedsUpdate=true;
     }
+    let chestDown=true;
     let bodyLean=0,bodyForward=0,hindStance=0,mouseSupport=0;
     function pose(f,advance){
       const gesture=beginGestureFrame(f);
@@ -864,17 +891,24 @@
       const dip=mealWeight*(.90-.10*Math.cos(mealAge*(routine?.kind==='drink'?12:7)));
       const toy=free && limbs[1].mode==='gesture'?K.shopItems?.playPose:null;
       const gather=(toy?.gather||0)*free,bat=(toy?.reach||0)*free;
-      const pitch=.96*lie+.10*standing+.28*stretching+.08*gather+.14*bat;
-      const restYaw=-.48-.35*sideRoll;
+      // Keep the same support plane on the way up even after an interrupted
+      // meal or stretch has cleared the scene. A nap can roll onto one side.
+      if(advance && !f.state.lying?.up)chestDown=!routine?.floor || routine.kind==='resting';
+      const frontRest=chestDown ? 1-sideRoll : 0;
+      const onBoard=f.state.lieAt==='board';
+      const boardRest=onBoard?frontRest:0;
+      const restDepth=onBoard?mix(.58,-.035,frontRest):mix(-.54,-.664,frontRest);
+      const pitch=(.96-.060*frontRest-.038*boardRest)*lie+.10*standing+.28*stretching+.08*gather+.14*bat;
+      const restYaw=-.48-.35*sideRoll+.275*frontRest;
       rotation.setFromEuler(angles.set(pitch,yaw+restYaw*lie,-.10*lean+.43*sideRoll*lie,'YXZ'));
       pivot.copy(hip);pivot.z+=.49*(1-lie);
       base.copy(seat).add(pivot);
       // At the desk edges the haunches scoot with the shoulder while the
       // opposite sole keeps its world-space contact. Central taps stay small.
       base.x+=.044*standing*Math.sin(2*Math.PI*yaw/stride)*Math.cos(yaw);
-      base.x+=(.11+.17*edge+.08*mouseLoad)*lean+.63*lie+.025*transfer;
-      base.y+=.065*standing+.235*stretching-.085*gather-.025*bat-.055*reach+(.095+.04*sideRoll)*lie-.015*carried+f.breathe*.34;
-      base.z+=.12*bat-.06*gather+.17*forward+.025*carried+(f.state.lieAt==='board'?.58:-.54)*lie;
+      base.x+=(.11+.17*edge+.08*mouseLoad)*lean+(.63-.34*frontRest)*lie+.025*transfer;
+      base.y+=.065*standing+.235*stretching-.085*gather-.025*bat-.055*reach+(.095+.04*sideRoll+.078*boardRest)*lie-.015*carried+f.breathe*.34;
+      base.z+=.12*bat-.06*gather+.17*forward+.025*carried+restDepth*lie;
       base.sub(p1.copy(pivot).applyQuaternion(rotation));
       matrix.compose(base,rotation,scale);
       body.updateWorldMatrix(true,false);
@@ -889,9 +923,11 @@
       const watchLean=watching ? .065*f.headYaw*free : 0;
       spine.position.add(p1.set(watchLean+rubLean+.18*lean*mouseLoad,rubLift,0).applyQuaternion(pelvisRestInverse));
       const chestShare=.55*(1-mouseLoad);
-      rotateBone(spine,(1-chestShare)*reachPitch-.085*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
-      rotateBone(chest,chestShare*reachPitch,chestShare*reachYaw+.18*lie+.14*lead,-lean*.11*(1-mouseLoad));
-      rotateBone(neck,.58*dip-.04*standing-.23*forward+(-.30+.30*f.sleep)*lie-.18*carried,.31*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
+      rotateBone(spine,(1-chestShare)*reachPitch-(.085+.062*frontRest)*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
+      rotateBone(chest,chestShare*reachPitch+(.07*frontRest+.13*boardRest)*lie,chestShare*reachYaw+(.18-.12*frontRest)*lie+.14*lead,-lean*.11*(1-mouseLoad));
+      const neckDip=mix(-.30+.30*f.sleep,.34+.255*f.sleep,frontRest)+.13*boardRest;
+      rotateBone(neck,.58*dip-.04*standing-.23*forward+neckDip*lie-.18*carried,
+        (.31-.15*frontRest)*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
       const saveNod=f.state.act?.kind==='nod'?.18*Math.sin(2*Math.PI*clamp((f.t-f.state.act.t0)/f.state.act.dur,0,1)):0;
       rotateBone(head,-.30+saveNod-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
         f.headYaw*.60+lead+.40*lie, K.cat.head.rotation.z*.72+lean*mix(.23,.08,mouseLoad)-.20*sideRoll*lie);
@@ -899,7 +935,9 @@
         // Keep the resting face directed toward the desk viewer as the torso
         // settles obliquely behind it. Blend from the animated head rotation.
         head.parent.getWorldQuaternion(qa).invert();
-        qb.setFromEuler(angles.set(-.12+.64*dip+.27*f.sleep+.03*f.open,yaw-.06,-.045-.095*sideRoll,'YXZ'));
+        const nod=mix(-.12+.27*f.sleep,-.19+.17*f.sleep,frontRest);
+        qb.setFromEuler(angles.set(nod+.64*dip+.03*f.open,yaw-.06*(1-frontRest),
+          -.045+.035*frontRest-.095*sideRoll,'YXZ'));
         qa.multiply(qb).multiply(original.get(head).world);
         head.quaternion.slerp(qa,lie);
       }
@@ -935,15 +973,15 @@
         const bend=tail[1];
         bend.parent.getWorldQuaternion(qa);
         dir.set(Math.cos(yaw),0,-Math.sin(yaw)).applyQuaternion(qa.invert());
-        bend.quaternion.premultiply(qb.setFromAxisAngle(dir,(.79+.15*sideRoll)*lie));
+        bend.quaternion.premultiply(qb.setFromAxisAngle(dir,(.79+.15*sideRoll+.45*frontRest)*lie));
       }
       const turning=Math.abs(Math.sin(yaw/2))>.0001;turnCenter.copy(pivot).add(seat);
       if(!turning && lie<.001)fitContacts(f);
       if(lie>=.001){
         for(const leg of hindLimbs){
           leg.paw.getWorldPosition(heelGoal);
-          heelGoal.x-=.10;
-          heelGoal.z+=.12;
+          heelGoal.x-=.10+(.098*leg.side+.004)*frontRest;
+          heelGoal.z+=.12-.128*frontRest;
           heelGoal.y=K.keyboard.surfaceAt(heelGoal.x,heelGoal.z)+original.get(leg.paw).at.y;
           solveHind(leg,lie,yaw+restYaw*lie,lie);
         }
@@ -963,7 +1001,7 @@
           goal.lerpVectors(leg.home,p2,leg.wash);
           goal.z+=.15*Math.sin(Math.PI*leg.wash);
         }
-        let footYaw=mix(leg.padYaw,restYaw-leg.sign*.14,lie);
+        let footYaw=mix(leg.padYaw,(restYaw-leg.sign*.14)*(1-frontRest),lie);
         if(lie>.0001){
           // Plant the pads under the live chin, slightly staggered in depth.
           mouth.getWorldPosition(p2);
@@ -972,9 +1010,12 @@
           const tuck=smooth(.06,.83,lie);
           const back=.36+.045*leg.sign-.56*stretching;
           const width=leg.sign*(.18-.055*sideRoll);
-          p2.x+=width*Math.cos(restYaw)-back*Math.sin(restYaw);
-          p2.z-=width*Math.sin(restYaw)+back*Math.cos(restYaw);
-          p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.024+(i===0?.018:0);
+          // In a frontal rest the paws flank the muzzle, not the yawed
+          // ribcage. Support them on the lip or farther along the keyboard.
+          const padDepth=leg.home.z+(onBoard?.647:.027)+leg.sign*.016;
+          p2.x+=mix(width*Math.cos(restYaw)-back*Math.sin(restYaw),leg.sign*.175-.024,frontRest);
+          p2.z=mix(p2.z-width*Math.sin(restYaw)-back*Math.cos(restYaw),padDepth,frontRest);
+          p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.024+(i===0?.018:0)*(1-frontRest);
           if(eating){
             if(leg.mealScene!==routine){
               leg.mealScene=routine;
@@ -993,7 +1034,7 @@
           const support=K.keyboard.group.visible?K.keyboard.surfaceAt(goal.x,goal.z):.005;
           goal.y=mix(leg.home.y,support,smooth(0,.32,Math.min(yaw,2*Math.PI-yaw)))+.12*Math.sin(Math.PI*u);
         }
-        solveLeg(leg,goal,footYaw,!turning && lie<.001,lie,unseat);
+        solveLeg(leg,goal,footYaw,!turning && lie<.001,lie,unseat,frontRest);
         if(advance)leg.toe.getWorldPosition(leg.last);
       }
       if(f.space>.0001){
@@ -1046,7 +1087,7 @@
       const opening=Math.max(f.open,.45*f.lick,updateMeal(f));
       faceMorph(jaw,'Open',opening);
       faceMorph(skull,'Open',opening);
-      wear(lie);
+      wear(lie,frontRest);
       initialized=true;
     }
 
@@ -1096,6 +1137,7 @@
       return {left,right,top,bottom,depth:-p1.z};
     }
     function resetMotion(){
+      chestDown=true;
       yaw=lead=sideRoll=hindStance=mouseSupport=bodyLean=bodyForward=0;
       initialized=false;
       lastFrame=previousGesture=null;
