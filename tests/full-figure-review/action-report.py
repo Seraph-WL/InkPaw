@@ -69,6 +69,9 @@ def verify(record, metrics):
     def require(condition, reason):
         if not condition:
             raise ValueError(f"{name}: {reason}")
+    for frame, sample in enumerate(samples):
+        if "contacts" in sample:
+            require(not sample["contacts"], f"forepaw intersection in frame {frame}: {sample['contacts']}")
     require(metrics["max_limb_length_change_pct"] < .1, "a limb segment changed length")
     if name == "groom":
         offset = trajectory("ToeContact.L") - trajectory("Mark.Mouth")

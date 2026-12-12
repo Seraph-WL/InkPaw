@@ -71,7 +71,7 @@ function record(duration) {
       const bowl=prop?.visible?prop.getWorldPosition(v).toArray():null;
       const key=K.keyboard.resolve('Space');
       const space=key?.down?K.keyboard.keyTop(key,v).toArray():null;
-      samples.push({points,rotations,blink,bowl,space});
+      samples.push({points,rotations,blink,bowl,space,contacts:window.probeContacts?.()});
       if(!capture.has(i))continue;
       // The outline uses nested renders. Keep those enabled for the captured draw.
       renderer.render=render;
@@ -111,6 +111,7 @@ async function main(){
       const frame=await (await page.locator('#scene-mount iframe').elementHandle()).contentFrame();
       await frame.waitForFunction(()=>typeof K!=='undefined' && K.cat?.art?.mesh?.name==='InkPawFullFigure',null,{polling:50});
       await frame.evaluate(()=>{for(let i=0;i<8;i++)advancePreview();});
+      if(process.env.INKPAW_CONTACTS==='1')await frame.evaluate(require('./contact-probe.cjs'));
       await picker.selectOption(id);
       await frame.waitForFunction(id=>window.auditAction===id,id,{polling:10});
       const {images,...series}=await frame.evaluate(record,durations[id]);

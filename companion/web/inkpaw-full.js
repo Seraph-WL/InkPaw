@@ -371,14 +371,14 @@
       neckWear.position.set(0,0,0);
       if(lie>0){
         const headDelta=head.getWorldQuaternion(qa).multiply(qb.copy(original.get(head).world).invert());
-        mouth.getWorldPosition(p1).add(mountOffset.set(.055-.04*frontRest,-.15+.032*frontRest,-.515-.028*frontRest).applyQuaternion(headDelta));
+        mouth.getWorldPosition(p1).add(mountOffset.set(.055-.04*frontRest,-.15+.061*frontRest,-.515-.028*frontRest).applyQuaternion(headDelta));
         neckWear.position.copy(neck.worldToLocal(p1)).multiplyScalar(lie);
         neck.getWorldQuaternion(qb).invert().multiply(headDelta);
         neckWear.quaternion.slerp(qb,lie);
       }
       neckWear.scale.set(1-.21*lie,1,1+.03*lie);
-      const angle=.14+(.07-.17*frontRest)*lie;
-      fullBell.position.set(.476*Math.sin(angle),-.133,strapDepth+.01+(strapRadius+.015)*Math.cos(angle));
+      const angle=.14+(.07-.26*frontRest)*lie;
+      fullBell.position.set(.476*Math.sin(angle),-.133+.026*frontRest*lie,strapDepth+.01+.045*frontRest*lie+(strapRadius+.015)*Math.cos(angle));
       fitHeadwear();
       neckWear.visible = collar.visible && strap.visible;
       if(collar.visible)placed(collar,band,zero,neutral,.87);
@@ -509,7 +509,7 @@
     function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0,unseat=1,frontRest=0){
       const fold=frontRest*smooth(.3,.97,tuck);
       const {upper,lower,paw}=limb;
-      orientPad(yawAngle,mix(limb.padPitch,-.48-.20*fold,tuck));
+      orientPad(yawAngle,mix(limb.padPitch,-1+.32*fold,tuck));
       upper.getWorldPosition(shoulder);
       restingShoulder.copy(shoulder);
       wrist.copy(goal).sub(p1.copy(limb.offset).applyQuaternion(padRotation));
@@ -668,7 +668,7 @@
       const wipe=smooth(.38,.55,phase)*(1-smooth(.62,.78,phase));
       eyePin.getWorldPosition(ray);
       out.lerp(ray,.85*wipe);
-      out.x+=.07+.28*wipe;out.z+=.035+.045*wipe;
+      out.x+=.027+.31*wipe;out.z+=.134+.055*wipe;
       return true;
     }
     function prepareGoal(limb,f){
@@ -716,13 +716,18 @@
       // Turn the toes toward the contact and lay the palm over the key
       // or mouse. Use the same wrist orientation in reach fitting and IK.
       const keyYaw=mode==='key'?clamp((target.x-limb.home.x)*.60,-.52,.52):0;
-      const yawGoal=mode==='mouse'?-.72:keyYaw;
+
       // As the paw leaves its support the carpus flexes; it unfolds
       // before contact. Held contacts keep a steady pad orientation.
       const flight=mode==='mouse'?smooth(.055,.265,limb.age):
         mode==='key'?clamp((f.t-p.t0)/Math.max(.001,p.dur),0,1):1;
+      const rollIn=smooth(.06,.29,flight);
+      const yawGoal=(mode==='mouse'?-.72:keyYaw)*rollIn;
       const curl=flight<1?(mode==='mouse'?.65:.42)*Math.sin(Math.PI*flight):0;
-      const pitchGoal=curl-(mode==='yawn'?.62*cover:mode==='wash'?.75*limb.wash:0)-((mode==='mouse'||mode==='key')?.22:0);
+      // World orientation of the pad, including the rotation of the entire
+      // lifted forelimb. The wrist inherits the forearm rotation in solveLeg.
+      const facePitch=mode==='yawn'?2.82*cover:mode==='wash'?3.36*limb.wash:0;
+      const pitchGoal=curl-facePitch-((mode==='mouse'||mode==='key')?.22*rollIn:0);
       const follow=K.approach(mode==='key'?42:20,f.dt);
       limb.padYaw+=(yawGoal-limb.padYaw)*follow;
       limb.padPitch+=(pitchGoal-limb.padPitch)*follow;
@@ -736,12 +741,7 @@
       }else if(mode==='mouse'){
         K.mouseProp.top(target);
         target.lerp(limb.from,1-flight);target.y+=.088*Math.sin(Math.PI*flight);
-      }else if(mode==='yawn'){
-        mouth.getWorldPosition(p2);
-        p2.x+=limb.sign*.19;p2.y-=.12;p2.z+=.09;
-        target.lerpVectors(limb.home,p2,cover);
-        target.z+=.14*Math.sin(Math.PI*cover);
-      }else if(mode==='wash'){
+      }else if(mode==='wash' || mode==='yawn'){
         limb.washPhase=washPhase;
         target.copy(limb.home);
       }else if(mode==='knead'){
@@ -755,7 +755,7 @@
       }else{
         const u=initialized?smooth(0,.25,limb.age):1;
         target.copy(limb.home);
-        const planted=smooth(0,1,limb.brace);
+        const planted=smooth(.28,1,limb.brace);
         target.x-=.19*planted;target.y+=.065*Math.sin(Math.PI*planted);
         const lift=limb.quietReturn?.14*smooth(.08,.60,target.distanceTo(limb.from)):.14;
         target.lerp(limb.from,1-u);target.y+=lift*Math.sin(Math.PI*u);
@@ -764,6 +764,18 @@
     const columns=[V(),V()];
     function separateGoals(){
       const [left,right]=limbs;
+      // Give two returning palms separate lanes. Do not nudge an active
+      // key or mouse target, even when the opposite pad is very close.
+      if(limbs.every(leg=>leg.mode==='home' || leg.mode==='gesture')){
+        const a=left.goal,b=right.goal;
+        const clearance=.317*(1-smooth(.18,.36,Math.hypot(a.y-b.y,a.z-b.z)));
+        const overlap=clearance-(b.x-a.x);
+        if(overlap>0 && clearance>0){
+          const share=left.mode==='gesture'?1:right.mode==='gesture'?0:.5;
+          a.x-=overlap*share;
+          b.x+=overlap*(1-share);
+        }
+      }
       if(limbs.some(leg=>leg.mode==='gesture' || leg.mode==='wash' || leg.mode==='knead'))return;
       limbs.forEach((leg,i)=>columns[i].copy(leg.goal).project(K.camera));
       const stance=left.mode==='home' || right.mode==='home' ? .065 : .03;
@@ -796,7 +808,9 @@
         footYaw=(Math.floor(yaw/stride)+u)*stride;
         lift=.075*Math.sin(Math.PI*u);
       }
-      heelGoal.copy(original.get(paw).at).add(seat).sub(turnCenter)
+      heelGoal.copy(original.get(paw).at).add(seat);
+      if(turning)heelGoal.z-=.17*smooth(0,.4,Math.min(yaw,2*Math.PI-yaw));
+      heelGoal.sub(turnCenter)
         .applyAxisAngle(upright,footYaw).add(turnCenter);
       if(turning && K.keyboard.group.visible)
         heelGoal.y+=K.keyboard.surfaceAt(heelGoal.x,heelGoal.z)-K.keyboard.group.position.y;
@@ -995,11 +1009,16 @@
       const unseat=smooth(0,.42,Math.max(lowering,standing,Math.abs(Math.sin(yaw/2))));
       for(const [i,leg] of limbs.entries()){
         const goal=p3.copy(leg.goal);
-        if(leg.mode==='wash'){
-          // The torso and head now have this frame's final pose.
-          washContact(p2,leg.washPhase);
-          goal.lerpVectors(leg.home,p2,leg.wash);
-          goal.z+=.15*Math.sin(Math.PI*leg.wash);
+        if(leg.mode==='wash' || leg.mode==='yawn'){
+          // Target the current head, after the nod and chest have settled.
+          const washing=leg.mode==='wash',u=washing?leg.wash:leg.cover;
+          if(washing)washContact(p2,leg.washPhase);
+          else {
+            mouth.getWorldPosition(p2);
+            p2.x+=.105;p2.y-=.02;p2.z+=.213;
+          }
+          goal.lerpVectors(leg.home,p2,u);
+          goal.z+=.23*Math.sin(Math.PI*u);
         }
         let footYaw=mix(leg.padYaw,(restYaw-leg.sign*.14)*(1-frontRest),lie);
         if(lie>.0001){
@@ -1008,8 +1027,8 @@
           // Rest each wrist on its own side of the brisket. Fold the elbows
           // before settling the chin between the planted paws.
           const tuck=smooth(.06,.83,lie);
-          const back=.36+.045*leg.sign-.56*stretching;
-          const width=leg.sign*(.18-.055*sideRoll);
+          const back=.24+.03*leg.sign-.56*stretching-.15*sideRoll;
+          const width=leg.sign*(.43-.20*sideRoll+.10*stretching)-.12;
           // In a frontal rest the paws flank the muzzle, not the yawed
           // ribcage. Support them on the lip or farther along the keyboard.
           const padDepth=leg.home.z+(onBoard?.647:.027)+leg.sign*.016;

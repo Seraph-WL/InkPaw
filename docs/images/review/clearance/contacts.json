@@ -1,0 +1,609 @@
+{
+  "summary": {
+    "hz": 24,
+    "baseline": "6be14b9",
+    "actions": 40,
+    "samples": 3704,
+    "before": {
+      "actions": 16,
+      "frames": 1111
+    },
+    "after": {
+      "actions": 0,
+      "frames": 0
+    }
+  },
+  "actions": [
+    {
+      "action": "annoy",
+      "label": "生气",
+      "frames": 120,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "board",
+      "label": "霸占键盘",
+      "frames": 144,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "bubble",
+      "label": "心情气泡",
+      "frames": 87,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "clipboard",
+      "label": "复制和粘贴",
+      "frames": 60,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "curious",
+      "label": "晃鼠标",
+      "frames": 56,
+      "before": {
+        "frames": 2,
+        "pairs": {
+          "arms": 2
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "drag",
+      "label": "握住并拖动鼠标",
+      "frames": 51,
+      "before": {
+        "frames": 2,
+        "pairs": {
+          "arms": 2
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "drink",
+      "label": "喝水",
+      "frames": 168,
+      "before": {
+        "frames": 139,
+        "pairs": {
+          "right-self": 139,
+          "left-self": 7,
+          "right-chest": 132,
+          "left-strap": 107,
+          "right-strap": 103,
+          "right-head": 94,
+          "left-head": 28
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "ear",
+      "label": "抖耳朵",
+      "frames": 14,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "friendtyping",
+      "label": "跟着敲键",
+      "frames": 48,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "groom",
+      "label": "洗脸",
+      "frames": 84,
+      "before": {
+        "frames": 54,
+        "pairs": {
+          "left-self": 53,
+          "left-chest": 4,
+          "left-bell": 6,
+          "left-head": 46,
+          "left-strap": 4,
+          "left-mouth": 21,
+          "left-whiskL": 18
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "inkpawLift",
+      "label": "抬起左爪",
+      "frames": 72,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "inkpawListen",
+      "label": "侧耳倾听",
+      "frames": 72,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "inkpawLook",
+      "label": "抬头仰望",
+      "frames": 72,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "inkpawTail",
+      "label": "卷尾轻摆",
+      "frames": 72,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "knead",
+      "label": "呼噜踩奶",
+      "frames": 140,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "look",
+      "label": "四处张望",
+      "frames": 58,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "nag",
+      "label": "提醒休息",
+      "frames": 144,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "nudge",
+      "label": "轻敲键盘",
+      "frames": 72,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "oops",
+      "label": "敲错键",
+      "frames": 39,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "pet",
+      "label": "摸摸头",
+      "frames": 44,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "play",
+      "label": "扑玩具",
+      "frames": 111,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "push",
+      "label": "推杯子",
+      "frames": 240,
+      "before": {
+        "frames": 27,
+        "pairs": {
+          "left-self": 27,
+          "left-chest": 1,
+          "left-bell": 2,
+          "left-head": 24,
+          "left-strap": 2,
+          "left-mouth": 14,
+          "left-whiskL": 8
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "resting",
+      "label": "趴着歇会儿",
+      "frames": 192,
+      "before": {
+        "frames": 153,
+        "pairs": {
+          "right-self": 153
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "save",
+      "label": "保存时点头",
+      "frames": 53,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "sidelying",
+      "label": "侧身蜷睡",
+      "frames": 216,
+      "before": {
+        "frames": 206,
+        "pairs": {
+          "right-self": 206,
+          "left-self": 176,
+          "right-chest": 182,
+          "arms": 170
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "sitting",
+      "label": "端坐",
+      "frames": 48,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "sleeping",
+      "label": "枕爪入睡",
+      "frames": 144,
+      "before": {
+        "frames": 132,
+        "pairs": {
+          "right-self": 132,
+          "left-bell": 87
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "slowBlink",
+      "label": "慢眨眼",
+      "frames": 36,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "smash",
+      "label": "摔键盘",
+      "frames": 48,
+      "before": {
+        "frames": 7,
+        "pairs": {
+          "left-self": 7
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "snack",
+      "label": "吃小鱼干",
+      "frames": 156,
+      "before": {
+        "frames": 121,
+        "pairs": {
+          "right-self": 121,
+          "left-self": 7,
+          "right-chest": 114,
+          "left-strap": 90,
+          "right-strap": 85,
+          "right-head": 77,
+          "left-head": 24
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "space",
+      "label": "尾巴按空格",
+      "frames": 29,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "squint",
+      "label": "眯眼",
+      "frames": 53,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "stretch",
+      "label": "伸懒腰",
+      "frames": 120,
+      "before": {
+        "frames": 98,
+        "pairs": {
+          "right-self": 98,
+          "left-self": 75,
+          "left-strap": 26,
+          "left-bell": 70,
+          "right-strap": 72,
+          "right-head": 64,
+          "right-chest": 12
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "swat",
+      "label": "伸爪轻拍",
+      "frames": 29,
+      "before": {
+        "frames": 5,
+        "pairs": {
+          "arms": 5
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "tail",
+      "label": "轻甩尾尖",
+      "frames": 29,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "tilt",
+      "label": "歪头",
+      "frames": 48,
+      "before": {
+        "frames": 0,
+        "pairs": {}
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "turnaround",
+      "label": "转身",
+      "frames": 200,
+      "before": {
+        "frames": 64,
+        "pairs": {
+          "left-rearL": 57,
+          "right-rearR": 32
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "typing",
+      "label": "快打",
+      "frames": 120,
+      "before": {
+        "frames": 5,
+        "pairs": {
+          "arms": 5
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "wake",
+      "label": "睡醒起身",
+      "frames": 140,
+      "before": {
+        "frames": 63,
+        "pairs": {
+          "right-self": 62,
+          "left-bell": 7,
+          "arms": 1
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    },
+    {
+      "action": "yawn",
+      "label": "打哈欠",
+      "frames": 75,
+      "before": {
+        "frames": 33,
+        "pairs": {
+          "left-self": 33,
+          "left-head": 19,
+          "left-mouth": 17
+        }
+      },
+      "after": {
+        "frames": 0,
+        "pairs": {}
+      }
+    }
+  ]
+}

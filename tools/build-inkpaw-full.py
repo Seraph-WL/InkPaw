@@ -379,7 +379,10 @@ def weights(kind, y, angle):
             return blend_weights(y,'ForeUpper.'+s,'ElbowFold.'+s,fold-27,27)
         if y < 820:
             return blend_weights(y,'ElbowFold.'+s,'ForeLower.'+s,fold+31,31)
-        return blend_weights(y,'ForeLower.'+s,'ForePaw.'+s,895,38)
+        # Share the carpal turn across the last two forearm rings and the
+        # base of the paw. A short blend folds the 869 ring into the toes
+        # when the palm rests flat while the elbow is down beside the ribs.
+        return blend_weights(y,'ForeLower.'+s,'ForePaw.'+s,875,88)
     if kind.startswith('Haunch'):
         # The patella follows the thigh. The back of the thigh belongs to
         # the pelvis much longer, rather than folding the whole rump at once.
