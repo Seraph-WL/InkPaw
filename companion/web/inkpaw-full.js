@@ -391,7 +391,13 @@
       restDir.subVectors(restEnd,rest.at);
       newDir.subVectors(end,start);
       segmentScale.set(1,stretch?newDir.length()/restDir.length():1,1);
-      qa.setFromUnitVectors(restDir.normalize(),newDir.normalize()).multiply(rest.world);
+      // A world-space shortest arc drops the axial twist of a limb when
+      // the pelvis turns away. Swing from the body's rotated bind axis so
+      // that the coat follows the body even on the far side of a turn.
+      if(!stretch)restDir.applyQuaternion(rotation);
+      qa.setFromUnitVectors(restDir.normalize(),newDir.normalize());
+      if(!stretch)qa.multiply(rotation);
+      qa.multiply(rest.world);
       segmentMatrix.compose(start,qa,segmentScale);
       bone.parent.updateWorldMatrix(true,false);
       bone.matrix.copy(inverse.copy(bone.parent.matrixWorld).invert()).multiply(segmentMatrix);
@@ -473,8 +479,12 @@
       const sx=pWrist.x-pShoulder.x,sy=pWrist.y-pShoulder.y;
       const axisLengthSq=sx*sx+sy*sy+1e-10;
       tangent.crossVectors(dir,pole);
+      const gripping=limbs[0].mode==='mouse' && limbs[1].mode==='home';
       let best=Infinity;
       for(const [c,s] of elbowSamples){
+        // Keep the elbow on the caudal side during mouse pickup. The
+        // other arc can match the same silhouette but flips through the leg.
+        if(gripping && c<.3)continue;
         candidate.copy(elbowCenter).addScaledVector(pole,radius*c).addScaledVector(tangent,radius*s);
         // Prefer an elbow outside and behind the shoulder–wrist axis. A
         // lifted chord can require the elbow to rotate across that plane.
@@ -535,10 +545,14 @@
         // instead of kicking its elbow sideways on a far key. Follow the
         // returning paw until it settles, including after key-up.
         const other=limb===limbs[0]?limbs[1]:limbs[0];
-        if(limb.mode==='home' && !limb.quietReturn && (other.mode==='key' ||
+        if(limb.mode==='home' && !limb.quietReturn && (other.mode==='key' || other.mode==='mouse' ||
            (other.mode==='home' && !other.quietReturn && limb.age>other.age))){
           const brace=smooth(.06,.22,limb.age)*load;
           p1.lerp(p2.set((wrist.x-shoulder.x)*.55,supportY-shoulder.y,supportZ-shoulder.z),brace*.86);
+        }
+        if(limb.mode==='home' && other.mode==='mouse'){
+          // As the other pad leaves the desk, settle this shoulder back.
+          p1.z-=.03*smooth(.03,.13,other.age);
         }
         shoulder.add(p1.clampLength(0,travel));
         dir.subVectors(wrist,shoulder);
@@ -695,8 +709,7 @@
         target.y+=.12*4*travel*(1-travel);
       }else if(mode==='mouse'){
         K.mouseProp.top(target);
-        const u=smooth(.055,.265,limb.age);
-        target.lerp(limb.from,1-u);target.y+=.12*Math.sin(Math.PI*u);
+        target.lerp(limb.from,1-flight);target.y+=.088*Math.sin(Math.PI*flight);
       }else if(mode==='yawn'){
         mouth.getWorldPosition(p2);
         p2.x+=limb.sign*.19;p2.y-=.12;p2.z+=.09;
