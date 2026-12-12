@@ -384,9 +384,9 @@ def weights(kind, y, angle):
         # The patella follows the thigh. The back of the thigh belongs to
         # the pelvis much longer, rather than folding the whole rump at once.
         front=(1+math.cos(angle))*.5
-        hip=1-float(smooth(560,796,y+92*front))
-        shank=float(smooth(736,897,y-25*front))
-        sock=float(smooth(868,958,y))* (.32+.48*front)
+        hip=1-float(smooth(615,890,y+128*front))
+        shank=float(smooth(770,962,y-18*front))
+        sock=float(smooth(848,958,y))*(.76+.22*front)
         # Share the loin's spine falloff where the upper thigh enters the
         # torso, so the cap stays under the coat when a hind foot lifts.
         spine = hip*(1-float(smooth(580,742,y)))
@@ -453,10 +453,25 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
         if name == 'Torso' or name.startswith('Foreleg'):
             strength = .28 + .72*smooth(.48,1.65,np.abs(u-.5)*TAU)
         if name.startswith('Haunch'):
-            # Keep the embedded hip cap in the shadow of the loin.
+            # Shade the crest gradually as the thigh rounds away from the loin.
             strength = .14 + .86*smooth(.16,.46,v)
         shade = (plane*dark*34 - (1-plane)*(1-dark)*32)*strength
-        return pigment + shade[...,None]*np.array([1,.93,.97])
+        painted = pigment + shade[...,None]*np.array([1,.93,.97])
+        # Carry one charcoal tone across the flank seam. Fade back to the
+        # painted muscle planes away from the crest and the two banks.
+        if name == 'Torso':
+            y = 303+596*v
+            rear = np.minimum(u,1-u)*16
+            flank = smooth(430,522,y)*(1-smooth(849,897,y))
+            blend = flank*smooth(.06,.97,rear)*(1-smooth(3.08,4.10,rear))
+            painted = mix(painted,FLANK_INK,blend)
+        elif name.startswith('Haunch'):
+            phase = (u*12*(1 if name.endswith('R') else -1)+1)%12
+            crest = smooth(.18,.43,v)
+            bank = smooth(.05,2.8,phase)*(1-smooth(6.96,7.95,phase))
+            blend = (1-crest*bank)*(1-smooth(.755,.91,v))
+            painted = mix(painted,FLANK_INK,blend)
+        return painted
 
     tile(name,width,height,paint_volume)
     for j,(a,b) in enumerate(zip(bands[:-1],bands[1:])):
@@ -591,6 +606,26 @@ def loft(name,rows,width,height,sides):
             hollow = math.exp(-((row(s)-648)/66)**2 - ((abs(q)-.53)/.53)**2)
             depth -= 43*axilla + 22*hollow
             x += 6*math.sin(q)**3*math.exp(-((row(s)-472)/86)**2)
+            # Pull the belly inside the folded hind limbs. The back bank
+            # remains wide enough for the tail to exit on the midline.
+            sector=8-round(abs(q)*16/TAU)
+            if 637<=y<=849 and 3<=sector<=6:
+                crease = [(161,154),(153,102),(140,71),(117,36),(105,37),(105,50),(87,62)]
+                widths,depths = zip(*crease)
+                spread = np.interp(y,FLANK_ROWS[2:],widths)
+                setback = np.interp(y,FLANK_ROWS[2:],depths)
+                if sector==3:
+                    x = 343+math.copysign(spread,q)
+                    depth = -setback
+                elif y>637:
+                    x = 343+math.copysign(spread*(1-.15*(sector-3)),q)
+                    depth = -setback+(sector-3)*14
+            if y==849 and sector in (1,2):
+                x = 343+math.copysign(82 if sector==1 else 66,q)
+                depth = -270 if sector==1 else -166
+            if y>849:
+                x = 343+(x-343)*.65
+
         if name.startswith('Foreleg'):
             # Pull the carpus in, then project the dorsal toes. The plantar
             # contact at the lowest row remains at the rigged key target.
@@ -606,33 +641,25 @@ def loft(name,rows,width,height,sides):
             x -= 8*hollow*max(0,medial)*math.sin(q)
             depth -= 6*hollow*max(0,math.cos(q))**2
         if name.startswith('Haunch'):
-            # Give the seated hip depth under the loin, tapering into the hock.
-            depth+=float(np.interp(row(s),[500,620,755,843,910,962],[-20,-18,-6,20,67,91]))
-            depth-=float(np.interp(row(s),[500,620,755,843,910,962],[0,8,42,71,66,0]))*max(0,-math.cos(q))
-            # Bring the stifle forward, draw in behind it, then project
-            # the point of the hock at the rear of the folded lower leg.
-            y = row(s)
-            depth += 34*math.exp(-((y-732)/78)**2)*max(0,math.cos(q))
-            # Shape the outer thigh into a knee and a narrowing lower leg.
+            # Sculpt the visible arc directly, before baking the atlas.
+            # The concealed side of the loop is trimmed at the flank.
             outer = 1 if name.endswith('L') else -1
-            lateral = max(0,outer*math.sin(q))
-            fold = math.exp(-((y-850)/53)**2)
-            x -= outer*(8*fold + 16*math.exp(-((y-586)/68)**2)*abs(math.cos(q)))*lateral**2
-            depth -= 12*math.exp(-((y-594)/64)**2)*max(0,math.cos(q))
-            depth += (29*math.exp(-((y-765)/65)**2)-26*math.exp(-((y-862)/43)**2))*max(0,-math.cos(q))
-            # Sink the proximal cap into the flank. At the other end the
-            # folded shank narrows towards the white sock, revealing the hock.
-            root = 1-float(smooth(524,692,y))
-            back = max(0,-math.cos(q))*(1-float(smooth(577,741,y)))
-            depth += 63*back
-            x -= outer*29*back*lateral
-            # Preserve the seated front outline on the outer meridian.
-            inset=48*(1-float(smooth(528,602,y)))
-            x -= outer*root*(44*(1-lateral)+inset*lateral)
-            x += outer*7*lateral**2*float(smooth(536,616,y))*(1-float(smooth(818,925,y)))
-            hock = float(smooth(778,949,y))
-            depth -= 30*hock*max(0,math.cos(q))
-            x -= outer*6*hock*lateral
+            k = (1-outer*round((q/TAU+.5)*12))%12
+            if round(y) in FLANK_ROWS[1:] and 1<=k<=7:
+                lateral,posterior = THIGH_ARCS[FLANK_ROWS.index(round(y))-1][k-1]
+                x = (336 if outer>0 else 350)+outer*lateral
+                depth = -posterior
+            else:
+                # Turn in below the stifle, then narrow into the white sock.
+                back = max(0,-math.cos(q))
+                hock = float(smooth(778,949,y))
+                depth += np.interp(y,[843,910,962],[20,67,91])
+                depth -= np.interp(y,[843,910,962],[96,66,0])*back
+                depth -= 30*hock*max(0,math.cos(q))
+                lateral = max(0,outer*math.sin(q))
+                x -= outer*6*hock*lateral
+                if y==849 and k in (9,10,11):
+                    x += outer*27
         if name.startswith('HindPaw'):
             depth += 9*float(smooth(884,938,y))*max(0,math.cos(q))
         if name.startswith(('Foreleg','HindPaw')):
@@ -673,14 +700,14 @@ def loft(name,rows,width,height,sides):
         # The first rows are completely inside the hock.
         selected = {y for y in selected if y>=873 and y!=884}
     if name.startswith('Haunch'):
-        selected = {y for y in selected if y>=528 and not 790<y<809} | {753,815,855}
+        selected = set(FLANK_ROWS[1:]) | {869,905,935,954,962}
     if name == 'Torso':
         # Three spans on each side of the socket provide a 12-edge perimeter.
-        selected = {y for y in selected if not 481 <= y <= 642 and y not in (861,888)} | {481,525,581,637}
+        selected = {y for y in selected if y<481 or (y>849 and y not in (861,888))} | {481} | set(FLANK_ROWS)
     if name.startswith('Foreleg'):
         # Spend rings on both sides of the hinge. The toe valleys already
         # have rings on either side of their apex.
-        selected = {y for y in selected if not 662 <= y < 893 and y not in (951,969)} | {662,687,714,754,842}
+        selected = {y for y in selected if not 662 <= y < 893 and y not in (951,969)} | {662,687,714,735,754,801,842,869}
     bands = [(y-low)/(high-low) for y in sorted(selected)]
     return tube(name,bands,sides,at,lambda s,q:weights(name,row(s),q),width,height,
                 lambda u,v:body_color(name,rows,u,v))
@@ -700,7 +727,80 @@ def panel_id(obj, value):
     attr.data.foreach_set('value', np.full(len(attr.data), value, dtype=np.int32))
 
 
-def sew_shoulders():
+# The flank opens between two meridians of the ribcage. Both thighs share
+# these heights with the trunk, then close into separate hocks below the seat.
+FLANK_INK = np.array([40,32,36])
+FLANK_ROWS = (525,581,637,675,695,738,780,812,849)
+
+
+# Curves run from the sacrum around the outer leg to the stifle. The
+# inner bank turns under the ribs and leaves clearance for the elbow.
+# Each (lateral, posterior) pair is in portrait units.
+THIGH_ARCS = [
+    [(129,237),(165,222),(205,212),(236,186),(245,155),(233,124),(211,114)],
+    [(140,281),(201,259),(243,218),(263,166),(251,109),(227,76),(203,98)],
+    [(147,309),(220,289),(264,235),(282,165),(268,78),(221,29),(183,54)],
+    [(151,323),(231,304),(272,244),(292,164),(276,70),(229,6),(180,24)],
+    [(155,343),(244,321),(289,255),(308,161),(292,61),(240,-15),(176,-30)],
+    [(156,351),(251,326),(296,255),(313,157),(296,62),(239,-8),(174,-30)],
+    [(150,356),(248,332),(290,254),(307,151),(287,73),(234,11),(173,-8)],
+    [(143,364),(241,335),(275,254),(295,145),(276,79),(237,33),(182,11)],
+]
+
+
+def skin_flank(torso, rows, holes, side, panel):
+    thigh = bpy.data.objects['Haunch.'+side]
+    handed = 1 if side=='R' else -1
+    start = min(range(len(rows)),key=lambda j:abs(rows[j]-FLANK_ROWS[0]))
+    end = start+len(FLANK_ROWS)-1
+    rib = torso.data.vertices
+    leg = thigh.data.vertices
+
+    def trunk(j,k):
+        return rib[16*j+(handed*k)%16]
+
+    def arc(j,k):
+        # Traverse the visible part of the haunch from the back to the knee.
+        return leg[12*(j-start-1)+(handed*(k-1))%12]
+
+    def skin(obj,v):
+        return {obj.vertex_groups[g.group].name:g.weight for g in v.groups}
+
+    # Open the inner thigh above the hock. Replace both banks of this cut
+    # with the flank edges, including their weights, before welding them.
+    column = 1 if side=='R' else 13
+    holes.update(16*j+k for j in range(start,end) for k in (column,column+1))
+    for j in range(start+1,end+1):
+        for k,meridian in ((0,1),(8,3)):
+            dest,src = arc(j,k),trunk(j,meridian)
+            dest.co = src.co
+            for group in thigh.vertex_groups:
+                group.remove([dest.index])
+            for name,w in skin(torso,src).items():
+                group = thigh.vertex_groups.get(name) or thigh.vertex_groups.new(name=name)
+                group.add([dest.index],w,'REPLACE')
+
+    # Close the crest and the underside with short fans. Their texture lives
+    # above the thigh island in previously unused atlas space.
+    crest = [trunk(start,k) for k in (1,2,3)] + [trunk(end,2)]
+    edge = [arc(start+1,k) for k in range(9)] + [arc(end,k) for k in (8,9,10,11,0)]
+    faces = [(0,4,5),(0,5,6),(0,6,1),(1,6,7),(1,7,8),(1,8,9),
+             (1,9,10),(1,10,2),(2,10,11),(2,11,12)]
+    faces += [(3,i,i+1) for i in range(13,17)]
+    atlas = [(0,.02),(.5,.02),(1,.02),(.5,.12)]
+    atlas += [(k/8,.10) for k in range(9)] + [(k/4,.16) for k in range(5)]
+    uv_faces = [[uv(thigh.name,*atlas[k]) for k in face] for face in faces]
+    bridge = mesh_object('Flank.'+side,[v.co[:] for v in crest+edge],faces,uv_faces,
+                         [skin(torso,v) for v in crest]+[skin(thigh,v) for v in edge])
+    inside = range(7,11) if side=='R' else range(1,5)
+    cut = {12*j+k for j in range(end-start-1) for k in inside}
+    cut.add(len(leg)-12)  # discard the upper end disk
+    trim_mesh(thigh,lambda f:f.index not in cut)
+    panel_id(thigh,panel)
+    panel_id(bridge,panel)
+
+
+def sew_limbs():
     torso = bpy.data.objects['Torso']
     torso_mesh = torso.data
     sides = 16
@@ -808,9 +908,11 @@ def sew_shoulders():
         panel_id(leg,index)
         panel_id(patch,index)
 
+    for index,side in enumerate(('R','L'),3):
+        skin_flank(torso,rows,holes,side,index)
     trim_mesh(torso,lambda f:f.index not in holes)
     panel_id(torso,0)
-    parts = [obj for obj in OBJECTS if obj==torso or obj.name.startswith(('Axilla.','Foreleg.'))]
+    parts = [obj for obj in OBJECTS if obj==torso or obj.name.startswith(('Axilla.','Foreleg.','Haunch.','Flank.'))]
     bpy.ops.object.select_all(action='DESELECT')
     for obj in parts:
         obj.select_set(True)
@@ -820,7 +922,7 @@ def sew_shoulders():
     bm=bmesh.new()
     bm.from_mesh(torso.data)
     bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=.000001)
-    assert all(e.is_manifold for e in bm.edges), "Open shoulder or forearm seam"
+    assert all(e.is_manifold for e in bm.edges), "Open limb seam"
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
     bm.to_mesh(torso.data)
     bm.free()
@@ -833,10 +935,10 @@ def split_runtime_panels(body):
     # contact use named limb panels; preserve identical rim weights and normals.
     normals = {v.co[:]:v.normal[:] for v in body.data.vertices}
     parts = [body]
-    for side in ('R','L'):
+    for name in ('Foreleg.R','Foreleg.L','Haunch.R','Haunch.L'):
         leg = body.copy()
         leg.data = body.data.copy()
-        leg.name = 'Foreleg.'+side
+        leg.name = name
         bpy.context.collection.objects.link(leg)
         parts.append(leg)
     for index,part in enumerate(parts):
@@ -865,7 +967,7 @@ def make_tail():
     # Broader at the sacrum, taper quickly through the turn around the hip.
     surface_path[:6,3] += [12,10,7,4,2,0]
     # Exit the sacrum behind the haunch instead of cutting across it.
-    surface_path[:7,2] -= [6,45,62,56,38,22,11]
+    surface_path[:10,2] -= [6,72,105,126,131,119,95,67,40,16]
     surface_path[:6,1] += [-39,-30,-20,-9,0,2]
     surface_path[10:17,0] -= [1,2,4,5,5,4,2]
     tangents = np.gradient(surface_path, axis=0)
@@ -1305,7 +1407,7 @@ def build():
         loft('Foreleg.'+s,FORE[s],192,216,12)
         loft('Haunch.'+s,HAUNCH[s],160,150,12)
         loft('HindPaw.'+s,FEET[s],170,59,10)
-    forequarters = sew_shoulders()
+    body = sew_limbs()
     make_tail()
     eye_patch('Eye.R',(237,190,327,254))
     eye_patch('Eye.L',(382,190,473,254))
@@ -1338,7 +1440,7 @@ def build():
     bpy.ops.wm.save_as_mainfile(filepath=str(out),compress=True)
     if model_only:
         return
-    split_runtime_panels(forequarters)
+    split_runtime_panels(body)
     bpy.ops.export_scene.gltf(filepath=str(ART/'inkpaw-full.glb'),use_selection=True,
        export_format='GLB',export_animations=False,export_cameras=False,
        export_lights=False,export_yup=True,export_extras=True,export_morph=True,

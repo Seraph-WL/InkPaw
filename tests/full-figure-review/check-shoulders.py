@@ -1,4 +1,4 @@
-"""Check the continuous sculpt and the skin shared by the three runtime panels."""
+"""Check the continuous sculpt and the skin shared by all five runtime panels."""
 from pathlib import Path
 import bpy
 import bmesh
@@ -19,10 +19,10 @@ while pending:
         if other not in seen:
             seen.add(other)
             pending.append(other)
-assert len(seen) == len(bm.verts), 'A forelimb is a separate island inside the body'
+assert len(seen) == len(bm.verts), 'A limb is a separate island inside the body'
 bm.free()
 for side in ('L','R'):
-    for prefix in ('Scapula','ForeUpper','ForeLower','ForePaw'):
+    for prefix in ('Scapula','ForeUpper','ForeLower','ForePaw','HindUpper','HindLower'):
         group = body.vertex_groups[prefix+'.'+side].index
         assert any(g.group == group and g.weight > .25 for v in body.data.vertices for g in v.groups)
 assert max(len(v.groups) for v in body.data.vertices) <= 4
@@ -43,10 +43,10 @@ def samples(name):
     return out
 
 ribs = samples('Torso')
-for side in ('R','L'):
-    limb = samples('Foreleg.'+side)
+for name, expected in (('Foreleg.R',12),('Foreleg.L',12),('Haunch.R',20),('Haunch.L',20)):
+    limb = samples(name)
     rim = ribs.keys() & limb.keys()
-    assert len(rim) == 12, (side, len(rim))
+    assert len(rim) == expected, (name, len(rim))
     errors = []
     for position in rim:
         weights,normal = ribs[position][0]
@@ -54,5 +54,5 @@ for side in ('R','L'):
             assert weights.keys() == other.keys()
             assert all(abs(other[k]-w)<1e-6 for k,w in weights.items())
             errors.append(np.linalg.norm(normal-other_normal))
-    assert max(errors)<.001, (side, max(errors))
-    print(f'{side}: {len(rim)} shared positions, identical weights, max normal error {max(errors):.6f}')
+    assert max(errors)<.001, (name, max(errors))
+    print(f'{name}: {len(rim)} shared positions, identical weights, max normal error {max(errors):.6f}')
