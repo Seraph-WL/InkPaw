@@ -173,6 +173,102 @@
       m.position.set(0,0,0);m.scale.set(1,1,1);m.rotation.set(0,0,0);pos.needsUpdate=true;m.geometry.computeBoundingSphere();
     }
   }
+  // A level, world-space serving on the keyboard. Only the food and the
+  // tongue move. Meshes are built on first use and shared across meals.
+  // The desk debit and the first contact share the same pose time.
+  const firstBite=.68;
+  function tableware(parent){
+    const tray=group(), dishes=new Map(), up=V(0,1,0),tip=V(),toward=V();
+    const ripple=ring(parent,'#e6ffff',0,0,0,.067,.006);
+    const tongue=oval(parent,'#f5979a',0,0,0,.027,.01,.021);
+    tongue.material.transparent=true;
+    parent.add(tray);
+    function prepare(kind){
+      const bowl=group(), bites=[];
+      const wet=kind==='mousse',water=kind==='water';
+      const mat=disk(bowl,wet?'#804139':'#284843',.009,.248,.25,.015);
+      mat.scale.z=.93;
+      ring(bowl,'#e6c686',0,.018,0,.225,.004).scale.z=.93;
+      const dark=wet?'#a74938':'#255c55',light=wet?'#e77f64':'#76bca7';
+      disk(bowl,dark,.025,.178,.151,.042);
+      part(bowl,new THREE.CylinderGeometry(.207,.176,.078,36,1,true),light,0,.069,0);
+      disk(bowl,'#ffe4bd',.059,.187,.179,.009);
+      ring(bowl,'#fff1d0',0,.109,0,.193,.016);
+      ring(bowl,dark,0,.098,0,.204,.006);
+      const surface=disk(bowl,water?'#75cde4':wet?'#c36c53':'#ad7546',.105,.18,.18,.009);
+      if(water){
+        line(surface,'#e2fbff',[[-.124,.006,.067],[-.086,.006,.104],[-.038,.006,.122]],.008);
+      }else if(wet){
+        for(let i=-1;i<=1;i++){
+          const swirl=group();bowl.add(swirl);swirl.position.set(i*.094,.11,i?.022:-.034);
+          oval(swirl,'#ffa085',0,.014,0,.073,.047,.101);
+          line(swirl,'#ffdbc1',[[-.035,.052,.025],[0,.061,.02],[.035,.05,.008]],.006);
+          bites.push(swirl);
+        }
+      }else{
+        for(let i=0;i<6;i++){
+          const a=i*2.4,r=.05+.017*i;
+          const piece=group();bowl.add(piece);piece.position.set(r*Math.cos(a),.119,r*Math.sin(a));
+          if(kind==='grain')oval(piece,'#e7a45a',0,0,0,.108,.086,.092);
+          else fishBiscuit(piece,0,0,0,a);
+          piece.scale.setScalar(.36);
+          bites.push(piece);
+        }
+      }
+      bowl.position.y=-.095;
+      return {bowl,bites,surface};
+    }
+    const forward=V(0,0,1);
+    function serve(kind,age,strength,lap,lip,progress){
+      const fish=kind==='fish',water=kind==='water';
+      if(!dishes.has(kind)){
+        if(fish){
+          const bowl=group();
+          fishBiscuit(bowl,0,0,0,0);
+          bowl.rotation.x=Math.PI/2;
+          dishes.set(kind,{bowl,bites:[]});
+        }else dishes.set(kind,prepare(kind));
+      }
+      const {bowl,bites,surface}=dishes.get(kind);
+      if(bowl.parent!==tray){tray.clear();tray.add(bowl);}
+      parent.userData.kind=kind;
+      tray.scale.setScalar(Math.max(.001,K.smooth(0,.45,strength)));
+      parent.userData.remaining=1-progress;
+      if(fish){
+        const pickup=K.smooth(.2,.76,age);
+        parent.rotation.z=pickup*(.86+.10*lap);
+        bowl.position.set(lip.x-.10,lip.y,.04).applyAxisAngle(forward,-parent.rotation.z).multiplyScalar(pickup);
+        bowl.scale.setScalar(1.55*(1-.88*progress));
+      }else{
+        surface.position.y=.105-(water?.016:.035)*progress;
+        if(!water)surface.visible=progress<1;
+        for(let i=0;i<bites.length;i++){
+          const left=1-K.smooth(i,i+1,progress*bites.length),portion=bites[i];
+          portion.visible=left>.005;
+          if(kind==='mousse')portion.scale.set(1,left,1);
+          else portion.scale.setScalar(.36*left);
+        }
+      }
+      ripple.visible=water && age>.35 && lap>.05;
+      tongue.visible=(water||kind==='mousse') && lap>.05 && age>.35;
+      if(tongue.visible){
+        const height=surface.position.y-.09;
+        tip.set(lip.x,height,lip.z+.072);
+        ripple.position.copy(tip);ripple.scale.setScalar(.48+1.15*(1-lap));
+        toward.subVectors(tip,lip).multiplyScalar(lap);
+        tongue.position.copy(lip).addScaledVector(toward,.5);
+        tongue.scale.y=toward.length()*.5+.008;
+        tongue.quaternion.setFromUnitVectors(up,toward.normalize());
+        tongue.material.opacity=Math.min(1,lap*1.45);
+      }
+    }
+    function dispose(){
+      const free=m=>{m.geometry?.dispose();m.material?.dispose();};
+      for(const {bowl} of dishes.values())bowl.traverse(free);
+      free(tongue);free(ripple);
+    }
+    return {serve,dispose};
+  }
   const builders={chickenKibble,tennisBall,kibble,mousse,teaser,yarn,moss,lamp,apron:g=>garment(g,false),sailor:g=>garment(g,true)};
   function model(id) {
     if(!Object.hasOwn(builders,id))return null;
@@ -268,7 +364,17 @@
   function fitWear(){
     arrange();
     if(outfit){
-      outfitAnchor.children[0].visible=true;
+      const cloth=outfitAnchor.children[0],solid=K.cat.art.id==='inkpaw';
+      cloth.visible=true;
+      if(cloth.userData.solid!==solid){
+        cloth.userData.solid=solid;
+        cloth.traverse(m=>{
+          if(!m.material)return;
+          m.material.depthTest=solid;m.material.depthWrite=solid;
+          m.material.transparent=!solid;
+          m.material.needsUpdate=true;
+        });
+      }
       if(K.cat.art.fitGarment(outfitAnchor))return;
       K.cat.frameAt(.76,frame);
       K.cat.attach(chest,outfitAnchor.position);
@@ -283,17 +389,68 @@
   }
   const base=V(),focus=V(),swat=V(),localContact=V(),lever=V();
   const playPose={gather:0,reach:0};
-  let playing=false,watching=false;
+  let playing=false,watching=false,solo=false;
+  const guideOffset=V(),pointer=V(),pad=V(),contact=V();
+  let swing=-1,touchedAt=null,catchCount=0;
+  function guide(dx,dy){
+    if(active!=='teaser')return;
+    pointer.x=K.clamp(pointer.x+.0015*dx,-.08,.13);
+    pointer.y=K.clamp(pointer.y-.0015*dy,-.085,.13);
+  }
+  // A short feint, a higher pounce, then a slow last catch. Recoil begins
+  // only after the solved toe actually arrives at the edge of the toy.
+  function chase(age,dt,fade){
+    const feather=active==='teaser',size=feather?.64:.37;
+    const cycle=age<1.5?0:age<2.75?1:2;
+    const elapsed=age-[0,1.5,2.75][cycle];
+    const phase=elapsed/[1.5,1.25,1.45][cycle];
+    if(swing!==cycle){swing=cycle;touchedAt=null;}
+    guideOffset.lerp(pointer,K.approach(9,dt));
+    pointer.multiplyScalar(Math.exp(-dt*1.25));
+    const gather=K.smooth(.10,.30,phase)*(1-K.smooth(.31,.48,phase));
+    const bat=K.smooth(.25,.48,phase)*(1-K.smooth(.61,.89,phase))*fade;
+    playPose.gather=gather*fade;playPose.reach=bat;
+    const hover=Math.sin(5*age);
+    const since=touchedAt===null?0:Math.max(0,age-touchedAt);
+    const bounce=K.smooth(0,.25,since)*(1-K.smooth(.73,.99,phase));
+    const lift=cycle===1?.18:0;
+    if(feather){
+      focus.set(base.x+.38+.06*hover+guideOffset.x+.155*bounce,
+        .54+.09*Math.cos(age*4)+lift*Math.sin(Math.PI*phase)+guideOffset.y+.12*bounce,.40);
+      useAnchor.rotation.set(0,Math.PI+.12,-.63+.25*hover+.22*bounce);
+      localContact.set(.54,.51,.06);
+      contact.copy(focus);contact.z-=.074;
+    }else{
+      // Keep the ball on the desk behind the keyboard, rolling about its
+      // centre and losing speed before the next approach.
+      const radius=.40*size;
+      focus.set(base.x+.43+.27*bounce,K.keyboard.group.position.y+radius,.025);
+      useAnchor.rotation.set(0,0,0);
+      localContact.set(active==='yarn'?-.10:0,.39,0);
+      useAnchor.children[0].children[0].rotation.z=-.42-.27*bounce/radius;
+      contact.copy(focus);contact.x-=.113;contact.y+=.107;contact.z+=.054;
+    }
+    useAnchor.scale.setScalar(Math.max(.001,size*fade));
+    lever.copy(localContact).multiplyScalar(useAnchor.scale.x).applyQuaternion(useAnchor.quaternion);
+    useAnchor.position.copy(focus).sub(lever);
+    swat.lerpVectors(base,contact,bat);
+    swat.y+=.14*Math.sin(Math.PI*bat)+.035*gather;
+    if(touchedAt===null && bat>.82 && K.cat.art.playPad('R',pad) && pad.distanceTo(contact)<.065){
+      touchedAt=age;catchCount++;
+    }
+    playing=watching=true;
+  }
   function clearUse(){
     if(!active)return;
-    active='';start=null;playing=watching=false;replace(useAnchor,'');
+    active='';start=null;playing=watching=solo=false;replace(useAnchor,'');
   }
-  function step(t){
+  function step(t,dt){
     if(!active)return;
     if(start===null){
       if(K.cat.lying.amount>.06){useAnchor.visible=false;return;}
       start=t;useAnchor.visible=true;
-      if(!K.cat.art.playPad('R',base)){
+      if(K.cat.art.id==='inkpaw')K.cat.art.seatedPad('R',base);
+      else if(!K.cat.art.playPad('R',base)){
         const arm=K.cat.arms[1];
         K.cat.attach(arm.shoulderLocal,base);base.x+=.09;base.z=.40;
       }
@@ -303,6 +460,7 @@
     const teaser=active==='teaser',toy=teaser||active==='yarn'||active==='tennisBall';
     const size=teaser?.57:toy?.38:.39;
     const fade=K.smooth(0,.24,age)*(1-K.smooth(3.84,4.2,age));
+    if(toy && K.cat.art.id==='inkpaw')return chase(age,dt,fade);
     useAnchor.scale.setScalar(Math.max(.001,size*fade));
     if(!toy){
       K.cat.art.mouthPosition(focus)||K.cat.head.getWorldPosition(focus);
@@ -327,10 +485,19 @@
     swat.lerpVectors(base,focus,bat);swat.y+=.12*Math.sin(Math.PI*bat);
     playing=true;watching=true;
   }
-  K.shopItems={model,step,fitWear,outfitAnchor,
-    clearUse,get gaze(){return watching?focus:null;},get swat(){return playing?swat:null;},get playPose(){return playing?playPose:null;},
+  K.shopItems={firstBite,tableware,model,step,fitWear,outfitAnchor,
+    clearUse,guide,get playing(){return !!active && K.cat.art.id==='inkpaw';},
+    get catchCount(){return catchCount;},get gaze(){return watching?focus:null;},get swat(){return playing?swat:null;},get playPose(){return playing?playPose:null;},
     wear(id){const next=['apron','sailor'].includes(id)?id:'';if(next!==outfit){outfit=next;replace(outfitAnchor,next);}},
     decor(id){const next=['moss','lamp'].includes(id)?id:'';if(next!==decor){decor=next;replace(deskAnchor,next);}},
-    use(id){if(!['kibble','mousse','teaser','yarn','chickenKibble','tennisBall'].includes(id))return;playing=watching=false;active=id;start=null;replace(useAnchor,id);},
+    get solo(){return solo;},
+    use(id,independent=false){
+      if(!['kibble','mousse','teaser','yarn','chickenKibble','tennisBall'].includes(id))return;
+      playing=watching=false;active=id;solo=independent;start=null;replace(useAnchor,id);
+      swing=-1;touchedAt=null;catchCount=0;
+      pointer.setScalar(0);guideOffset.setScalar(0);
+      useAnchor.visible=K.cat.art.id!=='inkpaw';
+      instance(id).traverse(m=>{if(m.material)m.material.depthTest=K.cat.art.id==='inkpaw';});
+    },
   };
 })();

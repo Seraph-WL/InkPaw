@@ -95,6 +95,7 @@
     if(!beats.length||gap<0||gap>.42){beats.length=0;S.fastSince=null;}
     while(beats.length&&at-beats[0]>2.1)beats.shift();
     beats.push(at);
+    if(cat.art.id==='inkpaw' && beats.length>=8)encounters.answer(t,'inkpawListen');
     const span=at-beats[0];
     if(beats.length>=TUNING.mashKeys&&at-beats[beats.length-TUNING.mashKeys]<.105&&at-S.lastMash>.65){
       S.lastMash=at;poke(.12,t,'mash');
@@ -227,6 +228,60 @@
     if(S.scene)endScene(t,true);
     speak(reason,reason==='woken'?1.6:3.4);
   }
+  // Real desk requests own the paws until deliberate input takes over.
+  // A pre-bite interruption keeps one pending portion, never a queue of purchases.
+  let serving=null;
+  const atTable=()=>S.scene?.served || K.shopItems?.playing;
+  function cancelServing(){
+    const reserved=serving?.consume;
+    serving=null;
+    if(S.scene?.served)endScene(now(),true);
+    if(reserved)life.onShopChange?.();
+  }
+  function serve(t){
+    stopTurn();wake(t);endPlay();
+    S.yawn=null;S.yawnAt=S.stretchUntil=0;
+    S.mouseInterrupted=true;S.curiousUntil=-1;
+    const {id}=serving;
+    if(id==='teaser'||id==='yarn'||id==='tennisBall'){
+      K.shopItems.use(id);
+      S.busyUntil=S.nextAct=t+5;
+      serving=null;
+    }else{
+      startScene(id==='water'?'drink':'snack',t,{food:id,served:true});
+    }
+    S.nextChatter=Math.max(S.nextChatter,t+20);
+  }
+  function canServe(t){
+    return !S.petting && !S.nag && !S.cross && !shot && !S.mouseDown && !S.boardSlam &&
+      !paws.L.down && !paws.R.down && !cat.art.pending && cat.art.mesh && !K.gamepad.active(t);
+  }
+  K.requestCare=(id,consume=null)=>{
+    if(K.shopItems.solo)K.shopItems.clearUse();
+    if(serving || atTable() || S.hidden || shot || S.nag || S.boardSlam || !cat.art.mesh ||
+       !['kibble','chickenKibble','mousse','water','teaser','yarn','tennisBall'].includes(id))return false;
+    const t=now();
+    serving={id,consume,expires:t+18};
+    if(canServe(t))serve(t);
+    else S.busyUntil=Math.max(S.busyUntil,t+1);
+    return true;
+  };
+  function advanceCare(t){
+    if(!serving)return;
+    if(S.hidden || cat.art.id!=='inkpaw' || t>=serving.expires){
+      cancelServing();
+      return;
+    }
+    if(!S.scene?.served){
+      if(t-S.lastInput>1.25 && canServe(t))serve(t);
+      return;
+    }
+    if(S.scene.readyAt==null || t-S.scene.readyAt<K.shopItems.firstBite)return;
+    const {consume}=serving;
+    serving=null;
+    if(consume && !consume()){endScene(t,true);life.onShopChange?.();return;}
+    S.scene.tasted=true;
+  }
   K.reactToItem=action=>{
     if(typeof action!=='string')return;
     const kind=action.split(':',1)[0];
@@ -266,6 +321,9 @@
   function endScene(t, interrupted = false) {
     const previous=S.scene;
     S.scene=null;
+    if(previous?.served && !interrupted && previous.tasted){
+      encounters.afterMeal(t,previous.kind);
+    }
     if (previous?.kind==='push') cupPlay.end(previous,t,interrupted);
     if (previous?.kind==='nudge') encounters.cancelNudge();
   }
@@ -297,7 +355,8 @@
   }
   function update(t, dt, demoActive=false) {
     K.turnPose.restore();
-    K.shopItems?.step(t);
+    advanceCare(t);
+    K.shopItems?.step(t,dt);
     const {idle,pet} = rhythm.sleepAndTouch(t,dt);
     // A wake-up move gets the same grip window as a seated move. Begin
     // that window once the cat's rising pose has released its planted paws.
@@ -325,7 +384,7 @@
     const night = rhythm.bedtime(t);
     rhythm.clock(t);
     const quiet = S.pomo && S.pomo.phase === 'focus';
-    if(!K.deskPreview && !shot && !S.hidden && opts.persist && !quiet && !S.asleep &&
+    if(!K.deskPreview && !shot && !S.hidden && opts.persist && !quiet && !S.asleep && !atTable() &&
       !S.cross && !pet && !bubble && !S.nag && !S.scene && t>=S.nextChatter){
       speak(t-S.lastKey<4?'typing':'idle',3.2);
       S.nextChatter=t+48+Math.random()*38;
@@ -341,7 +400,7 @@
     const hs = screen(cat.head.getWorldPosition(tmp2),V());
     social.affection(t,dt,pet,level,hs,sulking);
 
-    const friendNear = encounters.step(t,{hs,pet,curiousNow,quiet:quiet||demoActive,sulking,usingPad});
+    const friendNear = encounters.step(t,{hs,pet,curiousNow,quiet:quiet||demoActive||!!serving||!!K.shopItems?.playing,sulking,usingPad});
     sc=S.scene;
     const act=S.act, actU=act ? (t-act.t0)/act.dur : 0;
     const envelope=(activity,phase,attack,release)=>activity ? smooth(0,attack,phase)*(1-smooth(release,1,phase)) : 0;
@@ -645,7 +704,9 @@
     },
     visible(show) {
       S.hidden=!show;
-      if(!show){stopTurn();clearWhenHidden();this.releaseInputs();sound.purr(0,0);discardHints();renderer.renderLists.dispose();if(!shot){clearTimeout(delay);cancelAnimationFrame(raf);delay=raf=0;}}
+      if(!show){
+        cancelServing();K.shopItems?.clearUse();
+        stopTurn();clearWhenHidden();this.releaseInputs();sound.purr(0,0);discardHints();renderer.renderLists.dispose();if(!shot){clearTimeout(delay);cancelAnimationFrame(raf);delay=raf=0;}}
       else {restoreBacking();last=now();S.busyUntil=last+.5;requestNextFrame();}
     },
     key(code,down,capturedMs) {
@@ -657,6 +718,13 @@
       if(shot||(S.hidden&&!(performance.now()<S.obsUntil)))return;
       const t = now();
       if (Math.abs(dx) + Math.abs(dy) < 0.5) return;
+      if(K.shopItems?.solo)K.shopItems.clearUse();
+      if(cat.art.id==='inkpaw' && !S.mouseDown && (atTable() || serving)){
+        // Moving away from the shop doesn't dismiss a bowl. Small mouse
+        // movements guide the feather; a button press returns to desk work.
+        K.shopItems.guide(dx,dy);
+        return;
+      }
       S.lastMouse = t;S.mouseReleased=false;S.mouseInterrupted=false;
       // Distance travelled, for the pointer speed that makes the cat curious.
       S.moves.push([t, Math.hypot(dx, dy)]);
@@ -668,6 +736,7 @@
     wheel(direction=1) {
       if(shot || !direction || (S.hidden && !(performance.now()<S.obsUntil)))return;
       const t=now();
+      if(cat.art.id==='inkpaw')K.shopItems.clearUse();
       if(opts.role!=='keys'){mouseProp.scroll(direction);K.deskOrnament.wheel(direction);S.lastMouse=t;S.mouseReleased=false;S.mouseInterrupted=false;}
       noteInput('mouse');wake(t,true);
     },
@@ -682,7 +751,8 @@
       if(opts.role!=='keys')mouseProp.button(down,button);
       if(down && opts.role!=='keys')K.deskOrnament.click();
       if(down)noteInput('mouseButton');
-      wake(t,down);
+      if(down || !atTable() && !serving)wake(t,down);
+      else S.mouseInterrupted=true;
     },
     // Canvas CSS pixels; may lie outside the canvas so the eyes keep following the pointer.
     cursor(x,y) {
@@ -699,6 +769,7 @@
       S.petting=!!pressed;
       if (!pressed) {
         const stroked=S.petStart>=0 && t-S.petStart>=.55;
+        if(stroked && cat.art.id==='inkpaw' && !S.petRefused && !S.cross)encounters.answer(t,'slowBlink');
         if(stroked && !S.petRefused && !S.cross && !K.deskPreview && opts.persist && !bubble && !S.pomo && t>=(S.nextPetLine||0)){
           speak('pet',2.35);
           S.nextPetLine=t+30;
@@ -756,6 +827,9 @@
         }
         keyboard.setKit(opts.deskKit);K.setClockImage(opts.deskKit.clockImage);
       }
+      if('coat' in o && o.coat!==cat.art.id && (cat.art.id==='inkpaw'||o.coat==='inkpaw')){
+        cancelServing();K.shopItems?.clearUse();
+      }
       cat.setLook(Object.fromEntries(Object.entries(o).filter(([k]) => k in cat.look)));
       keyboard.group.visible = opts.role !== 'mouse';
       if(oldSpecies!==cat.species&&!S.scene&&!S.act&&!S.lying&&!S.petting){
@@ -771,7 +845,7 @@
       else if (!wasPomo) S.pomo={until:Date.now()+60000*TUNING.pomoFocus,phase:'focus'};
       applyOutfit();
       if (oldWardrobe!==opts.wardrobe && opts.persist) api.wardrobe('refresh');
-      S.busyUntil=now()+1;
+      S.busyUntil=Math.max(S.busyUntil,now()+1);
     },
     memory(snapshot) {
       const profile=life.load(snapshot),elapsedHours=(Date.now()-profile.lastSeen)/3600000;
@@ -787,6 +861,7 @@
       const state=life.shop(action,opts.wardrobe);
       if(state){
         if(action.startsWith('buy:'))applyOutfit();
+        if(serving?.consume)state.serving=serving.id;
         post({shopState:state});
       }
     },
@@ -863,11 +938,16 @@
       const run=Object.hasOwn(TESTS,name) && TESTS[name];
       if(run){stopTurn();run(t);S.busyUntil=Math.max(S.busyUntil,t+3);}
     },
-    sleepNow() { stopTurn();if(cat.art.gestureDuration?.(S.act?.kind))S.act=null;if(S.scene)endScene(now(),true);S.sleepPose='loaf';S.asleep = true; S.lastInput = now() - opts.sleepAfter; },
+    sleepNow() {
+      cancelServing();K.shopItems?.clearUse();stopTurn();
+      if(cat.art.gestureDuration?.(S.act?.kind))S.act=null;
+      if(S.scene)endScene(now(),true);
+      S.sleepPose='loaf';S.asleep=true;S.lastInput=now()-opts.sleepAfter;
+    },
     annoyNow() { TESTS.annoy(now()); },
     curiousNow(seconds = 3) { const t = now(); S.curiousUntil = t + seconds; S.busyUntil = t + seconds + 1; wake(t); },
     reset() {
-      K.shopItems?.clearUse();
+      cancelServing();S.dressAt=null;K.shopItems?.clearUse();
       mouseProp.resetTravel();
       S.mouseDown = false; S.lastMouse = -100; S.mouseReleased = false; S.lastUserKey = -100; S.lastKey = -100; S.petting = false; S.kneadDemo=false; S.petUntil = 0;
       stopTurn();
@@ -896,7 +976,13 @@
     const chosen=life.resolveWardrobe(opts.wardrobe,opts.wardrobeOwned);
     const selection=chosen && chosen!=='auto' ? chosen : opts.outfit;
     const kind=selection==='none' ? null : selection || (opts.festival ? life.festival() : null);
-    if (cat.outfit.kind !== kind) cat.setOutfit(kind);
+    if (cat.outfit.kind !== kind) {
+      cat.setOutfit(kind);
+      if(cat.art.id==='inkpaw' && cat.art.mesh && !S.asleep && !S.lying && !atTable()){
+        const t=now();
+        S.dressAt=t;S.nextAct=Math.max(S.nextAct,t+1.35);S.busyUntil=Math.max(S.busyUntil,t+1.35);
+      }
+    }
     K.shopItems?.wear(kind);
   }
   if (K.deskPreview) {
@@ -917,6 +1003,12 @@
       reaction(name,id) {
         if((typeof name==='string' && name.startsWith('inkpaw'))||Object.hasOwn(TESTS,name) && name!=='voice')api.test(name);
         if((name==='feed'||name==='play') && typeof id==='string'){
+          if(cat.art.id==='inkpaw' && cat.art.mesh){
+            // Identical choreography in both windows. A trial has no
+            // inventory callback and cannot consume a purchased portion.
+            K.requestCare(id);
+            return;
+          }
           K.reactToItem((name==='feed'?'food':'play')+':'+id);
           if(name!=='feed'||!hasFloorPose())K.shopItems?.use(id);
         }

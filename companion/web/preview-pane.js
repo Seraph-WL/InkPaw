@@ -317,6 +317,7 @@
   for (const button of actions) button.addEventListener('click',() => showDemo(button.dataset.previewAction));
   document.addEventListener('inkpaw-shop-demo', event => {
     const item = event.detail;
+    if(item?.action==='drink')showDemo('drink');
     if (item && ['feed','play'].includes(item.action) && typeof item.id === 'string') showDemo(item);
   });
   narrow.addEventListener('change',manage);

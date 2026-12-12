@@ -11,6 +11,28 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
   ];
   let floorIndex = 0, floorReady = 0, reply = null, keyContact = null;
 
+  // Follow a real event once. A later input invalidates the invitation, so
+  // finishing a meal never forces a wash in the middle of a new key stroke.
+  const nextReply=new Map();
+  let invitation=null, lastFidget='', nextBall=0;
+  function afterMeal(t,kind){
+    floorReady=t+55;
+    invitation={kind:kind==='snack'?'groom':'slowBlink',at:t+1.15,since:t,until:t+5};
+  }
+  function answer(t,kind){
+    if(t>=(nextReply.get(kind)||0) || invitation?.kind===kind){
+      invitation={kind,at:t+2.65,since:t,until:t+5.5};
+      nextReply.set(kind,t+22);
+    }
+  }
+  function perform(kind,t){
+    const dur=K.cat.art.gestureDuration?.(kind) || fidgets.find(item=>item[0]===kind)?.[1];
+    if(!dur)return;
+    state.act={kind,t0:t,dur,side:Math.random()<.5?-1:1};
+    state.nextAct=t+dur+3.6+Math.random()*3;
+    state.busyUntil=Math.max(state.busyUntil,t+dur+.5);
+    lastFidget=kind;
+  }
   function blink(t, announce) {
     state.act = {kind:'slowBlink', t0:t, side:1, dur:1.6};
     if (announce) post({friend:'blink'});
@@ -88,11 +110,22 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
     const reserved = hasCup && remaining > wait + 12;
     if (reserved && wait === 0) return 'push';
     if (reserved && wait <= floorTime.sidelying) return null;
+    // Only a ball can be played with alone. Leave enough time to put
+    // it down before a scheduled visit, and never take food from storage.
+    if(K.cat.art.id==='inkpaw' && options.persist && idle>=24 && remaining>8 &&
+       t>=nextBall && K.life.mem.wardrobe.owned.includes('yarn'))return 'ball';
     if (t >= floorReady && idle >= 12 && remaining > 10 && hasFloorPose()) return 'floor';
     return null;
   }
   function fidget(t, idle) {
     const canYawn = idle > 40;
+    if(!K.deskPreview && K.cat.art.id==='inkpaw' && Math.random()<.42){
+      const choices=['inkpawListen','inkpawLook','inkpawTail'];
+      if(idle>8 && options.role!=='mouse')choices.push('inkpawLift');
+      const available=choices.filter(id=>id!==lastFidget);
+      perform(available[Math.floor(Math.random()*available.length)],t);
+      return;
+    }
     let ticket = Math.random() * (7 + Number(canYawn));
     for (const [kind, duration, weight] of fidgets) {
       ticket -= weight;
@@ -110,6 +143,16 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
     if (state.act && t >= state.act.t0 + state.act.dur) state.act = null;
     if (state.scene || quiet || state.nag || state.asleep || state.turnAt != null) return near;
 
+    if(!K.deskPreview && K.cat.art.id==='inkpaw'){
+      if(usingPad || state.lying || state.yawn || state.mouseDown || paws.L.down || paws.R.down)return near;
+      if(invitation && (state.lastInput>invitation.since || t>invitation.until))invitation=null;
+      if(invitation && t<invitation.at)return near;
+      if(invitation && t>=invitation.at && !pet && !state.cross && !state.act){
+        perform(invitation.kind,t);
+        invitation=null;
+        return near;
+      }
+    }
     const attentionGap = TUNING.needyAfter * 60;
     if (attentionGap > 0 && t >= state.nextNudge && options.role !== 'mouse' &&
         t - state.lastMouse < 5 && t - state.keysQuietSince > attentionGap) {
@@ -128,6 +171,12 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
       case 'push':
         startScene('push', t);
         break;
+      case 'ball':
+        K.shopItems.use('yarn',true);
+        nextBall=t+180;
+        state.nextAct=t+9;
+        state.busyUntil=t+4.5;
+        break;
       case 'floor':
         startScene(floorVisits[floorIndex], t);
         floorIndex = (floorIndex + 1) % floorVisits.length;
@@ -144,9 +193,10 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
   }
   function reset() {
     releaseContact();
+    invitation=null;lastFidget='';nextReply.clear();nextBall=0;
     floorIndex = 0;
     floorReady = 0;
     reply = null;
   }
-  return {step, receive, reset, cancelNudge:releaseContact};
+  return {step, receive, reset, afterMeal, answer, cancelNudge:releaseContact};
 };

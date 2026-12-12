@@ -240,7 +240,10 @@
       const [verb, id, revision, ...extra] = typeof action === 'string' ? action.split(':') : [];
       const item = [...goods, ...food].find(entry => entry.id === id);
       const stock = wallet.food[id];
-      if (loaded && item && !extra.length) {
+      if (loaded && action==='water' && K.cat?.art?.id==='inkpaw') {
+        if(K.requestCare('water'))outcome={verb:'water',id:'water'};
+        else notice='等它忙完再试试。';
+      } else if (loaded && item && !extra.length) {
         const owns = wallet.owned.includes(id);
         if (verb === 'buy' && item.cost && (stock ? revision === String(stock.bought) : !owns && revision === undefined)) {
           if (balance() < item.cost) notice = '余额不足。';
@@ -252,11 +255,26 @@
           }
         } else if (verb === 'use' && (stock ? stock.bought > stock.used && revision === String(stock.used)
           : item.category === 'toy' && owns && revision === undefined)) {
-          if (stock) { stock.used++; this.tick(true); }
-          if(stock && K.cat?.art?.hasFloorPose)K.shopItems?.clearUse();
-          else K.shopItems?.use(id);
-          K.reactToItem?.((stock ? 'food:' : 'play:') + id);
-          outcome = { verb, id };
+          if(K.cat?.art?.id==='inkpaw'){
+            // Reserve only in this session. Revalidate the wallet at the first
+            // bite so interrupted serving, import or exit cannot lose a portion.
+            const consume=stock?()=>{
+              const current=mem.wardrobe.food[id];
+              if(!persist || current!==stock || String(current.used)!==revision || current.used>=current.bought)return false;
+              current.used++;
+              this.tick(true);
+              this.onShopChange?.();
+              return true;
+            }:null;
+            if(K.requestCare(id,consume))outcome={verb,id,serving:!!stock};
+            else notice='等它忙完再试试。';
+          }else{
+            if (stock) { stock.used++; this.tick(true); }
+            if(stock && K.cat?.art?.hasFloorPose)K.shopItems?.clearUse();
+            else K.shopItems?.use(id);
+            K.reactToItem?.((stock ? 'food:' : 'play:') + id);
+            outcome = { verb, id };
+          }
         } else if ((verb === 'place' || verb === 'clear') && owns && item.category === 'decor' && revision === undefined) {
           const target = verb === 'place' ? id : '';
           if (wallet.decor !== target && (verb === 'place' || wallet.decor === id)) {

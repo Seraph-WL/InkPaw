@@ -31,7 +31,7 @@
 .shop-rewards .row span,.shop-rewards p {color:var(--muted);font-size:11px;}
 .shop-rewards p {margin:8px 0}
 .shop-head {margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:10px}
-.shop-page .shop-inventory {padding:4px 10px;border-radius:7px;background:var(--card);font-size:12px;color:var(--accent);}
+.shop-page .shop-water, .shop-page .shop-inventory {padding:4px 10px;border-radius:7px;background:var(--card);font-size:12px;color:var(--accent);}
 .shop-inventory[aria-pressed="true"],.shop-filters button[aria-pressed="true"],.shop-basics button[aria-pressed="true"] {
   border-color:var(--accent);background:var(--accent);color:var(--on-accent);
 }

@@ -153,6 +153,19 @@ const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).h
     await visiblePixels('mealProp');
     assert.equal((await ledger()).supplies.find(it=>it.id==='chickenKibble').quantity,0);
     assert.equal((await ledger()).balance,13);
+    // Forward the unsolicited first-bite notification as App.swift does.
+    const bitten=await scene.evaluate(()=>lastShop);
+    assert(!bitten.serving && bitten.supplies.find(item=>item.id==='chickenKibble').quantity===0);
+    await settings.evaluate(s=>showWardrobe(s),bitten);
+    await scene.evaluate(()=>cat.step(5));
+    await settings.locator('.shop-water').click();
+    await scene.waitForFunction(()=>cat.state.scene?.kind==='drink' && cat.state.scene.served);
+    assert(await scene.evaluate(()=>{
+      cat.step(2.2);
+      const meal=K.scene.getObjectByName('mealProp');
+      return meal?.visible && meal.userData.kind==='water';
+    }));
+    assert.equal((await ledger()).balance,13);
     await inventory.click();
     await settings.evaluate(()=>applyPrefs({coat:'deepseekChan'}));
     assert.equal(await wallet.innerText(),'贝壳');

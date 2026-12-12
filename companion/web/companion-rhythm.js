@@ -13,7 +13,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
     const idle = t - state.lastInput, wall = Date.now();
     const timeAway = clamp((wall-state.lastWall) / 1000, 0, 5);
     state.lastWall = wall;
-    const free = !state.petting && !state.nag && !state.scene?.floor && state.scene?.kind !== 'push';
+    const free = !K.shopItems?.playing && !state.petting && !state.nag && !state.scene?.floor && state.scene?.kind !== 'push';
     if (free && !state.asleep && idle > options.sleepAfter) {
       state.sleepPose = normalPoses[Math.floor(Math.random()*normalPoses.length)];
       state.asleep = true;
@@ -95,7 +95,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
     timeOfDay.setTime(wall);
     const hour = timeOfDay.getHours();
     if ((hour<6 ? hour+24 : hour)+timeOfDay.getMinutes()/60 < preferences.nightAt) return false;
-    if (!state.nag && !state.cross && !hooks.capturing()) {
+    if (!state.nag && !state.cross && !state.scene && !K.shopItems?.playing && !hooks.capturing()) {
       if (t > state.nextNightYawn) {
         state.yawnAt = t;
         state.nextNightYawn = t+70+80*Math.random();
