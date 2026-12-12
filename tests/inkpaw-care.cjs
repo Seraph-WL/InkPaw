@@ -1,5 +1,5 @@
 // Exercise the production settings -> primary pet protocol, without a preview
-// iframe, direct action demos or the user's local inventory.
+// iframe or the user's local inventory. Inject face poses for interruption tests.
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -108,6 +108,50 @@ async function main(){
         }
         request('use:'+id);cat.step(.73);key();cat.step(.45);
         check(!K.shopItems.playing && !K.shopItems.gaze && stock(id).owned,'toy handoff');
+      }
+      // Check the roll in desktop, idle and energy-saving frame ranges.
+      // The ball should not reverse direction or reset spin between bats.
+      for(const hz of [10,12,18,24,32,60]){
+        cat.reset();cat.step(.65);request('use:yarn');
+        let start,prior,rotation;
+        for(let i=0;i<hz*4.4;i++){
+          cat.step(1/hz);
+          if(!K.shopItems.gaze)continue;
+          const x=K.shopItems.gaze.x;
+          const spin=K.scene.getObjectByName('shop-yarn').children[0].rotation.z;
+          start??=x;
+          if(!K.shopItems.catchCount)check(x===start,'ball moved before contact');
+          if(prior!=null)check(x>=prior && spin<=rotation,'ball rewound at '+hz+' Hz');
+          prior=x;rotation=spin;
+        }
+        check(prior-start>.60 && K.shopItems.catchCount===3,'short roll at '+hz+' Hz');
+      }
+      // Interrupt before, during and after muzzle contact. A single quick
+      // down/up must survive the wrist recovery and land exactly once.
+      report.handoffs=0;
+      for(const hz of [18,32,60]){
+        for(const action of ['groom','yawn']){
+          for(const at of [.42,.73,1.02,1.33,1.62,1.97,2.25]){
+            for(const code of ['KeyJ','KeyQ','Enter']){
+              cat.reset();cat.step(.8);cat.test(action);cat.step(at);
+              const cap=K.keyboard.resolve(code);
+              let landings=0,pressed=false;
+              cat.key(code,true);cat.key(code,false);
+              for(let i=1;i<hz*.34;i++){
+                cat.step(1/hz);
+                const hits=window.probeContacts();
+                check(!hits.length,[action,at,code,hz,i,hits].join(' '));
+                if(cap.down && !pressed){
+                  landings++;
+                  check(i/hz<=.18,'late landing '+[action,at,code,hz,i]);
+                }
+                pressed=cap.down;
+              }
+              check(landings===1 && !cap.down,'missed, repeated or held '+[action,at,code,hz]);
+              report.handoffs++;
+            }
+          }
+        }
       }
       for(const id of ['apron','sailor']){
         request('buy:'+id);cat.options({wardrobe:id});cat.step(.1);

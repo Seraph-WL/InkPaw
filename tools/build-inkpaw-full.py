@@ -337,7 +337,7 @@ def body_color(kind, rows, u, v):
         # tapers above the paw, keeping the carpus readable against the bib.
         behind = smooth(1.04,2.20,np.abs(q))
         shade = behind*smooth(644,740,y)*(1-smooth(886,935,y))
-        col = mix(col,np.array([219,209,210]),shade*.65)
+        col = mix(col,np.array([219,209,210]),shade*.34)
         # The turn from humerus to forearm catches a short, soft shadow
         # on the inner elbow. Taper both ends before the frontal plane.
         hollow = np.exp(-((lateral-.83)/.55)**2)
@@ -420,6 +420,19 @@ def mesh_object(name, verts, faces, uvs, vertex_weights):
     return ob
 
 
+def paw_print(u, v):
+    """Three toe pads and one lobed metacarpal pad on the hidden sole."""
+    x, z = (u-.5)*2, (v-.5)*2
+    fur = np.broadcast_to(CREAM, (*u.shape,3)) - np.array([7,6,5])
+    center = np.minimum(np.hypot(x/.32,(z+.18)/.25),
+                        np.hypot((np.abs(x)-.19)/.17,(z+.30)/.175))
+    toes = np.minimum(np.hypot(x/.166,(z-.48)/.19),
+                      np.hypot((np.abs(x)-.418)/.154,(z-.317)/.181))
+    d = np.minimum(center,toes)
+    pink = mix(np.array([237,164,153]),np.array([192,116,115]),smooth(.26,1,d))
+    return mix(fur,pink,1-smooth(.92,1.06,d))
+
+
 def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=False):
     verts,faces,coords,vweights=[],[],[],[]
     for s in bands:
@@ -455,6 +468,10 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
         # joins these volumes. The deeper three-quarter planes carry the shade.
         if name == 'Torso' or name.startswith('Foreleg'):
             strength = .28 + .72*smooth(.48,1.65,np.abs(u-.5)*TAU)
+        if name.startswith('Foreleg'):
+            # Turned wrists show the rear of the sock. Feather its ambient
+            # tone into the pale underside without a ring at the pad seam.
+            strength *= 1-.76*smooth(.59,.94,v)
         if name.startswith('Haunch'):
             # Shade the crest gradually as the thigh rounds away from the loin.
             strength = .14 + .86*smooth(.16,.46,v)
@@ -492,6 +509,21 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
         end_v = (.75 if j == 0 else height-.75)/height
         coords.append([uv(name,.5+.48*math.cos(TAU*k/sides),
                           end_v+.65/height*math.sin(TAU*k/sides)) for k in loop])
+    if name.startswith('Foreleg'):
+        # Unwrap the plantar rings onto a disk. The cylindrical coat UVs
+        # compress the sole to one texel and split it at the back seam.
+        if 'Paw pads' not in TILES:
+            tile('Paw pads',72,72,paw_print)
+        radii = (.49,.42,.26,.16)  # 941, 961, 973 and the 975 end cap
+        first = len(bands)-len(radii)
+        def pad_uv(vertex):
+            ring, sector = divmod(vertex,sides)
+            angle = (sector/sides-.5)*TAU
+            r = radii[ring-first]
+            return uv('Paw pads',.5+r*math.sin(angle),.5+r*math.cos(angle))
+        for i,face in enumerate(faces):
+            if min(face)>=first*sides:
+                coords[i]=[pad_uv(vertex) for vertex in face]
     if reverse_winding:
         faces = [face[::-1] for face in faces]
         coords = [face[::-1] for face in coords]
@@ -670,7 +702,8 @@ def loft(name,rows,width,height,sides):
             # paw. Keep the plantar pad solid and the contact point in place.
             foot = math.exp(-((row(s)-949)/16)**2)*max(0,math.cos(q))**2
             cleft = math.exp(-((abs(math.sin(q))-.40)/.16)**2)
-            depth += (16-33*cleft)*foot
+            # Keep the toe tips softly scalloped from underneath as well.
+            depth += ((8-12*cleft) if name.startswith('Foreleg') else (16-33*cleft))*foot
             y += 9*cleft*foot
             # The skin above the toe valleys lifts slightly towards the wrist.
             y -= 16*cleft*math.exp(-((row(s)-935)/13)**2)*max(0,math.cos(q))**2

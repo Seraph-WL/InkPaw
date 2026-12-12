@@ -443,7 +443,7 @@
         const aim=limb.mode==='key'?K.keyboard.keyTop(limb.key,p2):limb.goal;
         p1.copy(limb.offset).applyQuaternion(orientPad(limb.padYaw,limb.padPitch));
         offsets[i].copy(aim).sub(p1).sub(shoulder);
-        if(limb.mode!=='gesture' && limb.mode!=='wash' && limb.mode!=='knead')carry.z=Math.max(carry.z,limb.goal.z-p1.z-shoulder.z-forelegDepth-scapulaTravel(limb));
+        if(limb.mode!=='fold' && limb.mode!=='gesture' && limb.mode!=='wash' && limb.mode!=='knead')carry.z=Math.max(carry.z,limb.goal.z-p1.z-shoulder.z-forelegDepth-scapulaTravel(limb));
         if(limb.mode==='key' && limbs[1-i].mode==='home')leadIn=Math.min(leadIn,clamp((f.t-limb.strikeTime)/f.paws[limb.side].dur,0,1));
       }
       // Both hands share one torso. Alternating projections find the nearest
@@ -539,6 +539,7 @@
                              limbs[1].goal.distanceTo(limbs[1].home));
         const load=smooth(.06,.40,reach);
         if(K.shopItems.playPose)settled=1-smooth(.0,.21,K.shopItems.playPose.reach);
+        else if(limb.mode==='fold')settled=smooth(0,limb.foldSpan,limb.age);
         else if(limb.mode==='wash')settled=1-limb.wash;
         else if(limb.mode==='knead')settled=1;
         else if(limb.mode==='yawn')settled=1-limb.cover;
@@ -605,7 +606,7 @@
         pole.set(limb.sign*.55,-.12,-1).applyQuaternion(padRotation);
         if(unseat<1)pole.lerp(p1.set(0,-.05,-1).applyAxisAngle(upright,yaw),1-unseat);
       }
-      const freePaw=limb.mode==='wash' || limb.mode==='yawn';
+      const freePaw=limb.mode==='wash' || limb.mode==='yawn' || limb.mode==='fold';
       // The toy target already defines a smooth arc. Keep one caudal
       // elbow branch through the strike instead of solving for key reach.
       if(K.shopItems.playPose && atDesk)pole.x+=limb.sign*.56*K.shopItems.playPose.reach;
@@ -676,14 +677,24 @@
       for(let i=0;i<last;i++)
         placeSegment(tail[i],tailPoints[i],tailPoints[i+1],tailBind[i+1],true);
     }
+    const wipeAt=u=>smooth(.38,.57,u)*(1-smooth(.60,.80,u));
+    // Show the back of the paw to the tongue first. Turn the sole
+    // outward only after the toes have cleared the muzzle.
+    const rollAt=u=>smooth(.405,.555,u)*(1-smooth(.64,.745,u));
+    const lickAt=u=>Math.max(1-smooth(0,.051,Math.abs(u-.265)),
+                             1-smooth(0,.051,Math.abs(u-.37)));
     function washContact(out,phase){
       // Wet the paw at the muzzle, sweep along the near cheek, then return
       // to the mouth. The eye and muzzle anchors follow the animated skull.
       mouth.getWorldPosition(out);
-      const wipe=smooth(.38,.55,phase)*(1-smooth(.62,.78,phase));
+      const wipe=wipeAt(phase);
       eyePin.getWorldPosition(ray);
       out.lerp(ray,.85*wipe);
-      out.x+=.027+.31*wipe;out.z+=.134+.055*wipe;
+      // The target is the bottom of the pad. Keep the back of the
+      // folded toes outside the muzzle even as the wrist rolls in.
+      out.x+=.026+.295*wipe;
+      out.y-=.009+.013*wipe+.012*lickAt(phase);
+      out.z+=.134+.158*smooth(0,.52,wipe)-.062*wipe;
       return true;
     }
     function prepareGoal(limb,f){
@@ -694,7 +705,7 @@
       const phase=yawn?(f.t-yawn.t0)/yawn.dur:1;
       // A night yawn may start mid-chord. Once typing preempts the
       // cover, keep the paw on keyboard duty for the rest of that yawn.
-      const freeToCover=yawn && yawn.t0-f.state.lastKey>.30 && !f.paws.L.down && !f.paws.R.down;
+      const freeToCover=yawn && yawn.t0-Math.max(f.state.lastKey,f.state.lastUserKey)>.30 && !f.paws.L.down && !f.paws.R.down;
       const cover=freeToCover && limb.side==='R' && !f.state.lying && f.state.turnAt==null && f.cross<.05
         ? smooth(.02,.36,phase)*(1-smooth(.58,.94,phase)):0;
       const washing=limb.side==='R' && f.state.act?.kind==='groom' && !f.state.lying;
@@ -713,6 +724,15 @@
       limb.wash= washing?smooth(.03,.26,washPhase)*(1-smooth(.76,.98,washPhase)):0;
       limb.quietReturn=mode==='home' && (limb.mode==='yawn' || limb.mode==='wash' || limb.mode==='knead' || limb.toy || limb.quietReturn && limb.age<.45);
       limb.toy=mode==='gesture' && !!K.shopItems.playPose;
+      // If input interrupts a face rub, keep its elbow on the same
+      // hinge plane until the palm is low enough to return to desk IK.
+      if(mode==='home' && initialized){
+        if((limb.mode==='wash'||limb.mode==='yawn') && limb.last.y-limb.home.y>.18){
+          limb.foldPitch=limb.padPitch;
+          limb.foldSpan=.065+.05*smooth(.18,1.24,limb.last.y-limb.home.y);
+          mode='fold';
+        }else if(limb.mode==='fold' && limb.age<limb.foldSpan)mode='fold';
+      }
       const started=mode!==limb.mode || mode==='key'&&(limb.key!==p.key || limb.strikeTime!==p.t0);
       if(started){
         limb.from.copy(limb.last);limb.age=0;limb.mode=mode;limb.key=p.key;limb.strikeTime=p.t0;
@@ -738,15 +758,17 @@
       const flight=mode==='mouse'?smooth(.055,.265,limb.age):
         mode==='key'?clamp((f.t-p.t0)/Math.max(.001,p.dur),0,1):1;
       const rollIn=smooth(.06,.29,flight);
+      const release=mode==='fold'?smooth(0,limb.foldSpan,limb.age):0;
       const yawGoal=(mode==='mouse'?-.72:keyYaw)*rollIn;
       const curl=flight<1?(mode==='mouse'?.65:.42)*Math.sin(Math.PI*flight):0;
       // World orientation of the pad, including the rotation of the entire
       // lifted forelimb. The wrist inherits the forearm rotation in solveLeg.
-      const facePitch=mode==='yawn'?2.82*cover:mode==='wash'?3.36*limb.wash:0;
+      const facePitch=mode==='yawn'?2.82*cover:mode==='wash'?(3.34-1.44*rollAt(washPhase))*limb.wash:0;
       const pitchGoal=curl-facePitch-((mode==='mouse'||mode==='key')?.22*rollIn:0);
       const follow=K.approach(mode==='key'?42:20,f.dt);
       limb.padYaw+=(yawGoal-limb.padYaw)*follow;
       limb.padPitch+=(pitchGoal-limb.padPitch)*follow;
+      if(mode==='fold')limb.padPitch=limb.foldPitch*(1-release);
       if(!initialized)limb.keyLoad=0;
       limb.keyLoad+=(load-limb.keyLoad)*K.approach(load>limb.keyLoad?43:13,f.dt);
       if(mode==='key'){
@@ -757,6 +779,9 @@
       }else if(mode==='mouse'){
         K.mouseProp.top(target);
         target.lerp(limb.from,1-flight);target.y+=.088*Math.sin(Math.PI*flight);
+      }else if(mode==='fold'){
+        target.lerpVectors(limb.from,limb.home,release);
+        target.z+=.32*Math.sin(Math.PI*release);
       }else if(mode==='wash' || mode==='yawn'){
         limb.washPhase=washPhase;
         target.copy(limb.home);
@@ -883,7 +908,7 @@
       for(const leg of limbs){
         // For a long strike the chest starts moving toward the intended cap
         // as soon as the paw lifts, then finishes settling after contact.
-        if(leg.mode==='wash' || leg.mode==='knead' || leg.mode==='yawn' || leg.mode==='home' && leg.brace>0)continue;
+        if(leg.mode==='fold' || leg.mode==='wash' || leg.mode==='knead' || leg.mode==='yawn' || leg.mode==='home' && leg.brace>0)continue;
         const aim=leg.mode==='key' && leg.keyLoad>.001 ? K.keyboard.keyTop(leg.key,p2) :
           leg.mode==='mouse' ? K.mouseProp.top(p2).lerp(leg.home,1-smooth(0,.18,leg.age+.018)) : leg.goal;
         const dx=aim.x-leg.home.x,dz=aim.z-leg.home.z;
@@ -965,9 +990,13 @@
       const dressAge=f.t-(f.state.dressAt??-100);
       dressing=1-smooth(0,.48,dressAge);
       const settle=free*smooth(.04,.32,dressAge)*(1-smooth(.38,.89,dressAge));
+      // Meet the raised paw with two small dips, then lean into the wipe.
+      const wash=limbs[1].mode==='wash'?limbs[1].wash:0;
+      const wipe=wash*wipeAt(limbs[1].washPhase);
+      const lick=wash*lickAt(limbs[1].washPhase);
       const saveNod=f.state.act?.kind==='nod'?.18*Math.sin(2*Math.PI*clamp((f.t-f.state.act.t0)/f.state.act.dur,0,1)):0;
-      rotateBone(head,-.30+saveNod+.17*settle+.21*tracking-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
-        f.headYaw*.60+.16*tracking+lead+.40*lie, K.cat.head.rotation.z*.72+.085*settle+lean*mix(.23,.08,mouseLoad)-.20*sideRoll*lie);
+      rotateBone(head,-.30+.13*wash+.063*lick-.065*wipe+saveNod+.17*settle+.21*tracking-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
+        f.headYaw*.60+.16*tracking+lead+.40*lie, K.cat.head.rotation.z*.72+.085*settle-.18*wipe+lean*mix(.23,.08,mouseLoad)-.20*sideRoll*lie);
       if(lie>0){
         // Keep the resting face directed toward the desk viewer as the torso
         // settles obliquely behind it. Blend from the animated head rotation.
@@ -1126,7 +1155,7 @@
           faceMorph(layer,'Dilate',dilation);faceMorph(layer,'Constrict',-dilation);
         }
       }
-      const opening=Math.max(f.open,.45*f.lick,updateMeal(f));
+      const opening=Math.max(f.open,wash?.53*lick:.45*f.lick,updateMeal(f));
       faceMorph(jaw,'Open',opening);
       faceMorph(skull,'Open',opening);
       wear(lie,frontRest);
@@ -1231,6 +1260,11 @@
         placed(group,bib,mountOffset,neutral,.83-.20*dressing);
         return true;
       },
+      foldingPaw(side){
+        const leg=limbs[side==='L'?0:1];
+        return initialized && (leg.mode==='wash'||leg.mode==='yawn'||leg.mode==='fold') &&
+          leg.last.y-leg.home.y>.18;
+      },
       playPad(side,out){return position(limbs[side==='L'?0:1].toe,out);},
       seatedPad(side,out){homePad(limbs[side==='L'?0:1],out);return true;},
       mouthPosition:out=>position(mouth,out),eyeCenter:out=>position(eyePin,out),
@@ -1314,7 +1348,7 @@
       get rolling(){return selected?figure?.rolling || 0:painted?.rolling;},
       get hitMeshes(){return selected?figure?.surfaces:painted?.hitMeshes;},
       get attachmentAnchors(){return selected?null:painted?.attachmentAnchors;}};
-    for(const name of ['animate','outerKeyLoad','fitGarment','playPad','mouthPosition','restPaw',
+    for(const name of ['animate','outerKeyLoad','fitGarment','foldingPaw','playPad','mouthPosition','restPaw',
       'turnFrame','eyeCenter','groomContact','tailImpact','speechAnchor','angerLandmarks','screenBounds','hitRegion'])
       api[name]=(...args)=>selected?figure?.[name]?.(...args):painted?.[name](...args);
     return api;

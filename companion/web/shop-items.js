@@ -391,7 +391,8 @@
   const playPose={gather:0,reach:0};
   let playing=false,watching=false,solo=false;
   const guideOffset=V(),pointer=V(),pad=V(),contact=V();
-  let swing=-1,touchedAt=null,catchCount=0;
+  let swing=-1,touchedAt=null,catchCount=0,rolled=0;
+  const strides=[.13,.16,.35];
   function guide(dx,dy){
     if(active!=='teaser')return;
     pointer.x=K.clamp(pointer.x+.0015*dx,-.08,.13);
@@ -400,11 +401,14 @@
   // A short feint, a higher pounce, then a slow last catch. Recoil begins
   // only after the solved toe actually arrives at the edge of the toy.
   function chase(age,dt,fade){
-    const feather=active==='teaser',size=feather?.64:.37;
+    const feather=active==='teaser',size=feather?.64:.445;
     const cycle=age<1.5?0:age<2.75?1:2;
     const elapsed=age-[0,1.5,2.75][cycle];
     const phase=elapsed/[1.5,1.25,1.45][cycle];
-    if(swing!==cycle){swing=cycle;touchedAt=null;}
+    if(swing!==cycle){
+      if(!feather && touchedAt!==null)rolled+=strides[swing];
+      swing=cycle;touchedAt=null;
+    }
     guideOffset.lerp(pointer,K.approach(9,dt));
     pointer.multiplyScalar(Math.exp(-dt*1.25));
     const gather=K.smooth(.10,.30,phase)*(1-K.smooth(.31,.48,phase));
@@ -421,14 +425,20 @@
       localContact.set(.54,.51,.06);
       contact.copy(focus);contact.z-=.074;
     }else{
-      // Keep the ball on the desk behind the keyboard, rolling about its
-      // centre and losing speed before the next approach.
+      // Each bat starts where the ball stopped. Decelerate to rest
+      // without rewinding the spin, and let the paw follow through only
+      // a short way instead of pinning the ball to the toes.
       const radius=.40*size;
-      focus.set(base.x+.43+.27*bounce,K.keyboard.group.position.y+radius,.025);
+      const travel=strides[cycle]*(1-(1-K.clamp(since/.54,0,1))**2);
+      const distance=rolled+travel;
+      focus.set(base.x+.44+distance,K.keyboard.group.position.y+radius,.045);
       useAnchor.rotation.set(0,0,0);
       localContact.set(active==='yarn'?-.10:0,.39,0);
-      useAnchor.children[0].children[0].rotation.z=-.42-.27*bounce/radius;
-      contact.copy(focus);contact.x-=.113;contact.y+=.107;contact.z+=.054;
+      useAnchor.children[0].children[0].rotation.z=-.42-distance/radius;
+      contact.copy(focus);
+      contact.x-=.128+travel*.82;
+      contact.y+=.131;
+      contact.z+=.04;
     }
     useAnchor.scale.setScalar(Math.max(.001,size*fade));
     lever.copy(localContact).multiplyScalar(useAnchor.scale.x).applyQuaternion(useAnchor.quaternion);
@@ -494,7 +504,7 @@
     use(id,independent=false){
       if(!['kibble','mousse','teaser','yarn','chickenKibble','tennisBall'].includes(id))return;
       playing=watching=false;active=id;solo=independent;start=null;replace(useAnchor,id);
-      swing=-1;touchedAt=null;catchCount=0;
+      swing=-1;touchedAt=null;catchCount=rolled=0;
       pointer.setScalar(0);guideOffset.setScalar(0);
       useAnchor.visible=K.cat.art.id!=='inkpaw';
       instance(id).traverse(m=>{if(m.material)m.material.depthTest=K.cat.art.id==='inkpaw';});

@@ -127,6 +127,9 @@ K.createKeyPerformance = function (ctx) {
       // The free hand can lift as soon as the preceding stroke has a landing
       // time. A mouse-held hand must never block the other side of the desk.
       if (next && !ready(next,t)) continue;
+      // A pad at the face must clear the muzzle before taking a key.
+      // Keep the edge queued, including a tap already released by the OS.
+      if (next && cat.art.id==='inkpaw' && cat.art.foldingPaw(side)) continue;
       if (next) queue.shift();
       else if (held[side].size && (!mousing(t) || side === 'R')) {
         for (const key of held[side]) next = physical.get(key);
