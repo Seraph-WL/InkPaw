@@ -288,7 +288,14 @@
     restMotion,mousing,beatOf,strike,releasePlayKey});
   const turnMatrix=new THREE.Matrix4(),turnOrigin=V(),turnYaw=new THREE.Matrix4();
   const gestureFace = K.createGestureFace({cat,keyboard,cup,paws,tailTap,state:S,springs:P,screen,lick});
-  function update(t, dt) {
+  function turnAt(t,fullFigure){
+    const age=t-S.turnAt;
+    const outward=smooth(.05,3.65,age),back=smooth(4.30,7.90,age);
+    const glance=fullFigure ? .21*smooth(0,.32,age)*(1-smooth(.36,1.05,age)) : 0;
+    return {age,yaw:Math.PI*(outward+back),
+      lead:glance+.25*(Math.sin(Math.PI*outward)+Math.sin(Math.PI*back))};
+  }
+  function update(t, dt, demoActive=false) {
     K.turnPose.restore();
     K.shopItems?.step(t);
     const {idle,pet} = rhythm.sleepAndTouch(t,dt);
@@ -334,7 +341,7 @@
     const hs = screen(cat.head.getWorldPosition(tmp2),V());
     social.affection(t,dt,pet,level,hs,sulking);
 
-    const friendNear = encounters.step(t,{hs,pet,curiousNow,quiet,sulking,usingPad});
+    const friendNear = encounters.step(t,{hs,pet,curiousNow,quiet:quiet||demoActive,sulking,usingPad});
     sc=S.scene;
     const act=S.act, actU=act ? (t-act.t0)/act.dur : 0;
     const envelope=(activity,phase,attack,release)=>activity ? smooth(0,attack,phase)*(1-smooth(release,1,phase)) : 0;
@@ -370,21 +377,20 @@
       ? .48*smooth(.12,.30,t-S.crossSince)*(1-smooth(.68,1.02,t-S.crossSince)) : 0;
     const fullFigure=cat.art.id==='inkpaw' && cat.art.mesh;
     if(fullFigure){landKeys(t);keyboard.update(dt);}
-    if(cat.art.mesh)cat.art.animate({state:S,eyes:cat.eyes,ears:cat.ears,paws,tailTip:cat.tailTip(tmp3),tailWeight:Math.max(reach,cross),space:reach,tailPhase:S.tailPhase,thump:smooth(0,.60,cross)*(1-reach)*(1-lie),lift:S.thumpLift,t,dt,breathe,headYaw:P.yaw.x+shake,
+    // The skinned figure solves its planted feet in the current turn's frame.
+    const turn=S.turnAt==null ? null : turnAt(t,fullFigure);
+    if(cat.art.mesh)cat.art.animate({state:S,turn,eyes:cat.eyes,ears:cat.ears,paws,tailTip:cat.tailTip(tmp3),tailWeight:Math.max(reach,cross),space:reach,tailPhase:S.tailPhase,thump:smooth(0,.60,cross)*(1-reach)*(1-lie),lift:S.thumpLift,t,dt,breathe,headYaw:P.yaw.x+shake,
       blink,cross,mouse:mousing(t)||S.rub>.02,acting:usingPad||lifting||S.lying||S.scene?.kind==='stretch'||S.purr>.6||t<S.friendTapUntil,
       cupPaw:pushing?paws.L.pos:null, actingLeft:pushing||(S.scene?.kind==='swat'&&S.scene.paw==='L'),
       actingRight:!!K.shopItems?.swat||S.act?.kind==='groom'||(S.scene?.kind==='swat'&&S.scene.paw==='R'),gaze:[P.gazeX.x,P.gazeY.x],open:Math.max(yawnOpen,hiss),lick:tongueOut,blush:cat.blushMat.opacity,sleep:S.sleep,lie:cat.lying.amount});
 
     if(!fullFigure){landKeys(t);keyboard.update(dt);}
     K.shopItems?.fitWear();
-    if(S.turnAt!=null){
-      const age=t-S.turnAt;
-      const yaw=Math.PI*(smooth(.05,3.65,age)+smooth(4.30,7.90,age));
-      const glance=fullFigure?.21*smooth(0,.32,age)*(1-smooth(.36,1.05,age)):0;
-      const lead=glance+.25*(Math.sin(Math.PI*smooth(.05,3.65,age))+Math.sin(Math.PI*smooth(4.30,7.90,age)));
+    if(turn){
+      const {age,yaw,lead}=turn;
       S.busyUntil=Math.max(S.busyUntil,S.turnAt+8.2);
-      if(cat.art.mesh)cat.art.turnFrame(yaw,lead);
-      else if(age<7.90){
+      if(cat.art.mesh && !fullFigure)cat.art.turnFrame(yaw,lead);
+      else if(!cat.art.mesh && age<7.90){
         cat.body.getWorldPosition(turnOrigin);
         const {x,y,z}=turnOrigin;
         turnMatrix.makeTranslation(x,y,z).multiply(turnYaw.makeRotationY(yaw)).multiply(turnYaw.makeTranslation(-x,-y,-z));
@@ -916,11 +922,23 @@
         }
       },
       clearDemo() {
-        api.releaseInputs(); api.reset(); K.shopItems?.clearUse();
-        update(frozen,1/60); renderer.render(scene,camera);
+        api.reset();
+        // A new selection owns the next draw. Drop the previous demo's gaze,
+        // hand targets and settling velocities without flashing a seated frame.
+        Object.assign(S,{friendTapUntil:-100,cursor:null,cursorSeen:-100,mouseInterrupted:false,
+          lieAt:'board',wakeAt:-100,lastPetDown:-100,lastPaw:'R',thumpPhase:0,twitch:null,
+          nextTwitch:frozen+3,nextBlink:frozen+3,lean:0,nextLean:frozen+6});
+        for(const paw of Object.values(paws)){
+          restPaw(paw,paw.pos);
+          paw.spring.set(paw.pos);
+          paw.from.copy(paw.pos);paw.last.copy(paw.pos);
+          paw.limp=paw.aim.k=paw.elbow.k=0;
+          paw.onMouse=false;
+        }
+        cat.art.resetMotion?.();
       },
       release() { api.releaseInputs(); },
-      advance(dt) { frozen += dt; update(frozen,dt); },
+      advance(dt,demoActive) { frozen += dt; update(frozen,dt,demoActive); },
       render() { renderer.render(scene,camera); },
       dispose() { cat.art.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
     });

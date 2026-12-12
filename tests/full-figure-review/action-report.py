@@ -81,6 +81,12 @@ def verify(record, metrics):
         require(all(y.max() > .085 for y in raised), "both paws must take a turn")
         require(np.minimum(*raised).max() < .018, "both pads left their support")
         require(np.count_nonzero(np.diff(np.sign(heights[0]-heights[1]))) >= 3, "missing alternation")
+    if name in ("resting", "sleeping", "sidelying", "turnaround", "drink", "snack", "stretch"):
+        # First 250 ms at 24 Hz. A switch of IK pole used to displace an
+        # elbow by ~0.14 scene units while the corresponding toe barely moved.
+        for side in "LR":
+            steps = np.diff(trajectory("ForeLower." + side)[:6], axis=0)
+            require(np.linalg.norm(steps, axis=1).max() < .08, f"elbow {side} popped on entry")
     if name == "turnaround":
         require(max(metrics[f"stifle.{s}_max_deg"] for s in "LR") < 165, "hind stifle locked")
     if name == "drink":

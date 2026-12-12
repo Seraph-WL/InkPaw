@@ -129,12 +129,14 @@
     const pelvis=req('Pelvis'), spine=req('Spine'), chest=req('Chest'), neck=req('Neck'), head=req('Head');
     const eyePin=req('Mark.Eyes'), mouth=req('Mark.Mouth'), crown=req('Mount.Crown'), band=req('Mount.Collar'), bib=req('Mount.Bib');
     const tail=Array.from({length:5},(_,i)=>req('Tail.0'+(i+1))),tailTip=req('TailContact');
+    const limbRest={keyLoad:0,padYaw:0,padPitch:0,brace:0,key:null,strikeTime:-Infinity,
+      mode:'home',age:0,quietReturn:false,cover:0,wash:0,washPhase:0};
     const limbs=['R','L'].map((side,i)=>{
       const upper=req('ForeUpper.'+side),lower=req('ForeLower.'+side),paw=req('ForePaw.'+side),toe=req('ToeContact.'+side);
       const sole=toe.getWorldPosition(V()),p=original.get(paw).at;
       return {side:i?'R':'L',sign:i?1:-1,scapula:req('Scapula.'+side),fold:req('ElbowFold.'+side),upper,lower,paw,toe,bind:sole,offset:sole.clone().sub(p),
         lenA:original.get(upper).at.distanceTo(original.get(lower).at),lenB:original.get(lower).at.distanceTo(p),
-        keyLoad:0,padYaw:0,padPitch:0,brace:0,goal:V(),home:V(),from:V(),last:V(),key:null,strikeTime:-Infinity,mode:'home',age:0};
+        ...limbRest,goal:V(),home:V(),from:V(),last:V()};
     });
     const hindLimbs=['R','L'].map((side,i)=>{
       const [upper,lower,paw]=['HindUpper','HindLower','HindPaw'].map(name=>req(name+'.'+side));
@@ -489,7 +491,7 @@
       }
     }
     const bladeOrigin=V(), restingShoulder=V();
-    function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0){
+    function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0,unseat=1){
       const {upper,lower,paw}=limb;
       orientPad(yawAngle,mix(limb.padPitch,-.48,tuck));
       upper.getWorldPosition(shoulder);
@@ -502,6 +504,8 @@
       const glide=clamp(distance-max,0,scapulaTravel(limb));
       shoulder.addScaledVector(dir,glide);
       let settled=0;
+      const supportY=wrist.y+.95*a+.79*b;
+      const supportZ=wrist.z+.30*a-.60*b;
       if(atDesk){
         const travel=scapulaTravel(limb)-glide;
         const reach=Math.max(limbs[0].goal.distanceTo(limbs[0].home),
@@ -511,7 +515,10 @@
         else if(limb.mode==='knead')settled=1;
         else if(limb.mode==='yawn')settled=1-limb.cover;
         else if(limb.mode==='home' && (limb.quietReturn || limbs.some(leg=>leg.mode==='yawn' || leg.mode==='wash' || leg.quietReturn)))settled=1;
-        else if(limbs.every(leg=>leg.mode==='home')){
+        else if(limbs[0].mode==='mouse' && limbs[1].mode==='home'){
+          // Keep the supporting elbow close until the mouse paw actually lifts.
+          settled=1-smooth(.025,.13,limbs[0].age);
+        }else if(limbs.every(leg=>leg.mode==='home')){
           settled=(1-load)*smooth(.25,.45,Math.min(limbs[0].age,limbs[1].age));
         }
         // When both paws bear weight, the wrist supports a folded forelimb.
@@ -521,10 +528,16 @@
         const lift=Math.min(.16*planted*load,travel,margin);
         const retract=Math.min(.12*planted*(1-load),travel-lift,margin-lift);
         const forward=clamp(wrist.z-shoulder.z-forelegDepth,0,travel-lift)-retract;
-        const supportY=wrist.y+.95*a+.79*b;
-        const supportZ=wrist.z+.30*a-.60*b;
         p1.set(0,mix(lift,supportY-shoulder.y,settled),mix(forward,supportZ-shoulder.z,settled));
         shoulder.add(p1.clampLength(0,travel));
+        dir.subVectors(wrist,shoulder);
+        distance=Math.max(.0001,dir.length());
+        dir.divideScalar(distance);
+      }else if(unseat<1){
+        // Fade the seated blade support as the chest lowers or the first foot
+        // pivots. Dropping it at the first nonzero turn made both elbows pop.
+        const support=p1.set(0,supportY-shoulder.y,supportZ-shoulder.z);
+        shoulder.addScaledVector(support.clampLength(0,scapulaTravel(limb)-glide),1-unseat);
         dir.subVectors(wrist,shoulder);
         distance=Math.max(.0001,dir.length());
         dir.divideScalar(distance);
@@ -533,7 +546,10 @@
       wrist.copy(shoulder).addScaledVector(dir,distance);
       const along=(a*a-b*b+distance*distance)/(2*distance);
       if(atDesk)pole.set(limb.sign*.14*(1-settled),-.05,-1).applyAxisAngle(upright,yaw);
-      else pole.set(limb.sign*.55,-.12,-1).applyQuaternion(padRotation);
+      else {
+        pole.set(limb.sign*.55,-.12,-1).applyQuaternion(padRotation);
+        if(unseat<1)pole.lerp(p1.set(0,-.05,-1).applyAxisAngle(upright,yaw),1-unseat);
+      }
       const freePaw=limb.mode==='wash' || limb.mode==='yawn';
       if(freePaw && atDesk)pole.set(1,0,0).cross(dir);
       pole.addScaledVector(dir,-pole.dot(dir)).normalize();
@@ -901,6 +917,10 @@
         const weight=turning?1:clamp(Math.max(gather,bat,mouseSupport/.88,reach*12),0,1);
         if(weight>0.001)for(const leg of hindLimbs)plantHind(leg,weight,turning,hindStance);
       }
+      // The keyboard is farther forward than the desk rest spot. Release
+      // seated support earlier there, before the wrists move over the keys.
+      const lowering=f.state.lieAt==='board'?2*lie:lie;
+      const unseat=smooth(0,.42,Math.max(lowering,standing,Math.abs(Math.sin(yaw/2))));
       for(const [i,leg] of limbs.entries()){
         const goal=p3.copy(leg.goal);
         if(leg.mode==='wash'){
@@ -939,7 +959,7 @@
           const support=K.keyboard.group.visible?K.keyboard.surfaceAt(goal.x,goal.z):.005;
           goal.y=mix(leg.home.y,support,smooth(0,.32,Math.min(yaw,2*Math.PI-yaw)))+.12*Math.sin(Math.PI*u);
         }
-        solveLeg(leg,goal,footYaw,!turning && lie<.001,lie);
+        solveLeg(leg,goal,footYaw,!turning && lie<.001,lie,unseat);
         if(advance)leg.toe.getWorldPosition(leg.last);
       }
       if(f.space>.0001){
@@ -1041,8 +1061,21 @@
       eyePin.getWorldPosition(p1).applyMatrix4(K.camera.matrixWorldInverse);
       return {left,right,top,bottom,depth:-p1.z};
     }
+    function resetMotion(){
+      yaw=lead=sideRoll=hindStance=mouseSupport=bodyLean=bodyForward=0;
+      initialized=false;
+      lastFrame=previousGesture=null;
+      outgoing.clear();
+      for(const limb of limbs)Object.assign(limb,limbRest);
+    }
+    function setTurn(angle,headLead){
+      if(Math.abs(angle-2*Math.PI)<.00001)angle=0;
+      if(yaw===angle&&lead===headLead)return false;
+      yaw=angle;lead=headLead;
+      return true;
+    }
     return {
-      root,surfaces,fitHeadwear,gestureDuration:name=>gestures.get(name)?.duration,attach(){
+      resetMotion,root,surfaces,fitHeadwear,gestureDuration:name=>gestures.get(name)?.duration,attach(){
         neck.add(neckWear);
         strap.layers.disable(0);bell.traverse(part=>part.layers.disable(0));
         body.add(root);root.matrixAutoUpdate=false;root.matrix.makeTranslation(seat.x,seat.y,seat.z);initialized=false;},
@@ -1054,18 +1087,21 @@
         root.parent?.remove(root);
         for(const {node,p,q,s} of hatHomes){node.position.copy(p);node.quaternion.copy(q);node.scale.copy(s);}
         collar.position.copy(collarHome.p);collar.quaternion.copy(collarHome.q);collar.scale.copy(collarHome.s);
-        yaw=lead=sideRoll=hindStance=mouseSupport=bodyLean=bodyForward=0;lastFrame=null;
+        resetMotion();
       },
       colors(state){
         look=state;recolorPaws(look?.glove);recolorCoat(look);
         for(let i=0;i<2;i++)irises[i].material.color.copy(look?.retint?.[i]?look.eyes[i]:illustratedGold);
         for(const obj of surfaces)if(/whisk/i.test(obj.name))obj.visible=look?.whiskers!==false;
       },
-      animate(frame){lastFrame=frame;pose(frame,true);},
+      animate(frame){
+        if(frame.turn)setTurn(frame.turn.yaw,frame.turn.lead);
+        lastFrame=frame;
+        pose(frame,true);
+      },
+      // Direct camera reviews and interrupted turns can also re-pose a frozen frame.
       turnFrame(angle,headLead){
-        if(Math.abs(angle-2*Math.PI)<.00001)angle=0;
-        if(yaw===angle&&lead===headLead)return;
-        yaw=angle;lead=headLead;
+        if(!setTurn(angle,headLead))return;
         if(lastFrame)pose(lastFrame,false);
         if(K.shopItems?.outfitAnchor.children.length)this.fitGarment(K.shopItems.outfitAnchor);
       },
@@ -1142,7 +1178,7 @@
         if(selected){original.visible=true;onVisible(false);}
       }).finally(()=>{load=null;});
     }
-    const api={select,fitHeadwear(){if(selected)figure?.fitHeadwear();},gestureDuration:name=>selected && figure?.gestureDuration(name),angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)restoreDesk();figure?.dispose();painted?.dispose();},
+    const api={select,resetMotion(){if(selected)figure?.resetMotion();},fitHeadwear(){if(selected)figure?.fitHeadwear();},gestureDuration:name=>selected && figure?.gestureDuration(name),angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)restoreDesk();figure?.dispose();painted?.dispose();},
       get mesh(){return selected?figure?.root:painted?.mesh;},
       get id(){return selected?'inkpaw':painted?.id;},
       get pending(){return selected?load:painted?.pending;},

@@ -122,4 +122,5 @@ async function main(){
     }
   }finally{await browser.close();}
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+exports.clock=clock;
+if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});

@@ -44,16 +44,21 @@
         for (let i=0; i<steps; i++) {
           elapsed += dt;
           while (step < sequence.length && sequence[step][0] <= elapsed) sequence[step++][1]();
-          hooks.advance(dt);
+          hooks.advance(dt,scriptedPose);
         }
         hooks.render();
         left = Math.max(0,left-duration);
         if (left > 0) schedule();
-        else if(!reduced.matches)idleTimer=setTimeout(()=>{idleTimer=0;schedule();},110);
+        else {
+          // Pointer motion can start its own short run after a demo. It must
+          // not inherit the demo's input lock or its gesture cross-fade.
+          scriptedPose=previousRigAction=false;
+          if(!reduced.matches)idleTimer=setTimeout(()=>{idleTimer=0;schedule();},110);
+        }
       }
       function run(seconds) {
         clearTimeout(idleTimer);idleTimer=0;
-        if (!handle) last = performance.now()-42;
+        if (!handle) last = performance.now();
         left = Math.max(left,seconds);
         schedule();
       }
@@ -64,6 +69,8 @@
         if (!rigAction && !custom.includes(action) && !hooks.canDemo(action)) return;
         if(!rigAction || !previousRigAction || left<=0)hooks.clearDemo();
         previousRigAction=rigAction;
+        // An already queued RAF can belong to an older (or stalled) demo.
+        last=performance.now();
         left = 0; elapsed = 0; step = 0; sequence = []; scriptedPose=action!=='curious';
         if(rigAction){
           hooks.reaction(action);run(3);
@@ -73,7 +80,7 @@
             const code = pattern[i%pattern.length], start = i*.08;
             sequence.push([start,()=>hooks.key(code,true)],[start+.065,()=>hooks.key(code,false)]);
           }
-          run(9);
+          run(5.4);
         } else if (action === 'pet') {
           hooks.pet(true);
           sequence.push([1.0,()=>hooks.pet(false)]);
@@ -105,7 +112,9 @@
           run(5.8);
         } else if (action!=='curious') {
           hooks.reaction(action,request?.id);
-          const duration={push:13,turnaround:8.3,annoy:7,bubble:3.6,yawn:3.1,play:4.6};
+          const duration={push:13,turnaround:8.3,annoy:7,bubble:3.6,yawn:3.1,play:4.6,
+            sitting:2,squint:2.3,slowBlink:1.7,tilt:2.1,look:2.5,ear:.7,tail:1.3,
+            nudge:3,friendtyping:1.5,swat:1.5,oops:1.8,groom:3.6,smash:2};
           run(duration[action]??10);
         } else {
           // Move the same desk prop and paw that respond to a real pointer.
@@ -124,7 +133,7 @@
           run(.35);
         }
         if (kind === 'pointer' && Array.isArray(value) && value.length === 4 && value.every(Number.isFinite)) {
-          if(scriptedPose && left>0)return;
+          if(scriptedPose)return;
           hooks.pointer(...value);
           run(.8);
         }
