@@ -168,9 +168,11 @@
     const neckWear = new THREE.Group();
     neckWear.name = 'InkPaw neckwear';
     neckWear.quaternion.copy(original.get(neck).world).invert();
+    // Match the sculpted neckline at the sternum and nape in bind space.
+    const strapDepth=-.078,strapRadius=.38;
     const loop = new THREE.CatmullRomCurve3(Array.from({length:40}, (_,i)=>{
       const a = i/40 * Math.PI*2;
-      return V(.467*Math.sin(a),-.05-.027*Math.cos(a),.046+.354*Math.cos(a));
+      return V(.467*Math.sin(a),-.05-.027*Math.cos(a),strapDepth+strapRadius*Math.cos(a));
     }),true);
     const fullStrap = new THREE.Mesh(new THREE.TubeGeometry(loop,64,.023,10,true),strap.material);
     const fullBell = bell.clone();
@@ -369,14 +371,14 @@
       neckWear.position.set(0,0,0);
       if(lie>0){
         const headDelta=head.getWorldQuaternion(qa).multiply(qb.copy(original.get(head).world).invert());
-        mouth.getWorldPosition(p1).add(mountOffset.set(.10,-.15,-.49).applyQuaternion(headDelta));
+        mouth.getWorldPosition(p1).add(mountOffset.set(.055,-.15,-.515).applyQuaternion(headDelta));
         neckWear.position.copy(neck.worldToLocal(p1)).multiplyScalar(lie);
         neck.getWorldQuaternion(qb).invert().multiply(headDelta);
         neckWear.quaternion.slerp(qb,lie);
       }
       neckWear.scale.set(1-.21*lie,1,1+.03*lie);
       const angle=.14+.07*lie;
-      fullBell.position.set(.476*Math.sin(angle),-.133,.052+.37*Math.cos(angle));
+      fullBell.position.set(.476*Math.sin(angle),-.133,strapDepth+.01+(strapRadius+.015)*Math.cos(angle));
       fitHeadwear();
       neckWear.visible = collar.visible && strap.visible;
       if(collar.visible)placed(collar,band,zero,neutral,.87);
@@ -529,6 +531,15 @@
         const retract=Math.min(.12*planted*(1-load),travel-lift,margin-lift);
         const forward=clamp(wrist.z-shoulder.z-forelegDepth,0,travel-lift)-retract;
         p1.set(0,mix(lift,supportY-shoulder.y,settled),mix(forward,supportZ-shoulder.z,settled));
+        // Over a planted pad, let the unloaded blade glide with the ribs
+        // instead of kicking its elbow sideways on a far key. Follow the
+        // returning paw until it settles, including after key-up.
+        const other=limb===limbs[0]?limbs[1]:limbs[0];
+        if(limb.mode==='home' && !limb.quietReturn && (other.mode==='key' ||
+           (other.mode==='home' && !other.quietReturn && limb.age>other.age))){
+          const brace=smooth(.06,.22,limb.age)*load;
+          p1.lerp(p2.set((wrist.x-shoulder.x)*.55,supportY-shoulder.y,supportZ-shoulder.z),brace*.86);
+        }
         shoulder.add(p1.clampLength(0,travel));
         dir.subVectors(wrist,shoulder);
         distance=Math.max(.0001,dir.length());
@@ -626,7 +637,10 @@
       if(!initialized){limb.from.copy(limb.home);limb.last.copy(limb.home);limb.age=1;}
       const yawn=f.state.yawn;
       const phase=yawn?(f.t-yawn.t0)/yawn.dur:1;
-      const cover=limb.side==='R' && !f.state.lying && f.state.turnAt==null && f.cross<.05
+      // A night yawn may start mid-chord. Once typing preempts the
+      // cover, keep the paw on keyboard duty for the rest of that yawn.
+      const freeToCover=yawn && yawn.t0-f.state.lastKey>.30 && !f.paws.L.down && !f.paws.R.down;
+      const cover=freeToCover && limb.side==='R' && !f.state.lying && f.state.turnAt==null && f.cross<.05
         ? smooth(.02,.36,phase)*(1-smooth(.58,.94,phase)):0;
       const washing=limb.side==='R' && f.state.act?.kind==='groom' && !f.state.lying;
       const kneading=f.state.purr>.60 && !f.state.scene && !f.state.lying && f.t-f.state.lastKey>1.2;
@@ -837,7 +851,7 @@
       const dip=mealWeight*(.90-.10*Math.cos(mealAge*(routine?.kind==='drink'?12:7)));
       const toy=free && limbs[1].mode==='gesture'?K.shopItems?.playPose:null;
       const gather=(toy?.gather||0)*free,bat=(toy?.reach||0)*free;
-      const pitch=.96*lie+.14*standing+.28*stretching+.08*gather+.14*bat;
+      const pitch=.96*lie+.10*standing+.28*stretching+.08*gather+.14*bat;
       const restYaw=-.48-.35*sideRoll;
       rotation.setFromEuler(angles.set(pitch,yaw+restYaw*lie,-.10*lean+.43*sideRoll*lie,'YXZ'));
       pivot.copy(hip);pivot.z+=.49*(1-lie);
@@ -864,7 +878,7 @@
       const chestShare=.55*(1-mouseLoad);
       rotateBone(spine,(1-chestShare)*reachPitch-.085*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
       rotateBone(chest,chestShare*reachPitch,chestShare*reachYaw+.18*lie+.14*lead,-lean*.11*(1-mouseLoad));
-      rotateBone(neck,.58*dip-.14*standing-.23*forward+(-.30+.30*f.sleep)*lie-.18*carried,.31*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
+      rotateBone(neck,.58*dip-.04*standing-.23*forward+(-.30+.30*f.sleep)*lie-.18*carried,.31*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
       const saveNod=f.state.act?.kind==='nod'?.18*Math.sin(2*Math.PI*clamp((f.t-f.state.act.t0)/f.state.act.dur,0,1)):0;
       rotateBone(head,-.30+saveNod-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
         f.headYaw*.60+lead+.40*lie, K.cat.head.rotation.z*.72+lean*mix(.23,.08,mouseLoad)-.20*sideRoll*lie);
@@ -893,7 +907,14 @@
         const wave=Math.sin(f.t*1.7-i*.46)*(1-.91*lie)*(1-f.thump);
         const beat=clamp((flickPhase-.035*i)/.80,0,1);
         const tipFlick=(i/4)**2*Math.sin(2*Math.PI*beat)*Math.sin(Math.PI*beat);
-        rotateBone(b,.045*wave+.035*f.lift*(i/4)+(i===1?-.05:0)*lie,.075*wave+(i>1?-.09:.08)*lie+.13*sweep*(i/4),-.04*wave+.46*tipFlick+(i>1?-.05:-.06)*lie);
+        // Trail the turn from the root towards the tip, then damp the
+        // counter-swing during the pause facing away from the keyboard.
+        const behind=turnAge-.09*i;
+        const trail=standing>0?standing*(Math.sin(Math.PI*smooth(.05,3.65,behind))+
+          Math.sin(Math.PI*smooth(4.30,7.90,behind))):0;
+        rotateBone(b,.045*wave+.035*f.lift*(i/4)+(i===1?-.05:0)*lie,
+          .075*wave+(i>1?-.09:.08)*lie+.13*sweep*(i/4)-.105*trail,
+          -.04*wave+.46*tipFlick+(i>1?-.05:-.06)*lie-(i===0?.13:0)*trail);
       }
       if(lie>0){
         // Roll the curl forward around the first bend, leaving the tail

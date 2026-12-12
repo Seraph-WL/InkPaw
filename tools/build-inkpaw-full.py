@@ -315,7 +315,7 @@ def body_color(kind, rows, u, v):
         return brush(col, SCAPULA, (44,34,38))
     if kind.startswith('Haunch'):
         # A single curved charcoal plane separates the folded thigh from the flank.
-        flank = smooth(.48,.73,np.abs(np.sin(q))) * smooth(552,674,y)
+        flank = smooth(.48,.73,np.abs(np.sin(q))) * smooth(622,752,y)
         col = dark + flank[...,None]*np.array([8,7,8])
         col = brush(col, THIGH, (54,43,47))
         return brush(col, HOCK, (29,23,27))
@@ -381,8 +381,17 @@ def weights(kind, y, angle):
             return blend_weights(y,'ElbowFold.'+s,'ForeLower.'+s,fold+31,31)
         return blend_weights(y,'ForeLower.'+s,'ForePaw.'+s,895,38)
     if kind.startswith('Haunch'):
-        if y<756:return blend_weights(y,'Pelvis','HindUpper.'+s,600,68)
-        return blend_weights(y,'HindUpper.'+s,'HindLower.'+s,805,55)
+        # The patella follows the thigh. The back of the thigh belongs to
+        # the pelvis much longer, rather than folding the whole rump at once.
+        front=(1+math.cos(angle))*.5
+        hip=1-float(smooth(560,796,y+92*front))
+        shank=float(smooth(736,897,y-25*front))
+        sock=float(smooth(868,958,y))* (.32+.48*front)
+        # Share the loin's spine falloff where the upper thigh enters the
+        # torso, so the cap stays under the coat when a hind foot lifts.
+        spine = hip*(1-float(smooth(580,742,y)))
+        return {'Spine':spine,'Pelvis':hip-spine,'HindUpper.'+s:(1-hip)*(1-shank),
+                'HindLower.'+s:(1-hip)*shank*(1-sock),'HindPaw.'+s:(1-hip)*shank*sock}
     return {'HindPaw.'+s:1}
 
 
@@ -443,6 +452,9 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
         # joins these volumes. The deeper three-quarter planes carry the shade.
         if name == 'Torso' or name.startswith('Foreleg'):
             strength = .28 + .72*smooth(.48,1.65,np.abs(u-.5)*TAU)
+        if name.startswith('Haunch'):
+            # Keep the embedded hip cap in the shadow of the loin.
+            strength = .14 + .86*smooth(.16,.46,v)
         shade = (plane*dark*34 - (1-plane)*(1-dark)*32)*strength
         return pigment + shade[...,None]*np.array([1,.93,.97])
 
@@ -475,8 +487,8 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
 SKULL = [
     (62,60,49),(67,96,12),(75,123,-24),(89,149,-53),
     (110,172,-77),(136,193,-98),(165,218,-112),(191,222,-121),
-    (225,221,-128),(241,226,-130),(255,244,-128),(274,293,-123),
-    (286,286,-117),(305,277,-108),(328,267,-98),(348,245,-92),
+    (225,226,-128),(241,232,-130),(255,249,-128),(274,281,-123),
+    (286,283,-117),(305,276,-108),(328,258,-98),(348,231,-92),
     (363,215,-81),(374,171,-53),(380,129,22),(383.5,115,113)]
 WITHERS = [(303,-70),(323,-85),(347,-90),(370,-98),(399,-116),
            (431,-149),(470,-195),(515,-230),(572,-253),(635,-282),
@@ -525,19 +537,22 @@ def loft(name,rows,width,height,sides):
             heights,fore,aft=zip(*SKULL)
             fore=np.interp(y,heights,fore)
             aft=np.interp(y,heights,aft)
+            # Keep the cheek and temple on one curved surface. The nasal
+            # bridge projects only near the midline, not across the temple.
             meridian=(fore+aft)*.5
+            meridian-=30*math.exp(-((y-288)/49)**2)
             cosine=math.cos(q)
             if cosine>=0:
                 # Turn the eye sockets and whisker pads around the cranium.
                 relief=muzzle_depth(x,y)-muzzle_depth((l+r)/2,y)
-                orbital_plane=math.exp(-((y-223)/58)**2)
-                depth=meridian+(fore-meridian)*cosine**(1.9+.95*orbital_plane)+relief*cosine**2
+                orbital_plane=math.exp(-((y-222)/53)**2-((abs(x-355)-77)/54)**2)
+                depth=meridian+(fore-meridian)*cosine**1.56+relief*cosine**2-7*orbital_plane
                 # The nose sits on a narrow bridge, with the whisker pads
                 # diverging on either side; a broad circular slice here
                 # gives an otherwise accurate profile a shelf across the face.
                 muzzle = math.exp(-((y-281)/33)**2)
                 bridge = math.exp(-((x-355)/48)**2)
-                depth -= 48*muzzle*(1-bridge)*cosine**2
+                depth -= 32*muzzle*(1-bridge)*cosine**2
                 pad = math.exp(-((abs(x-354)-41)/28)**2-((y-305)/23)**2)
                 depth += 13*pad*cosine
             else:
@@ -572,7 +587,10 @@ def loft(name,rows,width,height,sides):
             depth += 17*cheek*math.sin(q)**2 - 12*math.exp(-((row(s)-350)/20)**2)*max(0,math.cos(q))
         if name == 'Torso':
             axilla = math.exp(-((row(s)-652)/85)**2 - ((abs(q)-.82)/.64)**2)
-            depth -= 43*axilla
+            # Clear the medial upper arm where it returns beneath the bib.
+            hollow = math.exp(-((row(s)-648)/66)**2 - ((abs(q)-.53)/.53)**2)
+            depth -= 43*axilla + 22*hollow
+            x += 6*math.sin(q)**3*math.exp(-((row(s)-472)/86)**2)
         if name.startswith('Foreleg'):
             # Pull the carpus in, then project the dorsal toes. The plantar
             # contact at the lowest row remains at the rigged key target.
@@ -594,7 +612,7 @@ def loft(name,rows,width,height,sides):
             # Bring the stifle forward, draw in behind it, then project
             # the point of the hock at the rear of the folded lower leg.
             y = row(s)
-            depth += 46*math.exp(-((y-716)/65)**2)*max(0,math.cos(q))
+            depth += 34*math.exp(-((y-732)/78)**2)*max(0,math.cos(q))
             # Shape the outer thigh into a knee and a narrowing lower leg.
             outer = 1 if name.endswith('L') else -1
             lateral = max(0,outer*math.sin(q))
@@ -602,6 +620,21 @@ def loft(name,rows,width,height,sides):
             x -= outer*(8*fold + 16*math.exp(-((y-586)/68)**2)*abs(math.cos(q)))*lateral**2
             depth -= 12*math.exp(-((y-594)/64)**2)*max(0,math.cos(q))
             depth += (29*math.exp(-((y-765)/65)**2)-26*math.exp(-((y-862)/43)**2))*max(0,-math.cos(q))
+            # Sink the proximal cap into the flank. At the other end the
+            # folded shank narrows towards the white sock, revealing the hock.
+            root = 1-float(smooth(524,692,y))
+            back = max(0,-math.cos(q))*(1-float(smooth(577,741,y)))
+            depth += 63*back
+            x -= outer*29*back*lateral
+            # Preserve the seated front outline on the outer meridian.
+            inset=48*(1-float(smooth(528,602,y)))
+            x -= outer*root*(44*(1-lateral)+inset*lateral)
+            x += outer*7*lateral**2*float(smooth(536,616,y))*(1-float(smooth(818,925,y)))
+            hock = float(smooth(778,949,y))
+            depth -= 30*hock*max(0,math.cos(q))
+            x -= outer*6*hock*lateral
+        if name.startswith('HindPaw'):
+            depth += 9*float(smooth(884,938,y))*max(0,math.cos(q))
         if name.startswith(('Foreleg','HindPaw')):
             # Two shallow interdigital valleys divide the dorsal end of the
             # paw. Keep the plantar pad solid and the contact point in place.
@@ -632,13 +665,22 @@ def loft(name,rows,width,height,sides):
         mid = first+1+k
         return contours(first,mid)[:-1] + contours(mid,last)
     selected = {heights[i] for i in contours(0,len(heights)-1)}
+    if name == 'Head':
+        # Close the jaw on one broad ring. Two stacked, sub-pixel end rings
+        # used to overlap when the lower jaw opened.
+        selected = {y for y in selected if y<383} | {382}
+    if name.startswith('HindPaw'):
+        # The first rows are completely inside the hock.
+        selected = {y for y in selected if y>=873 and y!=884}
+    if name.startswith('Haunch'):
+        selected = {y for y in selected if y>=528 and not 790<y<809} | {753,815,855}
     if name == 'Torso':
         # Three spans on each side of the socket provide a 12-edge perimeter.
-        selected = {y for y in selected if not 481 <= y <= 637} | {481,525,581,637}
+        selected = {y for y in selected if not 481 <= y <= 642 and y not in (861,888)} | {481,525,581,637}
     if name.startswith('Foreleg'):
         # Spend rings on both sides of the hinge. The toe valleys already
         # have rings on either side of their apex.
-        selected = {y for y in selected if not 662 <= y < 893 and y not in (951,969)} | {662,687,714,754}
+        selected = {y for y in selected if not 662 <= y < 893 and y not in (951,969)} | {662,687,714,754,842}
     bands = [(y-low)/(high-low) for y in sorted(selected)]
     return tube(name,bands,sides,at,lambda s,q:weights(name,row(s),q),width,height,
                 lambda u,v:body_color(name,rows,u,v))
@@ -689,23 +731,37 @@ def sew_shoulders():
         rotations = [(i-np.arange(12))%12 for i in range(12)]
         ring_xyz = np.array([v.co[:] for v in ring])
         order = min(rotations, key=lambda ids: np.linalg.norm(rib_xyz-ring_xyz[ids],axis=1).sum())
+        # Move one sector caudally on each side. Shortest-distance
+        # pairing alone folds the inside edge through the ribcage.
+        order = (order + (1 if side=='R' else -1)) % 12
         lower = ring_xyz[order]
         inherits = [weights_at(torso,v) for v in rib]
         distal = [weights_at(leg,ring[k]) for k in order]
-        # Pull the subaxillary fold inward and distribute its skin between
-        # ribs and humerus. The superior outer shoulder stays rounded.
-        middle = .47*rib_xyz + .53*lower
-        for i,(j,k) in enumerate(rim):
-            middle[i,1] += .038*((j-start)/3)
-            middle[i,0] += (.021 if side=='L' else -.021)*(1-(j-start)/3)
-        weights_mid = [{b:.47*a.get(b,0)+.53*c.get(b,0) for b in a.keys()|c.keys()}
-                       for a,c in zip(inherits,distal)]
-        # Keep the four strongest influences, as used by the desktop shader.
-        for i,entry in enumerate(weights_mid):
-            strongest = sorted(entry.items(),key=lambda item:-item[1])[:4]
-            total = sum(w for _,w in strongest)
-            weights_mid[i] = {bone:w/total for bone,w in strongest}
-        coords = np.vstack((rib_xyz,middle,lower))
+        # Two curved sections from the mobile blade to the upper arm. Bias
+        # the inner fold towards the ribs, and the outer cap towards the arm.
+        sections=[rib_xyz]
+        skin=list(inherits)
+        for t in (1/3,2/3):
+            section=(1-t)*rib_xyz+t*lower
+            for i,(j,k) in enumerate(rim):
+                under=(j-start)/3
+                arc=4*t*(1-t)
+                outside=(7-k)/3 if side=='R' else (k-9)/3
+                # Roll the pectoral edge outward, keeping the moving sleeve
+                # clear of the sternum on the upstroke of a paw lift.
+                cap = .040*outside*(1-under)
+                pectoral = .0675*(1-outside)**2*(1-.75*under**2)
+                section[i,0] += (1 if side=='L' else -1)*(cap+pectoral)*arc
+                section[i,1] -= .029*(1-under)*arc
+                section[i,2] += .004*arc*under
+                a,c=inherits[i],distal[i]
+                follow=t+.12*(outside-under)*arc
+                entry={b:(1-follow)*a.get(b,0)+follow*c.get(b,0) for b in sorted(a.keys()|c.keys())}
+                strongest=sorted(entry.items(),key=lambda item:-item[1])[:4]
+                total=sum(w for _,w in strongest)
+                skin.append({bone:w/total for bone,w in strongest})
+            sections.append(section)
+        coords=np.vstack([*sections,lower])
         faces, uvs = [], []
         # Sample the matching rib and sleeve colours at their own UVs.
         # Build a cyclic strip with bleed so the axilla can open on reach.
@@ -740,13 +796,14 @@ def sew_shoulders():
             return mix(rim_color(rib_uv,phase),pigment,smooth(0,.17,v))
         key = 'Axilla.'+side
         tile(key,150,36,paint)
-        for j in range(2):
+        spans=len(sections)
+        for j in range(spans):
             for k in range(12):
                 n=(k+1)%12
                 faces.append((j*12+k,j*12+n,(j+1)*12+n,(j+1)*12+k))
-                uvs.append([uv(key,u,v) for u,v in ((k/12,j/2),((k+1)/12,j/2),
-                                                      ((k+1)/12,(j+1)/2),(k/12,(j+1)/2))])
-        patch = mesh_object(key, coords, faces, uvs, inherits+weights_mid+distal)
+                uvs.append([uv(key,u,v) for u,v in ((k/12,j/spans),((k+1)/12,j/spans),
+                                                      ((k+1)/12,(j+1)/spans),(k/12,(j+1)/spans))])
+        patch = mesh_object(key, coords, faces, uvs, skin+distal)
         trim_mesh(leg, lambda f: min(v.index for v in f.verts)>=leg_start*12)
         panel_id(leg,index)
         panel_id(patch,index)
@@ -807,8 +864,10 @@ def make_tail():
         (5,-10),(2,-8),(0,-6),(0,-3),(0,0)])
     # Broader at the sacrum, taper quickly through the turn around the hip.
     surface_path[:6,3] += [12,10,7,4,2,0]
-    surface_path[:7,2] += [28,17,12,8,2,-3,-4]
-    surface_path[:6,1] += [-22,-12,-5,1,4,2]
+    # Exit the sacrum behind the haunch instead of cutting across it.
+    surface_path[:7,2] -= [6,45,62,56,38,22,11]
+    surface_path[:6,1] += [-39,-30,-20,-9,0,2]
+    surface_path[10:17,0] -= [1,2,4,5,5,4,2]
     tangents = np.gradient(surface_path, axis=0)
     end = len(TAIL)-1
     def at(s,q):
@@ -828,7 +887,7 @@ def make_tail():
     def weight(s,angle):
         f=np.interp(s*end,[1,6,9,12,16],[0,1,2,3,4]);a=int(f);b=min(4,a+1)
         if s*end<3:
-            carry = float(smooth(0,3,s*end))
+            carry = float(smooth(0,2.25,s*end))
             return {'Pelvis':1-carry,'Tail.01':carry*(1-f),'Tail.02':carry*f}
         if a==b:return {'Tail.05':1}
         return {f'Tail.{a+1:02d}':1-f+a,f'Tail.{b+1:02d}':f-a}
@@ -991,7 +1050,11 @@ def eye_patch(name, box):
     nx,ny=16,10
     pixels=[(x0+(x1-x0)*i/nx,y0+(y1-y0)*j/ny) for j in range(ny+1) for i in range(nx+1)]
     xx,yy=np.array(pixels).T
-    verts=[point(x,y,d) for x,y,d in zip(xx,yy,eye_surface(xx,yy,box)+2.5)]
+    # Seat the outer rim just inside the skull, leaving full clearance over
+    # the pupil. Carry the same inset through the seven expression shapes.
+    edge=np.minimum.reduce((xx-x0,x1-xx,yy-y0,y1-yy))
+    offset=2.5-4.5*(1-smooth(0,5,edge))
+    verts=[point(x,y,d) for x,y,d in zip(xx,yy,eye_surface(xx,yy,box)+offset)]
     faces=[];coords=[]
     for j in range(ny):
         for i in range(nx):
@@ -999,7 +1062,7 @@ def eye_patch(name, box):
             faces.append((a,a+nx+1,a+nx+2,a+1))
             coords.append([uv(name,s/nx,t/ny) for s,t in ((i,j),(i,j+1),(i+1,j+1),(i+1,j))])
     ob=mesh_object(name,verts,faces,coords,[{'Head':1}]*len(verts))
-    eye_keys(ob,pixels,box,2.5)
+    eye_keys(ob,pixels,box,offset)
     iris_mesh(name[-1],box)
 
 

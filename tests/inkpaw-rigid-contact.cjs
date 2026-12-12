@@ -29,18 +29,17 @@ const {chromium} = require('./chromium-file-scene.cjs');
       const rest=chains.map(chain=>points(chain)[3]);
       // In the front camera a resting elbow should sit close to the line
       // from its shoulder to its wrist. The old pose formed a wide W.
-      function checkSeatedAlignment(){
-        for(const chain of chains){
-          const joints=points(chain);
-          if(joints[1].z>=Math.min(joints[0].z,joints[2].z))throw Error('Resting elbow folded forward');
-          const [a,e,w]=joints.map(v=>v.project(K.camera));
-          const dx=(w.x-a.x)*innerWidth,dy=(w.y-a.y)*innerHeight;
-          const ex=(e.x-a.x)*innerWidth,ey=(e.y-a.y)*innerHeight;
-          if(Math.abs(ex*dy-ey*dx)>.045*(dx*dx+dy*dy))throw Error('Resting elbow flares outside the ribs');
-        }
+      function checkSupport(joints){
+        if(joints[1].z>=Math.min(joints[0].z,joints[2].z))throw Error('Resting elbow folded forward');
+        const [a,e,w]=joints.map(v=>v.project(K.camera));
+        const dx=(w.x-a.x)*innerWidth,dy=(w.y-a.y)*innerHeight;
+        const ex=(e.x-a.x)*innerWidth,ey=(e.y-a.y)*innerHeight;
+        const flare=Math.abs(ex*dy-ey*dx)/(dx*dx+dy*dy);
+        if(!(flare<=.045))throw Error('Supporting elbow flares outside the ribs');
+        return flare;
       }
       for(let i=0;i<8;i++){
-        checkSeatedAlignment();
+        for(const chain of chains)checkSupport(points(chain));
         cat.step(.4);
       }
       // Slide relative to the ribcage, independent of how far the whole cat leans.
@@ -53,7 +52,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
       let frame=0,notes=0,checkMouse=false;
       const pending=new Map();
       const metrics={bladeTravel:[0,0],lengthError:0,angleMin:180,angleMax:0,extension:0,contactError:0,mouseError:0,
-        visibleForearmPx:[[Infinity,0],[Infinity,0]],crossings:0,landings:[],syncErrors:0,releaseFrames:0,chordFrames:[0,0],heldSamples:0};
+        supportFlare:{},visibleForearmPx:[[Infinity,0],[Infinity,0]],crossings:0,landings:[],syncErrors:0,releaseFrames:0,chordFrames:[0,0],heldSamples:0};
       const orient=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
       K.sound.keystroke=()=>{notes++;};
       // All samples use public input and a complete simulation tick. These
@@ -107,6 +106,10 @@ const {chromium} = require('./chromium-file-scene.cjs');
         const active=[];
         let seed=328799;
         for(let i=0;i<2200;i++){
+          // Reproduce an automatic night yawn in the middle of a chord
+          // even on a daytime machine. Measure the arms throughout it.
+          if(i===1600)cat.state.yawnAt=cat.state.lastKey;
+          if(i===1610 && !cat.state.yawn)throw Error('Yawn not exercised during rapid typing');
           seed=seed*48271%2147483647;
           const key=keys[seed%keys.length];
           cat.key(key,true);active.push(key);step(2);
@@ -117,7 +120,12 @@ const {chromium} = require('./chromium-file-scene.cjs');
         return metrics;
       }
       for(const key of singles){
-        press(key);step(6);cat.key(key,false);
+        press(key);step(6);
+        // A single distant strike still needs one planted, aligned leg.
+        const support=chains.map(points).filter((leg,i)=>leg[3].distanceTo(rest[i])<.003);
+        if(support.length!==1)throw Error('Missing planted paw on '+key);
+        metrics.supportFlare[key]=checkSupport(support[0]);
+        cat.key(key,false);
         const start=frame;
         do{tick();}while(frame-start<24 && chains.some((c,i)=>points(c)[3].distanceTo(rest[i])>.003));
         metrics.releaseFrames=Math.max(metrics.releaseFrames,frame-start);
