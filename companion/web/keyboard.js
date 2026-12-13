@@ -288,6 +288,18 @@
       return board.position.y + clearance * (1 - K.smooth(-.02,.06,edge));
     },
     resolve(code) { return keys.get(ALIAS[code] ?? code) ?? null; },
+    pick(ray) {
+      if(!board.visible || !caps.visible)return null;
+      const hit=ray.intersectObject(caps,false)[0];
+      if(!hit)return null;
+      // Each switch occupies a contiguous range in the shared index buffer.
+      // This also respects tilted layouts, double-height Enter and wide keys.
+      const index=hit.faceIndex*3;
+      for(const k of keys.values()){
+        if(index>=k.firstTriangle && index<k.firstTriangle+k.triangleCount)return k;
+      }
+      return null;
+    },
     outsideKey(code) {
       const label = knownLabels.get(ALIAS[code] ?? code);
       return label ? {code, label:code.startsWith('Numpad') ? 'Num ' + label : label, x:.07-W/2, z:D/2, depth:0} : null;

@@ -6,7 +6,11 @@ final class WebCatView: WKWebView {
     var app: AppDelegate? { cat?.app }
 
     func pagePoint(_ event: NSEvent) -> CGPoint {
-        let local = convert(event.locationInWindow, from: nil)
+        pagePoint(inWindow: event.locationInWindow)
+    }
+
+    private func pagePoint(inWindow point: CGPoint) -> CGPoint {
+        let local = convert(point, from: nil)
         return CGPoint(x: local.x - bounds.minX, y: isFlipped ? local.y - bounds.minY : bounds.maxY - local.y)
     }
 
@@ -86,8 +90,16 @@ final class WebCatView: WKWebView {
             cat.app?.pet(cat, down: false, x: 0)
             if let event, event.clickCount == 2 && !moved(event, from: anchor) { cat.js("cat.tap('pet',2)") }
         case let .pending(anchor, region):
-            if let event, region != "desk" && !moved(event, from: anchor) {
-                cat.js("cat.tap('\(region)',\(event.clickCount))")
+            if let event, !moved(event, from: anchor) {
+                let tap = "cat.tap('\(region)',\(event.clickCount))"
+                if region == "desk" {
+                    // A short tap can fall between pointer polls. Resolve
+                    // the pressed prop before release jitter crosses a key.
+                    let point = pagePoint(inWindow: anchor)
+                    cat.js("cat.cursor(\(point.x),\(point.y));\(tap)")
+                } else {
+                    cat.js(tap)
+                }
             }
         case .move:
             cat.dragging = false

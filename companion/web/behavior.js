@@ -51,8 +51,16 @@
   }
   let mouseAfterRise=false;
   function noteInput(kind) {
-    if(kind==='mouse' && S.asleep && S.lying && opts.role!=='keys')mouseAfterRise=true;
-    else if(kind!=='mouse')mouseAfterRise=false;
+    const pointer=kind==='mouse'||kind==='mouseButton';
+    // A break reminder is an invitation. Resume before routing the very
+    // first key, otherwise occupiedBoard consumes that key without a strike.
+    if(cat.art.id==='inkpaw' && !shot && (pointer || kind==='key' || kind==='desk' || kind==='tap')){
+      if(S.nag){endPlay();S.stop=null;endNag('snooze',now());}
+      if(S.lying)S.lying.resume=true;
+    }
+    if(pointer && S.lying && opts.role!=='keys' && (S.lying.resume || kind==='mouse' && S.asleep)){
+      mouseAfterRise=true;
+    }else if(kind!=='mouse')mouseAfterRise=false;
     if(kind!=='mouse'){stopTurn();K.shopItems?.clearUse();}
     const timestamp=Date.now(), pause=timestamp-S.lastInputWall;
     if (!S.lastInputWall || pause>180000) S.workStart=timestamp;
@@ -73,9 +81,10 @@
     const age=t-S.lastMouse;
     if(S.mouseDown)return true;
     if(S.mouseInterrupted)return false;
-    return !mouseAfterRise && age < (S.mouseReleased ? .28 : .50);
+    const linger=S.mouseReleased ? (cat.art.id==='inkpaw' ? .40 : .28) : .50;
+    return !mouseAfterRise && age < linger;
   }
-  // Lying over the keys to make you take a break: your keys still go in under it, its paws stay put.
+  // Other coats can still play on the keyboard during a break reminder.
   const usingController=t=>opts.deskKit?.controller==='gamepad'||(TUNING.gamepadOn&&K.gamepad.active(t));
   function releasePlayKey(play) {
     if (play.up.stroke) play.up.stroke.held=false;
@@ -119,7 +128,7 @@
 
   const transient = K.createTransientArt({state:S,clock:now});
   const {fxSprite,effect,removeSprite} = transient;
-  const {key,strike,tailPat,updateTailTap,tickKeys,landKeys,clearKeys,forgetHints} = K.createKeyPerformance({
+  const {key,tapCap,strike,tailPat,updateTailTap,tickKeys,landKeys,clearKeys,forgetHints} = K.createKeyPerformance({
     state:S, options:opts, springs:P, paws, held:heldByPaw, modifiers, commandKeys:S.mods,
     tail:tailTap, clock:now, noteInput, wake, popup, effect, fxSprite,
     removeSprite, endScene, endPlay, stopping, sleepPose:()=>lieStage, mousing, withModifiers, onBeat:typingPress
@@ -338,6 +347,7 @@
 
   const rhythm = K.createCompanionRhythm(S,opts,{
     springs:P, badge, mousing, poke, speak, say, heart, startScene, endScene, endNag,
+    working:()=>cat.art.id==='inkpaw' && (S.mouseDown || heldByPaw.L.size>0 || heldByPaw.R.size>0 || tailTap.down),
     canSpeak:()=>!bubble, capturing:()=>!!shot
   });
   const advanceRest = K.createRestTransition(S,P,floorTime);
@@ -360,7 +370,13 @@
     const {idle,pet} = rhythm.sleepAndTouch(t,dt);
     // A wake-up move gets the same grip window as a seated move. Begin
     // that window once the cat's rising pose has released its planted paws.
-    if(mouseAfterRise && !S.lying && !S.asleep){S.lastMouse=t;mouseAfterRise=false;}
+    if(mouseAfterRise && !S.lying && !S.asleep){
+      S.lastMouse=t;
+      // A click can be down and up before the first frame of the rise.
+      // Give it a full reach window without pretending a button is held.
+      S.mouseReleased=false;
+      mouseAfterRise=false;
+    }
     tickKeys(t);
     for(const paw of Object.values(paws)) {
       if(!paw.down && (t-paw.releasedAt>.60 || paw===paws.L && mousing(t))) paw.key=null;
@@ -628,6 +644,19 @@
   function tap(region,count){
     if(S.hidden || shot || opts.through&&!unlocked)return;
     const t=now();
+    if(region==='desk' && cat.art.id==='inkpaw' && S.cursor){
+      const {x,y}=S.cursor;
+      ndc.set(2*x/innerWidth-1,1-2*y/innerHeight);
+      ray.setFromCamera(ndc,camera);
+      if(ray.intersectObjects(mouseProp.hitMeshes,false).some(visibleHit)){
+        if(!S.mouseDown){api.mouseButton(true);api.mouseButton(false);}
+      }else if(ray.intersectObjects(keyboard.hitMeshes,false).some(visibleHit)){
+        noteInput('desk');wake(t);
+        const cap=keyboard.pick(ray);
+        if(cap)tapCap(cap,t);
+      }
+      return;
+    }
     if(region==='lamp'){
       K.shopItems?.toggleLamp();
       S.busyUntil=Math.max(S.busyUntil,t+.25);
@@ -644,7 +673,7 @@
       else {wake(t);startScene('push',t);}
       return;
     }
-    if(!['drag','pet'].includes(region) || atTable() || S.nag || S.cross)return;
+    if(!['drag','pet'].includes(region) || atTable() || (S.nag && cat.art.id!=='inkpaw') || S.cross)return;
     const {x=innerWidth/2,y=innerHeight/2}=S.cursor||{};
     // Cocoa supplies the system click count. A Windows mouse hook only
     // supplies button transitions, so also check time and cursor slop.
@@ -762,7 +791,7 @@
     },
     board:()=>{api.sleepNow();if(P.lie.x<.05)S.lieAt='board';S.sleepPose='board';},
     yawn: when=>{S.yawnAt=when;},
-    nag: t => { wake(t); S.workStart = Date.now() - TUNING.breakAfter * 60e3 - 1000; S.lastInputWall = Date.now(); },
+    nag: t => { wake(t); rhythm.startBreak(t); },
     nudge: when=>{wake(when);startScene('nudge',when);},
     knead: t => {
       wake(t);api.pet(true,innerWidth/2);
@@ -823,7 +852,7 @@
       if(down)mouseButtons.add(button);else mouseButtons.delete(button);
       const t=now();
       S.mouseDown=mouseButtons.size>0 && opts.role!=='keys';
-      mouseAfterRise=false;S.lastMouse=t;S.mouseInterrupted=false;
+      S.lastMouse=t;S.mouseInterrupted=false;
       S.mouseReleased=!down&&!mouseButtons.size;
       if(opts.role!=='keys')mouseProp.button(down,button);
       if(down && opts.role!=='keys')K.deskOrnament.click();
@@ -1169,7 +1198,10 @@
       const {x,y,region,moved,held}=press;
       press=null;
       if(region==='pet')api.pet(false);
-      if(e && !moved && Math.hypot(x-e.clientX,y-e.clientY)<5)tap(region,e.detail);
+      if(e && !moved && Math.hypot(x-e.clientX,y-e.clientY)<5){
+        if(region==='desk')api.cursor(x,y);
+        tap(region,e.detail);
+      }
       if(held!==undefined)api.unlock(held);
     }
     window.addEventListener('mousemove',e=>{

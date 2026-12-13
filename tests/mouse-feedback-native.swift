@@ -4,6 +4,7 @@
 // No event monitors, physical cursor movement or system event posting in this mode.
 import AppKit
 import WebKit
+import Carbon.HIToolbox
 
 struct Failure:Error {var message:String}
 @main enum NativeMouse {
@@ -30,8 +31,24 @@ struct Failure:Error {var message:String}
         try await wait("typeof window.cat?.mouseButton==='function' && K.cat?.art?.id==='inkpaw' && document.readyState==='complete'","load")
         if gesturesOnly {
             guard !pet.panel.isVisible else {throw Failure(message:"isolated test must stay hidden")}
-            _=try await pet.webView.evaluateJavaScript("cat.visible(true);1")
+            // WKWebView suspends requestAnimationFrame in an offscreen
+            // window. Drive the same callback when the test samples it.
+            _=try await pet.webView.evaluateJavaScript("""
+                cat.visible(false);
+                window.requestAnimationFrame=cb=>{window.nextPetFrame=cb;return 1};
+                window.samplePet=()=>{const cb=nextPetFrame;window.nextPetFrame=null;cb?.()};
+                cat.visible(true);1
+                """)
+            try await wait("(samplePet(),cat.state.ticks>2 && !!K.cat.art.mesh)","offscreen camera")
             try await gestures(app,pet,wait)
+            // Pass a brief key through the host, never through the system
+            // event queue. The first tap must survive a break reminder.
+            _=try await pet.webView.evaluateJavaScript("cat.reset();cat.test('nag');1")
+            try await wait("(samplePet(),!!cat.state.nag && K.cat.lying.amount>.94)","resting on keyboard")
+            app.handleKey(kVK_ANSI_G,down:true)
+            app.handleKey(kVK_ANSI_G,down:false)
+            try await wait("(samplePet(),!cat.state.nag && !cat.state.lying && K.keyboard.resolve('KeyG').glow>.08)","wake and land G")
+            print("PASS native reminder → keyboard wake → first G lands")
             return
         }
         pet.panel.orderBack(nil)
@@ -189,6 +206,52 @@ struct Failure:Error {var message:String}
               else {throw Failure(message:"native drag must not also tap")}
         pet.panel.setFrameOrigin(origin)
         print("PASS native slop, double tap and exclusive window drag")
+
+        // The keyboard and mouse are also window drag handles. A click
+        // between two 30 Hz pointer samples must use the pressed key's
+        // coordinates, even when the hand jitters a few points on release.
+        _=try await pet.webView.evaluateJavaScript("""
+            window.deskTaps=[];window.forwardTap=cat.tap;
+            cat.tap=(region,count)=>{
+              if(region==='desk')deskTaps.push({count,...cat.state.cursor});
+              return forwardTap(region,count);
+            };
+            cat.cursor(-1,-1);1
+            """)
+        for (idx,target) in ["K.keyboard.keyTop(K.keyboard.resolve('KeyG'),K.V())","K.mouseProp.top(K.V())"].enumerated() {
+            let projection="""
+                (()=>{const p=(\(target)).project(K.camera);
+                return [(p.x+1)*innerWidth/2,(1-p.y)*innerHeight/2];})()
+                """
+            guard let point=try await pet.webView.evaluateJavaScript(projection) as? [Double],
+                  point.count==2 else {throw Failure(message:"desk projection")}
+            let count=idx+1
+            func deskEvent(_ type:NSEvent.EventType, _ dx:CGFloat)->NSEvent{
+                NSEvent.mouseEvent(with:type,location:CGPoint(x:point[0]+dx,y:pet.webView.bounds.height-point[1]),
+                    modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:pet.panel.windowNumber,
+                    context:nil,eventNumber:3,clickCount:count,pressure:1)!
+            }
+            for distance:CGFloat in [3,8] {
+                pet.hit="desk";pet.updateMouseTarget()
+                pet.webView.mouseDown(with:deskEvent(.leftMouseDown,0))
+                pet.webView.mouseDragged(with:deskEvent(.leftMouseDragged,distance))
+                pet.webView.mouseUp(with:deskEvent(.leftMouseUp,distance<5 ? distance:0))
+                let moved=pet.panel.frame.minX-origin.x
+                guard abs(moved-(distance<5 ? 0:distance))<1 else {throw Failure(message:"unexpected prop drag")}
+                pet.panel.setFrameOrigin(origin)
+            }
+            try await wait("""
+                deskTaps.length===\(count) && deskTaps[\(idx)].count===\(count) &&
+                Math.hypot(deskTaps[\(idx)].x-\(point[0]),deskTaps[\(idx)].y-\(point[1]))<.1
+                ""","tap exactly once at pressed prop: "+target)
+            if idx==0 {
+                try await wait("(window.samplePet?.(), K.keyboard.resolve('KeyG').glow>.08)","tap depresses the projected G cap")
+            } else {
+                try await wait("(window.samplePet?.(), K.cat.art.mesh.getObjectByName('ToeContact.R').getWorldPosition(K.V()).distanceTo(K.mouseProp.top(K.V()))<.01)","tap moves paw to the prop mouse")
+            }
+        }
+        _=try await pet.webView.evaluateJavaScript("cat.tap=forwardTap;cat.reset();1")
+        print("PASS native keyboard and mouse prop taps preserve press point and ignore drags")
 
         app.clickThrough=true
         _=try await pet.webView.evaluateJavaScript("cat.options({through:true,shopDecor:'lamp',cup:true});1")

@@ -14,7 +14,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
     const timeAway = clamp((wall-state.lastWall) / 1000, 0, 5);
     state.lastWall = wall;
     const free = !K.shopItems?.playing && !state.petting && !state.nag && !state.scene?.floor && state.scene?.kind !== 'push';
-    if (free && !state.asleep && idle > options.sleepAfter) {
+    if (free && !state.asleep && idle > options.sleepAfter && !hooks.working()) {
       state.sleepPose = normalPoses[Math.floor(Math.random()*normalPoses.length)];
       state.asleep = true;
     }
@@ -73,13 +73,19 @@ K.createCompanionRhythm = function (state, options, hooks) {
     return frame;
   }
 
+  function startBreak(t) {
+    state.nag = {t0:t,lastSay:t};
+    if (state.scene) hooks.endScene(t,true);
+    hooks.say('陪我起来走两步吧。',4);
+  }
   function breakReminder(t) {
     const {wall,idle} = frame;
     if (!state.nag && !state.pomo && !state.asleep && options.role !== 'mouse' && preferences.breakAfter > 0 &&
         wall-state.workStart > minute*preferences.breakAfter && wall-state.lastInputWall < 10000) {
-      state.nag = {t0:t,lastSay:t};
-      if (state.scene) hooks.endScene(t,true);
-      hooks.say('陪我起来走两步吧。',4);
+      // Never start a break on the very frame that wakes the cat or
+      // while it is carrying a held key or a mouse drag.
+      if (K.cat.art.id==='inkpaw' && (idle<1.5 || state.lying || hooks.working())) return;
+      startBreak(t);
     }
     if (!state.nag) return;
     if (t-state.nag.lastSay > 40 && t-state.lastUserKey < 5) {
@@ -138,5 +144,5 @@ K.createCompanionRhythm = function (state, options, hooks) {
     projected.y = .95 - badge.scale.y*lens[5]/(2*depth);
     badge.position.copy(projected.unproject(camera));
   }
-  return {sleepAndTouch,mood,breakReminder,bedtime,clock};
+  return {sleepAndTouch,mood,startBreak,breakReminder,bedtime,clock};
 };

@@ -325,8 +325,8 @@ K.createKeyPerformance = function (ctx) {
     const cap = keyboard.resolve(code);
     if (!cap) {
       const external = down && keyboard.outsideKey(code);
+      if (down && (external || cat.art.id==='inkpaw')) wake(t,timely);
       if (external) {
-        wake(t,timely);
         state.lastKey = t;
         if (!options.privacy) popup(external,t,1);
       }
@@ -349,13 +349,23 @@ K.createKeyPerformance = function (ctx) {
     if (timely && !modifiers.size) onBeat(t-Math.max(0,lag),t);
     state.strokes.push(t);
     if (state.nag) { occupiedBoard(t); return; }
+    routeStroke(stroke,t);
+  }
+  // A tap on the pet's own keyboard is a gesture, never a physical key
+  // edge. Do not alter held keys, shortcuts or the user's typing count.
+  function tapCap(cap,t) {
+    if(!physical.has(cap))routeStroke({key:cap,held:false,user:false,
+      label:options.privacy ? null : cap.label,readyAt:t},t);
+  }
+  function routeStroke(stroke,t) {
+    const cap=stroke.key;
     if (cap.code === 'Space') { enqueue(stroke,'tail'); return; }
     const side = workingSide(cap,t);
     stroke.side = side;
     if (side === 'L' || (!state.mouseDown && mousing(t))) state.mouseInterrupted = true;
-    held[side].add(cap);
+    if(stroke.held)held[side].add(cap);
     enqueue(stroke,side);
     tickKeys(t);
   }
-  return {key,strike,tailPat,updateTailTap,tickKeys,landKeys,clearKeys,forgetHints};
+  return {key,tapCap,strike,tailPat,updateTailTap,tickKeys,landKeys,clearKeys,forgetHints};
 };

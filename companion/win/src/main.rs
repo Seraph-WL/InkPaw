@@ -886,6 +886,14 @@ fn on_button(app: &AppHandle, button: Button, pressed: bool) {
                         Hit::Body => js_to(app,d.label,"cat.tap('drag')"),
                         Hit::Cup => js_to(app,d.label,"cat.tap('cup')"),
                         Hit::Lamp => js_to(app,d.label,"cat.tap('lamp')"),
+                        Hit::Desk => {
+                            if let Some(view) = app.get_webview_window(d.label) {
+                                let dpi = view.scale_factor().unwrap_or(1.);
+                                let x = (d.cursor.0 - f64::from(d.origin.0)) / dpi;
+                                let y = (d.cursor.1 - f64::from(d.origin.1)) / dpi;
+                                js_to(app,d.label,&format!("cat.cursor({x},{y});cat.tap('desk')"));
+                            }
+                        }
                         _ => {}
                     }
                 }

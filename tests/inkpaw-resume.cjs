@@ -1,0 +1,83 @@
+// Exercise brief input on each resting surface, including a cat that has
+// rolled onto its side and the scheduled break (not a sleeping pose).
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require('./chromium-file-scene.cjs');
+
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
+    args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  try {
+    const page=await browser.newPage({viewport:{width:340,height:345}});
+    await page.addInitScript(()=>{let seed=432;Math.random=()=>(seed=seed*48271%2147483647)/2147483647;});
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
+    await page.waitForFunction(()=>window.cat?.step && K.cat.art.mesh?.name==='InkPawFullFigure');
+    const rows=await page.evaluate(()=>{
+      cat.freeze();cat.options({persist:false,coat:'inkpaw',sleepAfter:60,tune:{nightOn:false,breakAfter:50}});
+      const rows=[],state=cat.state,figure=K.cat.art.mesh;
+      const toe=name=>figure.getObjectByName('ToeContact.'+name).getWorldPosition(K.V());
+      const cap=K.keyboard.resolve('KeyG');
+      K.renderer.render=()=>{};
+      for(const pose of ['sleeping','board','resting','sidelying','nag','deep']){
+        for(const input of ['key','move','click','wheel']){
+          cat.reset();state.workStart=Date.now();state.nextAct=state.nextBlink=state.nextTwitch=1e8;
+          cat.step(1.3);cat.test(pose==='deep'?'sleeping':pose);cat.step(3);
+          if(pose==='deep'){state.lying.landed-=20;cat.step(2);}
+          const r={pose,input,initial:K.cat.lying.amount.toFixed(2)};
+          if(input==='key'){cat.key('KeyG',true);cat.key('KeyG',false);}
+          if(input==='click'){cat.mouseButton(true);cat.mouseButton(false);}
+          if(input==='move')cat.mouseMove(30,0);
+          if(input==='wheel')cat.wheel(-1);
+          for(let i=1;i<=180;i++){
+            cat.step(1/60);
+            if(K.cat.lying.amount<.85)r.moving??=i;
+            if(!state.lying)r.upright??=i;
+            if(cap.down){
+              r.contact??=i;
+              const center=K.keyboard.keyTop(cap,K.V());
+              if(Math.min(...['L','R'].map(s=>toe(s).distanceTo(center)))<.01)r.hit??=i;
+            }
+            if(toe('R').distanceTo(K.mouseProp.top(K.V()))<.08)r.grip??=i;
+          }
+          r.nag=!!state.nag;rows.push(r);
+        }
+      }
+      return rows;
+    });
+    console.table(rows);
+    for(const row of rows){
+      const why=JSON.stringify(row);
+      assert(row.initial>.94&&!row.nag&&row.moving<=9&&row.upright<=39,why);
+      if(row.input==='key')assert(row.contact>=row.upright&&row.hit===row.contact&&row.hit<=42,why);
+      else assert(row.grip>=row.upright && row.grip<=57,why);
+    }
+    const edge=await page.evaluate(()=>{
+      const state=cat.state;
+      cat.reset();
+      state.workStart=Date.now()-51*60000;
+      state.lastInputWall=Date.now();
+      cat.key('KeyG',true);cat.step(2);
+      const held=K.keyboard.resolve('KeyG').down && !state.nag && !state.lying;
+      cat.key('KeyG',false);cat.step(3);
+      const due=!!state.nag && K.cat.lying.amount>.94;
+      cat.mouseButton(true,1);cat.mouseButton(false,1);cat.step(.1);
+      const labels=new Set();
+      let regrip=false;
+      for(let i=0;i<96;i++){
+        if(i%6===0 && i<24){
+          const code=['KeyA','KeyL','KeyS','KeyK'][i/6];
+          cat.key(code,true);cat.key(code,false);
+        }
+        cat.step(1/60);
+        const frame=cat.inspect();
+        regrip ||= frame.paws.L.onMouse;
+        for(const hint of frame.hints)labels.add(hint.key);
+      }
+      return {held,due,labels:[...labels],regrip,nag:!!state.nag};
+    });
+    assert.deepEqual(edge,{held:true,due:true,labels:['KeyA','KeyL','KeyS','KeyK'],regrip:false,nag:false});
+    if(process.env.RESUME_REPORT)require('node:fs').writeFileSync(process.env.RESUME_REPORT,
+      JSON.stringify({hz:60,rows,edge},null,2)+'\n');
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

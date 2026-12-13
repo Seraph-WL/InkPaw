@@ -908,7 +908,8 @@
         const rest=f.state.lying;
         const nap=f.state.asleep && rest?.landed!=null && !rest.up && f.t-rest.landed>18;
         const onSide=nap || f.state.scene?.kind==='sidelying';
-        sideRoll=clamp(sideRoll+(onSide?f.dt/1.25:-f.dt/.85),0,1);
+        const rollBack=rest?.resume ? .38 : .85;
+        sideRoll=clamp(sideRoll+(onSide?f.dt/1.25:-f.dt/rollBack),0,1);
       }
       shift.set(0,0,0);
       let n=0;

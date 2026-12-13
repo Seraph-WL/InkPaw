@@ -40,8 +40,10 @@ K.createRestTransition = function (state, springs, floorDurations) {
         if (onSurface < 1) state.sleep = Math.min(.3,state.sleep);
       } else {
         pose.up = true;
-        lie.hz = floorPose ? .82 : 1.1;
-        horizontal = melt.x > .3 || cat.art.rolling > .015;
+        // A desk input rolls the shoulders back underneath the head while
+        // the chest rises. Waiting for both springs in series loses taps.
+        lie.hz = pose.resume ? 1.34 : floorPose ? .82 : 1.1;
+        horizontal = !pose.resume && (melt.x > .3 || cat.art.rolling > .015);
         if (lie.x < .02) {
           state.lying = null;
           if (pose.at === 'board' && !state.asleep) state.stretchUntil = t+8;

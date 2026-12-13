@@ -1,0 +1,239 @@
+{
+  "hz": 60,
+  "rows": [
+    {
+      "pose": "sleeping",
+      "input": "key",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "contact": 34,
+      "hit": 34,
+      "nag": false
+    },
+    {
+      "pose": "sleeping",
+      "input": "move",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "sleeping",
+      "input": "click",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "sleeping",
+      "input": "wheel",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "board",
+      "input": "key",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "contact": 34,
+      "hit": 34,
+      "nag": false
+    },
+    {
+      "pose": "board",
+      "input": "move",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "board",
+      "input": "click",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "board",
+      "input": "wheel",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "resting",
+      "input": "key",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "contact": 34,
+      "hit": 34,
+      "nag": false
+    },
+    {
+      "pose": "resting",
+      "input": "move",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "resting",
+      "input": "click",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "resting",
+      "input": "wheel",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "sidelying",
+      "input": "key",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "contact": 34,
+      "hit": 34,
+      "nag": false
+    },
+    {
+      "pose": "sidelying",
+      "input": "move",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "sidelying",
+      "input": "click",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "sidelying",
+      "input": "wheel",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "nag",
+      "input": "key",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "contact": 34,
+      "hit": 34,
+      "nag": false
+    },
+    {
+      "pose": "nag",
+      "input": "move",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "nag",
+      "input": "click",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "nag",
+      "input": "wheel",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "deep",
+      "input": "key",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "contact": 34,
+      "hit": 34,
+      "nag": false
+    },
+    {
+      "pose": "deep",
+      "input": "move",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "deep",
+      "input": "click",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    },
+    {
+      "pose": "deep",
+      "input": "wheel",
+      "initial": "1.00",
+      "moving": 5,
+      "upright": 31,
+      "grip": 46,
+      "nag": false
+    }
+  ],
+  "edge": {
+    "held": true,
+    "due": true,
+    "labels": [
+      "KeyA",
+      "KeyL",
+      "KeyS",
+      "KeyK"
+    ],
+    "regrip": false,
+    "nag": false
+  }
+}
