@@ -25,7 +25,7 @@
     window.startDeskPreview = hooks => {
       delete window.startDeskPreview;
       const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-      let scriptedPose=false,previousRigAction=false;
+      let scriptedPose=false,previousRigAction=false,petting=false;
       let idleTimer=0,handle = 0, last = 0, left = 0, elapsed = 0, step = 0, sequence = [];
       function schedule() {
         if (!handle&&!document.hidden) handle = requestAnimationFrame(paint);
@@ -44,15 +44,16 @@
         for (let i=0; i<steps; i++) {
           elapsed += dt;
           while (step < sequence.length && sequence[step][0] <= elapsed) sequence[step++][1]();
-          hooks.advance(dt,scriptedPose);
+          hooks.advance(dt,scriptedPose||petting);
         }
         hooks.render();
         left = Math.max(0,left-duration);
-        if (left > 0) schedule();
+        if (left > 0 || petting) schedule();
         else {
           // Pointer motion can start its own short run after a demo. It must
           // not inherit the demo's input lock or its gesture cross-fade.
           scriptedPose=previousRigAction=false;
+          sequence.length=0;
           if(!reduced.matches)idleTimer=setTimeout(()=>{idleTimer=0;schedule();},110);
         }
       }
@@ -62,11 +63,18 @@
         left = Math.max(left,seconds);
         schedule();
       }
+      function endStroke() {
+        if (!petting) return;
+        petting=false;
+        hooks.pet(false);
+        run(.9);
+      }
       function demo(request) {
         const action = typeof request === 'string' ? request : request?.action;
         const rigAction=typeof action==='string' && action.startsWith('inkpaw');
         const custom=['typing','pet','curious','wake','drag','space','save','clipboard','knead','feed','play'];
         if (!rigAction && !custom.includes(action) && !hooks.canDemo(action)) return;
+        endStroke();
         if(!rigAction || !previousRigAction || left<=0)hooks.clearDemo();
         previousRigAction=rigAction;
         // An already queued RAF can belong to an older (or stalled) demo.
@@ -133,18 +141,32 @@
           run(.35);
         }
         if (kind === 'pointer' && Array.isArray(value) && value.length === 4 && value.every(Number.isFinite)) {
-          if(scriptedPose)return;
+          if(scriptedPose||petting)return;
           hooks.pointer(...value);
           run(.8);
         }
+        if (kind === 'pet-down' && Array.isArray(value) && value.length===2 && value.every(Number.isFinite)) {
+          if (petting || !hooks.petHit(...value)) return;
+          if (scriptedPose || sequence.length) hooks.clearDemo();
+          scriptedPose=previousRigAction=false;
+          sequence=[]; step=elapsed=left=0;
+          petting=true;
+          hooks.pet(true,value[0]);
+          send(window.parent,'petting');
+          run(.9);
+        }
+        if (kind === 'pet-move' && petting && Number.isFinite(value)) hooks.pet(true,value);
+        if (kind === 'pet-up') endStroke();
         if (kind === 'demo') demo(value);
         if (kind === 'reset-demo') {
+          endStroke();
           hooks.clearDemo();
           previousRigAction=false;scriptedPose=false; left=0; elapsed=0; step=0; sequence=[];
           run(.25);
         }
       });
       document.addEventListener('visibilitychange',()=>{
+        if(document.hidden)endStroke();
         clearTimeout(idleTimer);idleTimer=0;cancelAnimationFrame(handle);handle=0;
         if(!document.hidden)run(.25);
       });
@@ -152,11 +174,12 @@
         if (!reduced.matches) { run(.2); return; }
         clearTimeout(idleTimer);
         idleTimer=0;
-        if (!left) { cancelAnimationFrame(handle); handle=0; }
+        if (!left && !petting) { cancelAnimationFrame(handle); handle=0; }
       });
       window.addEventListener('resize',()=>run(.15));
       window.addEventListener('inkpaw-desk-art',()=>run(.2));
       window.addEventListener('pagehide',() => {
+        endStroke();
         clearTimeout(idleTimer);cancelAnimationFrame(handle); handle=0; hooks.release(); hooks.dispose();
       },{once:true});
       send(window.parent,'ready');
@@ -177,7 +200,7 @@
     } catch {}
   }
   let frame, ready = false, open = true, latest = {}, lastLook = '', pendingDemo, owned;
-  let latestPointer, sentPointer, pointerFrame = 0;
+  let latestPointer, sentPointer, pointerFrame = 0, strokePointer=null;
   function resetPointer() {
     cancelAnimationFrame(pointerFrame);
     pointerFrame = 0;
@@ -188,12 +211,33 @@
     if (!ready || !frame || !latestPointer) return;
     const rect = frame.getBoundingClientRect();
     const {x,y} = latestPointer;
-    send(frame.contentWindow,'pointer',[x-rect.left,y-rect.top,x-sentPointer.x,y-sentPointer.y]);
+    if(strokePointer!==null)send(frame.contentWindow,'pet-move',x-rect.left);
+    else send(frame.contentWindow,'pointer',[x-rect.left,y-rect.top,x-sentPointer.x,y-sentPointer.y]);
     sentPointer = latestPointer;
   }
   // The iframe stays click-through so looking around never steals the settings field's focus.
+  mount.addEventListener('pointerdown',event=>{
+    if(!ready || !frame || strokePointer!==null || !event.isPrimary || event.button!==0)return;
+    event.preventDefault();
+    resetPointer();
+    mount.setPointerCapture(event.pointerId);
+    strokePointer=event.pointerId;
+    const rect=frame.getBoundingClientRect();
+    send(frame.contentWindow,'pet-down',[event.clientX-rect.left,event.clientY-rect.top]);
+  });
+  function releaseStroke(event) {
+    if(strokePointer===null || (event?.pointerId!==undefined && event.pointerId!==strokePointer))return;
+    const id=strokePointer;
+    strokePointer=null;
+    resetPointer();
+    if(mount.hasPointerCapture(id))mount.releasePointerCapture(id);
+    if(ready && frame)send(frame.contentWindow,'pet-up');
+  }
+  for(const kind of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(kind,releaseStroke,true);
+  window.addEventListener('pagehide',releaseStroke);
+  window.addEventListener('blur',releaseStroke);
   window.addEventListener('pointermove',event => {
-    if (!ready || !frame || event.pointerType === 'touch') return;
+    if (!ready || !frame || (strokePointer===null ? event.pointerType==='touch' : strokePointer!==event.pointerId)) return;
     latestPointer = {x:event.clientX,y:event.clientY};
     sentPointer ??= latestPointer;
     if (!pointerFrame) pointerFrame = requestAnimationFrame(sendPointer);
@@ -231,6 +275,7 @@
     const label = toggle.querySelector('.toggle-label');
     if (label) label.textContent = text;
     if (!show || !open || document.hidden) {
+      releaseStroke();
       resetPointer();
       if (frame) frame.remove();
       frame = null; ready = false; lastLook = ''; pendingDemo = undefined;
@@ -245,7 +290,9 @@
     mount.append(frame);
   }
   window.addEventListener('message',event => {
-    if (!from(event,frame?.contentWindow) || event.data.kind !== 'ready') return;
+    if (!from(event,frame?.contentWindow)) return;
+    if (event.data.kind==='petting' && picker)picker.value='pet';
+    if (event.data.kind!=='ready')return;
     ready = true; publish();
     if (pendingDemo) { send(frame.contentWindow,'demo',pendingDemo); pendingDemo=undefined; }
   });
@@ -264,6 +311,7 @@
     }
     fitting = null;
     if (fittingStrip) fittingStrip.hidden = true;
+    document.dispatchEvent(new Event('inkpaw-fitting-change'));
     if (refresh) { manage(); publish(); }
   }
   toggle.addEventListener('click',() => {
@@ -279,6 +327,12 @@
     finishFitting(false);
     fitting = {id:item.id,category:item.category};
     if (fittingStrip) fittingStrip.hidden = false;
+    document.dispatchEvent(new Event('inkpaw-fitting-change'));
+    if (item.category==='outfit') {
+      // Clear any reach towards the shelf so the garment is visible at first.
+      releaseStroke(); resetPointer(); pendingDemo=undefined;
+      if(frame && ready)send(frame.contentWindow,'reset-demo');
+    }
     manage(); publish();
     if (item.category === 'food' || item.category === 'toy') {
       showDemo({action:item.category === 'food'?'feed':'play',id:item.id});
@@ -287,6 +341,7 @@
   });
   function showDemo(request) {
     if (!frame) return;
+    releaseStroke();
     const id=typeof request==='string'?request:request?.action;
     if(picker && [...picker.options].some(option=>option.value===id && !option.hidden))picker.value=id;
     if (ready) send(frame.contentWindow,'demo',request);
@@ -324,9 +379,10 @@
   document.addEventListener('visibilitychange',manage);
   document.addEventListener('ink-language',publish);
   window.inkPreview = {
+    get fitting() { return fitting; },
     sync(settings) {
       const next = appearance(settings||{});
-      const accepted = fitting && ((fitting.category === 'outfit' && next.wardrobe === fitting.id) ||
+      const accepted = fitting && ((fitting.category === 'outfit' && (next.wardrobe === fitting.id || next.wardrobe!==latest.wardrobe)) ||
         (fitting.category === 'decor' && next.shopDecor === fitting.id) ||
         (fitting.category === 'clock' && next.deskKit?.clock === fitting.id));
       latest=next;

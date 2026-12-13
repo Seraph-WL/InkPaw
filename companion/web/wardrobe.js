@@ -11,6 +11,7 @@
     '已入包，点投喂开饭':['Stored. Select Feed to serve.','購入済み。「あげる」で食事を開始'],
     '移动鼠标逗它，点击或打字结束':['Move to tease. Click or type to stop.','マウスで遊び、クリックか入力で終了'],
     '点穿戴即可换装':['Select Wear to equip','「着せる」で着替えます'],
+    '兑换并穿戴':['Redeem & wear','交換して着せる'],'兑换中…':['Redeeming…','交換中…'],'已穿戴':['Equipped','着用中'],
     '点逗玩开始':['Select Play to start','「遊ぶ」で開始'],
     '试用':['Try','試す'],'试戴':['Try on','試着'],'在桌面预览中试用':['Try in the desk preview','デスクプレビューで試す'],'货架':['Shelves','商品棚'],'全部':['All','すべて'],'猫粮':['Food','ごはん'],'玩具':['Toys','おもちゃ'],'摆件':['Desk décor','置き物'],
     '衣服头饰':['Outfits','服・帽子'],'我的物品':['My items','持ち物'],'购买':['Buy','購入'],'投喂':['Feed','あげる'],'逗玩':['Play','遊ぶ'],
@@ -76,7 +77,31 @@
   }
   function items(){return [...(state?.supplies||[]),...(state?.items||[]).filter(i=>i.cost).map(i=>({...i,category:'outfit'})),
     ...(state?.clocks||[]).map(i=>({...i,category:'clock'}))];}
-  function commit(verb,item){
+  // Charge only via the main pet. An acknowledgement may arrive after the
+  // user has left the fitting room or started another trial of the same item.
+  const redeem=document.getElementById('redeem-fitting');
+  const trialLabel=document.querySelector('#preview-fitting span');
+  function trialItem(){
+    const trial=window.inkPreview?.fitting;
+    if(trial?.category==='outfit')return items().find(i=>i.category==='outfit' && i.id===trial.id);
+  }
+  function renderFitting(){
+    const item=trialItem();
+    trialLabel.textContent=tr(item?.name||'商品试用中');
+    redeem.hidden=!item;
+    if(!item)return;
+    const busy=pending.has('buy:'+item.id),selected=item.owned && state.selected===item.id;
+    const shortfall=item.owned?0:Math.max(0,item.cost-state.balance);
+    const text=busy?tr('兑换中…'):selected?tr('已穿戴'):item.owned?tr('穿戴'):
+      shortfall?tr('还差')+' '+price(shortfall):tr('兑换并穿戴')+' · '+price(item.cost);
+    setAction(redeem,item.owned?'wear':'buy',text,item,busy||selected||shortfall>0);
+  }
+  redeem.onclick=()=>{
+    const item=trialItem();
+    if(item)commit(item.owned?'wear':'buy',item,window.inkPreview.fitting);
+  };
+  document.addEventListener('inkpaw-fitting-change',renderFitting);
+  function commit(verb,item,fitting){
     if(!state?.ready)return;
     if(verb==='wear'||verb==='clock'){
       if(!item.owned)return;
@@ -92,7 +117,7 @@
     const rev=item.category==='food'?':'+(verb==='buy'?item.bought:item.used):'';
     lastClick.set(key,now);
     const timer=setTimeout(()=>{pending.delete(key);send({shop:'refresh'});render();},2000);
-    pending.set(key,timer);
+    pending.set(key,{timer,fitting});
     render();send({shop:key+rev});
   }
   function createCard(item){
@@ -151,6 +176,7 @@
     return visible;
   }
   function render(){
+    renderFitting();
     for(const [node,key] of labels)node.textContent=tr(key);
     for(const [key,[b,text]] of filterBtns){b.textContent=tr(key==='food'?token().food:text);b.setAttribute('aria-pressed',String(key===filter));}
     water.hidden=care.coat!=='inkpaw';
@@ -193,23 +219,27 @@
       lastNotice=['已添水'];
       document.dispatchEvent(new CustomEvent('inkpaw-shop-demo',{detail:{action:'drink',id:'water'}}));
     }else if(out){
-      const key=out.verb+':'+out.id,initiated=pending.has(key),item=items().find(i=>i.id===out.id);
-      if(initiated){clearTimeout(pending.get(key));pending.delete(key);}
+      const key=out.verb+':'+out.id,initiated=pending.get(key),item=items().find(i=>i.id===out.id);
+      if(initiated){clearTimeout(initiated.timer);pending.delete(key);}
       if(item){
         const kind={buy:'已购入',use:item.category==='food'?'已投喂':'开始逗玩',place:'已摆放',clear:'已收起'}[out.verb];
         let hint=kind;
         if(care.coat==='inkpaw'){
-          if(out.verb==='buy')hint={food:'已入包，点投喂开饭',toy:'点逗玩开始',outfit:'点穿戴即可换装'}[item.category]||kind;
+          if(out.verb==='buy')hint={food:'已入包，点投喂开饭',toy:'点逗玩开始',outfit:care.wardrobe===item.id?'已穿戴':'点穿戴即可换装'}[item.category]||kind;
           if(out.serving)hint='正在开饭，吃第一口时消耗一份';
           if(out.verb==='use' && item.id==='teaser')hint='移动鼠标逗它，点击或打字结束';
         }
         lastNotice=[item.name,hint];
+        if(initiated?.fitting && initiated.fitting===window.inkPreview?.fitting && out.verb==='buy' && item.owned){
+          commit('wear',item);
+          lastNotice=[item.name,'已穿戴'];
+        }
         portionDue=out.serving?{id:item.id,used:item.used}:null;
         if(initiated&&out.verb==='use')document.dispatchEvent(new CustomEvent('inkpaw-shop-demo',{detail:{action:item.category==='food'?'feed':'play',id:out.id}}));
       }
     }else if(next.notice){
       lastNotice=[next.notice];
-      for(const [key,timer] of pending)if(key.startsWith('use:')){clearTimeout(timer);pending.delete(key);}
+      for(const [key,{timer}] of pending)if(key.startsWith('use:')){clearTimeout(timer);pending.delete(key);}
     }else if(lastNotice?.[1]==='正在开饭，吃第一口时消耗一份'){
       const served=items().find(i=>i.id===portionDue?.id);
       if(served && !next.serving){

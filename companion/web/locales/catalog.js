@@ -79,6 +79,7 @@ globalThis.InkPawCatalog = `
 桌宠|Desktop pet|デスクトップペット
 猫咪|Pets|ペット
 商品试用中|Trying item|お試し中
+点一下摸摸，按住轻抚|Tap to pet, hold to stroke|タップでなでる・長押しで続ける
 结束试用|End preview|試用を終える
 麦穗围裙|Wheatfield apron|麦の穂エプロン
 潮汐水手服|Tidepool sailor suit|潮色のセーラー服
