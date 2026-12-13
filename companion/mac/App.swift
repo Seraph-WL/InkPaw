@@ -113,10 +113,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         get { readCoat(at: "coat", initial: "inkpaw") }
         set { defaults.set(newValue, forKey: "coat") }
     }
-    var privacy: Bool {
-        get { (defaults.object(forKey: "privacy") as? Bool) ?? (coat == "inkpaw") }
-        set { defaults.set(newValue, forKey: "privacy") }
-    }
     var coat2: String {
         get { readCoat(at: "cat2.coat", initial: "orange") }
         set { defaults.set(newValue, forKey: "cat2.coat") }

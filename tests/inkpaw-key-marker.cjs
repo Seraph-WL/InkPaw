@@ -33,14 +33,15 @@ const {chromium}=require('./chromium-file-scene.cjs');
         }
         return count;
       }
-      function noOverlay(code,allowLabel=false){
-        if(!allowLabel && cat.inspect().hints.length)throw Error(code+' default label');
+      function checkHints(expected){
+        const actual=cat.inspect().hints.map(h=>h.key);
+        if(actual.join()!==expected.join())throw Error('expected labels ['+expected+'], got ['+actual+']');
         scene.traverseVisible(o=>{
           if(o.name==='InkPaw key contact' || o.isSprite && o.parent?.userData.base)
-            throw Error(code+' unexpected key marker');
+            throw Error('unexpected key marker');
         });
       }
-      function land(code,allowLabel=false){
+      function land(code,showLabel=true){
         const k=keyboard.resolve(code);
         const colors=keyboard.group.children.find(m=>m.geometry?.attributes.skinCoords).geometry.attributes.color;
         const color=(key=k)=>new THREE.Color().fromBufferAttribute(colors,key.first);
@@ -48,12 +49,12 @@ const {chromium}=require('./chromium-file-scene.cjs');
         cat.key(code,true);cat.key(code,false);
         for(let frame=0;frame<30 && !k.down;frame++){
           if(!color().equals(base)||k.glow)throw Error(code+' lit before contact');
-          noOverlay(code);
+          checkHints([]);
           cat.step(1/60);
         }
         if(!k.down || color().equals(base))throw Error(code+' missed impact');
         if(!color(other).equals(unchanged))throw Error(code+' also lit another key');
-        noOverlay(code,allowLabel);
+        checkHints(showLabel?[code]:[]);
         return {k,color,base};
       }
       // Intentionally omit privacy. The default must work on a fresh desktop.
@@ -61,12 +62,12 @@ const {chromium}=require('./chromium-file-scene.cjs');
         cat.reset();cat.options({coat:'inkpaw',board,deskKit:{layout},persist:false,festival:false,tune:{nightOn:false}});
         cat.step(.7);
         const {k,color,base}=land(code);
-        cat.step(.05);noOverlay(code);
+        cat.step(.05);checkHints([code]);
         const lit=color();
         if(lit.g<=lit.r || lit.g<=lit.b)throw Error(code+' cap did not turn green');
-        cat.step(.12);noOverlay(code);
+        cat.step(.12);checkHints([code]);
         const visible=greenPixels(k);
-        cat.step(2);noOverlay(code);
+        cat.step(2);checkHints([]);
         const idle=greenPixels(k), final=color();
         if(k.down || k.depth>.001 || k.glow>.002 || ['r','g','b'].some(c=>Math.abs(final[c]-base[c])>.002))
           throw Error(code+' failed to return to original colour');
@@ -74,29 +75,34 @@ const {chromium}=require('./chromium-file-scene.cjs');
       }
       // A rapid run should retain colour only briefly on previous caps.
       const run=['KeyA','KeyL','KeyS','KeyK','KeyQ','KeyP'];
-      for(const code of run){
+      for(const [index,code] of run.entries()){
         cat.key(code,true);cat.key(code,false);
-        cat.step(.1);noOverlay(code);
+        cat.step(.1);checkHints(run.slice(0,index+1));
         if(keyboard.resolve(code).glow<.5)throw Error(code+' missing rapid strike');
       }
-      cat.step(1);noOverlay('rapid');
+      cat.step(1);checkHints([]);
       if(run.some(code=>keyboard.resolve(code).glow>.002))throw Error('stale burst colour');
-      cat.reset();cat.options({privacy:false});cat.step(.7);
-      land('KeyG',true);
+      cat.reset();cat.step(.7);
+      land('KeyG');
       const hint=cat.inspect().hints.find(item=>item.key==='KeyG');
-      if(!hint || hint.width>.2)throw Error('missing original small opt-in label');
-      cat.step(.2);noOverlay('KeyG',true);
+      if(!hint || hint.width>.2)throw Error('missing original small label');
+      cat.step(.2);checkHints(['KeyG']);
       const renders=[],render=renderer.render;
       renderer.render=function(...args){
         if(args[0]===scene){
-          noOverlay('OBS',true);
+          checkHints(['KeyG']);
           renders.push(scene.children.some(o=>o.isSprite && o.userData.base && o.visible));
         }
         return render.apply(this,args);
       };
       try{cat.captureOBS();}finally{renderer.render=render;}
       if(renders.length!==2 || renders[0] || !renders[1])throw Error('OBS label visibility '+renders);
-      cat.options({privacy:true});noOverlay('KeyG');
+      cat.options({privacy:true});checkHints([]);
+      cat.step(1);
+      land('KeyD',false);
+      cat.step(.2);checkHints([]);
+      cat.options({privacy:false});cat.step(1);
+      land('KeyJ');
       return rows;
     });
     console.table(report);

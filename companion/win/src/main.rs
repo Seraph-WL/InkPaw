@@ -171,7 +171,6 @@ impl Host {
             _ => default.to_owned()
         };
         let coat = pet("coat", "inkpaw");
-        let privacy = flag("privacy", coat == "inkpaw");
         let pattern = prefs.get(&format!("pattern.{coat}")).and_then(Value::as_str).unwrap_or("auto").to_owned();
         let opacity = number("opacity",1.);
         Settings {
@@ -181,7 +180,7 @@ impl Host {
             collar: text("collar","none"), keyboard_color: text("keyboardColor","cream"), mouse_cable: flag("mouseCable",true),
             festival: flag("festival",true), cup: flag("cup",true), sound: flag("sound",false),
             tune: prefs.get("tune").filter(|v| v.is_object()).cloned().unwrap_or_else(||json!({})),
-            sleep_after: number("sleepAfter",60.), privacy,
+            sleep_after: number("sleepAfter",60.), privacy: flag("privacy",false),
             opacity: if (0.3..=1.0).contains(&opacity) { opacity } else { 1. },
             click_through: flag("clickThrough",false), scale: self.scale(),
             second_cat: flag("secondCat",false), run_as_admin: flag("runAsAdmin",false),

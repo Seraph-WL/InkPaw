@@ -72,11 +72,14 @@ const {chromium}=require('./chromium-file-scene.cjs');
         cat.step(1/60);
         const frame=cat.inspect();
         regrip ||= frame.paws.L.onMouse;
-        if(frame.hints.length)throw Error('unexpected floating key label');
+        const inBurst=contacts.length<sequence.length;
         for(const code of sequence){
           if(!K.keyboard.resolve(code).down)down.delete(code);
           else if(!down.has(code)){contacts.push(code);down.add(code);}
         }
+        // During the burst, each key name should appear on its contact frame.
+        if(inBurst && frame.hints.map(h=>h.key).join()!==contacts.join())
+          throw Error('labels and keyboard contacts out of sync');
       }
       return {held,due,contacts,regrip,nag:!!state.nag};
     });

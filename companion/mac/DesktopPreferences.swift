@@ -22,6 +22,7 @@ struct DesktopPreferences {
     let opacity = DesktopSetting("opacity", 1.0)
     let sleepAfter = DesktopSetting("sleepAfter", 60)
     let tune = DesktopSetting("tune", [String: Any]())
+    let privacy = DesktopSetting("privacy", false)
     let secondCat = DesktopSetting("secondCat", false)
     let sound = DesktopSetting("sound", false)
     let blush = DesktopSetting("blush", false)
