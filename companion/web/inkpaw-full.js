@@ -371,6 +371,7 @@
       node.scale.set(amount/p2.x,amount/p2.y,amount/p2.z);
     }
     const neutral=Q(),mountOffset=V();
+    const garments=new Map();
     let dressing=0,tracking=0;
     function fitHeadwear(){
       for(const {node,p,q} of hatHomes)if(node.visible){
@@ -392,7 +393,8 @@
       const angle=.14+(.07-.26*frontRest)*lie;
       fullBell.position.set(.476*Math.sin(angle),-.133+.026*frontRest*lie,strapDepth+.01+.045*frontRest*lie+(strapRadius+.015)*Math.cos(angle));
       fitHeadwear();
-      neckWear.visible = collar.visible && strap.visible;
+      // The sailor collar closes over the existing neck strap and bell.
+      neckWear.visible = collar.visible && strap.visible && K.shopItems?.outfitAnchor.children[0]?.name!=='shop-sailor';
       if(collar.visible)placed(collar,band,zero,neutral,.87);
     }
     // World-space segments keep the foreleg rigid even under an animated
@@ -1281,10 +1283,17 @@
       },
       outerKeyLoad(key,side){const leg=limbs[side==='L'?0:1];return smooth(.50,1.20,Math.abs(K.keyboard.keyTop(key,p1).x-leg.home.x));},
       fitGarment(group){
-        // Fit below the throat on the chest joint. The moving paws, chin
-        // and back occlude the fabric through the same depth buffer.
-        mountOffset.set(0,-.21+.13*dressing,.182+.14*dressing);
-        placed(group,bib,mountOffset,neutral,.83-.20*dressing);
+        const item=group.children[0];
+        if(!item)return false;
+        mountOffset.set(0,-.21+.13*dressing,.05);
+        placed(group,bib,mountOffset,neutral,1);
+        if(!garments.has(item)){
+          const cloth=K.createFittedCloth(req('Torso'),item.name==='shop-sailor');
+          item.children[0].visible=false;
+          item.add(cloth.mesh);
+          garments.set(item,cloth);
+        }
+        garments.get(item).step(lastFrame?.t??0,dressing);
         return true;
       },
       foldingPaw(side){
@@ -1303,6 +1312,10 @@
       angerScreenBounds,get rolling(){return sideRoll;},
       screenBounds:bounds,hitRegion(hit){return /head|face|eye|mouth|muzzle|nose|ear|whisk/i.test(hit.object.name)?'pet':'drag';},
       dispose(){
+        for(const [item,cloth] of garments){
+          cloth.dispose();item.children[0].visible=true;
+        }
+        garments.clear();
         for(const lid of lids){lid.geometry.dispose();lid.material.dispose();}
         if(dish){K.scene.remove(dish);meal.dispose();}
         fullStrap.geometry.dispose();
