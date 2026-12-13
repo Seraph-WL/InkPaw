@@ -160,23 +160,34 @@
   const spareHints=[];
   function removeHint(popup) {
     scene.remove(popup.sprite);
+    if(popup.slot.marker)popup.slot.marker.visible=false;
     popup.slot.clear();
     spareHints.push(popup.slot);
   }
   function discardHints() {
     for (const popup of popups) removeHint(popup);
     popups.length=0;
-    for (const slot of spareHints) slot.dispose();
+    for (const slot of spareHints) {slot.marker?.material.dispose();slot.dispose();}
     spareHints.length=0;
   }
   function popup(k,t,side,label=withModifiers(k.code,k.label),edgeLoad=0) {
     if(popups.length>=16) removeHint(popups.shift());
     const slot=spareHints.pop() || K.createKeyHint();
     slot.draw(label);
+    if(cat.art.id==='inkpaw')keyboard.markContact(slot,k);
     const sprite=slot.sprite;
     keyboard.keyTop(k,sprite.position);
     sprite.position.y+=.02;
     sprite.userData.base.copy(sprite.position);
+    // Fade nearby older hints on fast rolls. Keep both hands readable when
+    // the keystrokes land in different columns of the desk.
+    if(slot.marker?.visible){
+      for(const prev of popups){
+        const separation=Math.abs(prev.sprite.userData.base.x-sprite.position.x);
+        const clearance=.15*(sprite.userData.aspect+prev.sprite.userData.aspect);
+        if(separation<clearance)prev.replacedAt??=t;
+      }
+    }
     scene.add(sprite);
     popups.push({key:k,sprite,slot,t0:t,edgeLoad});
   }
@@ -518,10 +529,13 @@
     for (let i = popups.length - 1; i >= 0; i--) {
       const p = popups[i], age = t - p.t0;
       const fade = 1-smooth(.5,.85,age);
-      const h=.27*mix(.6,1,clamp(age/.12,0,1));
+      const marked=p.slot.marker?.visible;
+      const h=marked ? .27+.034*(1-smooth(.05,.22,age)) : .27*mix(.6,1,clamp(age/.12,0,1));
       p.sprite.scale.set(p.sprite.userData.aspect*h,h,1);
       p.sprite.position.copy(p.sprite.userData.base);
       p.sprite.position.y+=.68*(1-Math.exp(-2.7*age));
+      // Leave room for the cap marker even on the first contact frame.
+      if(marked)p.sprite.position.y+=(.22+.046*(p.key.height-1))*(1-smooth(0,.44,age));
       // Lift the label out of the planted toes' silhouette after impact.
       p.sprite.position.y+=p.edgeLoad*.21*(1-Math.exp(-22*age));
       const ndc=tmp.copy(p.sprite.position).project(camera);
@@ -529,7 +543,10 @@
       const inset=Math.min(.9,half+2*6/window.innerWidth);
       ndc.x=clamp(ndc.x,-1+inset,1-inset);
       p.sprite.position.copy(ndc.unproject(camera));
-      p.sprite.material.opacity = fade;
+      const replaced=p.replacedAt==null ? 0 : smooth(0,.08,t-p.replacedAt);
+      p.sprite.material.opacity=fade*(1-replaced);
+      p.sprite.renderOrder=marked ? 40+i/100 : 40; // newest strike above the previous one after slot reuse
+      if(marked)keyboard.followContact(p.slot,p.key,age,replaced);
       if (fade <= 0) { removeHint(p); popups.splice(i, 1); }
     }
 
