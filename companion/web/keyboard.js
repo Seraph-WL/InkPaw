@@ -413,6 +413,14 @@
     layer.renderOrder = order; shape.add(layer); return layer;
   };
   const mousePaper = outline('#fffdf1',-2), mouseInk = outline('#212532',-1);
+  // The dome is open underneath. Its back faces cannot outline the near
+  // edge when the white paw and the shell meet. Trace the actual footprint.
+  const mouseFoot = new K.TaperTube(48,5,K.flat('#303644'),1);
+  mouseFoot.update((u,p)=>{
+    const a=2*Math.PI*u,z=.999*Math.sin(a);
+    return p.set(Math.sign(Math.cos(a))*MW*breadth(z),.004,ML*z);
+  },()=>.008);
+  shape.add(mouseFoot.mesh);
   const seam = new K.TaperTube(10,5,K.flat('#35453e'),2);
   seam.update((u,p) => {
     const z = ML * (.13 + u * .80);
@@ -547,7 +555,7 @@
     },
     top(out) {
       const solid=K.cat?.art?.mesh?.name==='InkPawFullFigure';
-      const z=solid?-.013:-.063;
+      const z=solid?-.042:-.063;
       shape.updateWorldMatrix(true,false);
       return shape.localToWorld(out.set(0,onTop(0,z)+(solid?.004:.045),z));
     },

@@ -190,6 +190,12 @@
       mat.scale.z=.93;
       ring(bowl,'#e6c686',0,.018,0,.225,.004).scale.z=.93;
       const dark=wet?'#a74938':'#255c55',light=wet?'#e77f64':'#76bca7';
+      // Lift the rim to the muzzle on a ceramic foot, keeping the base on
+      // the desk. The tray scales around the foot as it appears.
+      disk(bowl,dark,-.146,.192,.205,.022);
+      disk(bowl,light,-.078,.151,.177,.118);
+      ring(bowl,'#ffe4bd',0,-.127,0,.175,.005);
+      disk(bowl,dark,-.012,.182,.151,.027);
       disk(bowl,dark,.025,.178,.151,.042);
       part(bowl,new THREE.CylinderGeometry(.207,.176,.078,36,1,true),light,0,.069,0);
       disk(bowl,'#ffe4bd',.059,.187,.179,.009);
@@ -233,6 +239,7 @@
       if(bowl.parent!==tray){tray.clear();tray.add(bowl);}
       parent.userData.kind=kind;
       tray.scale.setScalar(Math.max(.001,K.smooth(0,.45,strength)));
+      tray.position.y=fish?0:-.252*(1-tray.scale.y);
       parent.userData.remaining=1-progress;
       if(fish){
         const pickup=K.smooth(.2,.76,age);
@@ -408,11 +415,15 @@
     if(swing!==cycle){
       if(!feather && touchedAt!==null)rolled+=strides[swing];
       swing=cycle;touchedAt=null;
+    }else if(touchedAt===null && playPose.reach>.96 && K.cat.art.playPad('R',pad) && pad.distanceTo(contact)<.018){
+      // The skeleton is solved after step(). Compare the solved pad with
+      // the same frame's target, before advancing a moving feather.
+      touchedAt=age;catchCount++;
     }
     guideOffset.lerp(pointer,K.approach(9,dt));
     pointer.multiplyScalar(Math.exp(-dt*1.25));
-    const gather=K.smooth(.10,.30,phase)*(1-K.smooth(.31,.48,phase));
-    const bat=K.smooth(.25,.48,phase)*(1-K.smooth(.61,.89,phase))*fade;
+    const gather=K.smooth(.09,.27,phase)*(1-K.smooth(.29,.43,phase));
+    const bat=K.smooth(.21,.43,phase)*(1-K.smooth(.61,.89,phase))*fade;
     playPose.gather=gather*fade;playPose.reach=bat;
     const hover=Math.sin(5*age);
     const since=touchedAt===null?0:Math.max(0,age-touchedAt);
@@ -423,31 +434,33 @@
         .54+.09*Math.cos(age*4)+lift*Math.sin(Math.PI*phase)+guideOffset.y+.12*bounce,.40);
       useAnchor.rotation.set(0,Math.PI+.12,-.63+.25*hover+.22*bounce);
       localContact.set(.54,.51,.06);
-      contact.copy(focus);contact.z-=.074;
+      contact.copy(focus);contact.z-=.050;contact.y-=.003;
     }else{
       // Each bat starts where the ball stopped. Decelerate to rest
       // without rewinding the spin, and let the paw follow through only
       // a short way instead of pinning the ball to the toes.
-      const radius=.40*size;
+      const radius=(active==='yarn'?.42:.40)*size;
       const travel=strides[cycle]*(1-(1-K.clamp(since/.54,0,1))**2);
       const distance=rolled+travel;
-      focus.set(base.x+.44+distance,K.keyboard.group.position.y+radius,.045);
+      // The resting pad follows each keyboard's rear lip. Roll parallel
+      // to it, between the lip and the lamp, clear of the hind paw.
+      focus.set(base.x+.635+distance,K.keyboard.group.position.y+radius,base.z-.34);
       useAnchor.rotation.set(0,0,0);
       localContact.set(active==='yarn'?-.10:0,.39,0);
       useAnchor.children[0].children[0].rotation.z=-.42-distance/radius;
       contact.copy(focus);
-      contact.x-=.128+travel*.82;
-      contact.y+=.131;
-      contact.z+=.04;
+      // ToeContact is at the front of the sole. Its heel sits .19
+      // behind it and .035 higher. Let that surface graze the upper
+      // near side of the ball, with a small outward push.
+      contact.x-=.028+travel*.82;
+      contact.y+=radius-.052;
+      contact.z+=.269;
     }
     useAnchor.scale.setScalar(Math.max(.001,size*fade));
     lever.copy(localContact).multiplyScalar(useAnchor.scale.x).applyQuaternion(useAnchor.quaternion);
     useAnchor.position.copy(focus).sub(lever);
     swat.lerpVectors(base,contact,bat);
     swat.y+=.14*Math.sin(Math.PI*bat)+.035*gather;
-    if(touchedAt===null && bat>.82 && K.cat.art.playPad('R',pad) && pad.distanceTo(contact)<.065){
-      touchedAt=age;catchCount++;
-    }
     playing=watching=true;
   }
   function clearUse(){

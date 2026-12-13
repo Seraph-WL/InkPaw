@@ -33,6 +33,20 @@ async function main(){
       const dish=()=>K.scene.getObjectByName('mealProp');
       const key=()=>{cat.key('KeyK',true);cat.step(.1);cat.key('KeyK',false);};
       const report={};
+      // Check the full world-space pedestal, not just the mouth marker or
+      // the centre of the bowl. Only the second child (tongue) moves to eat.
+      const trayBounds=new THREE.Box3(),lip=K.V();
+      let minClearance=Infinity;
+      function onDesk(bowl){
+        const tray=bowl.children[2];
+        tray.updateWorldMatrix(true,true);
+        trayBounds.setFromObject(tray);
+        K.keyboard.rearLip(bowl.position.x,lip);
+        const gap=lip.z-.047-trayBounds.max.z;
+        check(gap>.08,'dish on keyboard '+gap);
+        check(Math.abs(trayBounds.min.y-K.keyboard.group.position.y)<.002,'dish base off desk');
+        minClearance=Math.min(minClearance,gap);
+      }
       cat.reset();cat.step(.7);
       for(const id of ['kibble','mousse']){
         const purchase=request('buy:'+id+':0');
@@ -50,7 +64,7 @@ async function main(){
         for(let i=0;i<450;i++){
           cat.step(1/60);
           if(dish()?.visible){
-            const bowl=dish();
+            const bowl=dish();onDesk(bowl);
             origin??=bowl.position.clone();
             check(bowl.position.distanceTo(origin)<.002,'bowl moved');
             portions.push(bowl.userData.remaining);
@@ -79,13 +93,14 @@ async function main(){
       let laps=0,contact=false;
       for(let i=0;i<200;i++){
         cat.step(1/60);
+        if(dish().visible)onDesk(dish());
         const tongue=dish().children[1];
         const touches=tongue.visible && tongue.material.opacity>.5;
         if(!contact && touches)laps++;
         contact=touches;
       }
       check(laps>=4 && request('refresh').balance===balance,'free water laps');
-      report.laps=laps;
+      report.laps=laps;report.minClearance=minClearance;
       key();cat.step(1.6);
       check(!dish().visible,'water did not clear');
       for(const id of ['teaser','yarn']){

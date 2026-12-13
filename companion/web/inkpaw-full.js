@@ -317,7 +317,8 @@
         mealScene=sc;
         mouth.getWorldPosition(dish.position);
         dish.position.x+=.035;
-        dish.position.y=K.keyboard.surfaceAt(dish.position.x,dish.position.z)+.095;
+        dish.position.z=Math.min(dish.position.z,K.keyboard.rearLip(dish.position.x,p1).z-.44);
+        dish.position.y=K.keyboard.group.position.y+.252;
       }
       const age=f.t-sc.readyAt,strength=smooth(0,.48,age)*(1-smooth(sc.dur-.73,sc.dur,f.t-sc.t0));
       const kind=sc.kind==='drink'?'water':sc.food==='chickenKibble'?'grain':sc.food==='mousse'?'mousse':sc.food==='kibble'?'fishBowl':'fish';
@@ -431,7 +432,10 @@
     function maxSpan(limb){
       const support=limb.mode==='mouse'?.47*smooth(.055,.265,limb.age):
         limb.mode==='key'?.32*smooth(0,.040,limb.age):0;
-      return (.97-.095*Math.max(limb.keyLoad,support))*(limb.lenA+limb.lenB);
+      // On deep keys the upper arm can follow through instead of pulling
+      // the elbow sideways to preserve the projected forearm length.
+      const deep=limb.mode==='key'?smooth(.48,.74,limb.goal.z-limb.home.z):0;
+      return (.97-mix(.095,.022,deep)*Math.max(limb.keyLoad,support))*(limb.lenA+limb.lenB);
     }
     const carry=V(),flat=V(),offsets=limbs.map(()=>V());
     function fitContacts(f) {
@@ -507,7 +511,7 @@
         // nearly straight. Favor that plane within the visible span budget.
         const flare=Math.abs(dx*sy-dy*sx)/axisLengthSq;
         const error=Math.max(0,Math.abs(length/span-1)-.007);
-        const working=error+5*Math.max(0,error-.005)+.11*flare+.045*inward+.009*(1-c);
+        const working=error+5*Math.max(0,error-.005)+(.11+.22*limb.keyLoad)*flare+.045*inward+.009*(1-c);
         const score=mix(working,1-c,settled);
         if(score<best){best=score;elbow.copy(candidate);}
         if(best===0)break;
@@ -520,7 +524,7 @@
     function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0,unseat=1,frontRest=0){
       const fold=frontRest*smooth(.3,.97,tuck);
       const {upper,lower,paw}=limb;
-      orientPad(yawAngle,mix(limb.padPitch,-1+.32*fold,tuck));
+      orientPad(yawAngle,mix(limb.padPitch,mealShift<0?-.65:-1+.376*fold,tuck));
       upper.getWorldPosition(shoulder);
       restingShoulder.copy(shoulder);
       wrist.copy(goal).sub(p1.copy(limb.offset).applyQuaternion(padRotation));
@@ -588,12 +592,12 @@
         // Plan a low elbow just outside and behind the socket. Solve the
         // required shoulder height and depth from the two bone lengths.
         // Without this glide a fixed wrist forces the elbow out to the side.
-        const outside=.06, setback=.075;
-        const elbowY=K.keyboard.surfaceAt(wrist.x,wrist.z-.43)+.11;
+        const outside=.043, setback=.13;
+        const elbowY=K.keyboard.surfaceAt(wrist.x,wrist.z-.42)+.11;
         const foreDepth=Math.sqrt(Math.max(0,b*b-(elbowY-wrist.y)**2-outside**2));
         const upperHeight=Math.sqrt(Math.max(0,a*a-outside**2-setback**2));
         p1.set(wrist.x,elbowY+upperHeight,wrist.z-foreDepth+setback).sub(shoulder);
-        shoulder.addScaledVector(p1.clampLength(0,scapulaTravel(limb)-glide),fold);
+        shoulder.addScaledVector(p1.clampLength(0,.37-glide),fold);
         dir.subVectors(wrist,shoulder);
         distance=Math.max(.0001,dir.length());
         dir.divideScalar(distance);
@@ -622,7 +626,8 @@
         // shoulder roll. Reselecting the nearest branch at each frame
         // can flip the elbow across the whole shoulder–wrist axis.
         const sideways=p2.crossVectors(up,dir);
-        const support=K.keyboard.surfaceAt(elbowCenter.x,elbowCenter.z)+.11;
+        const underElbow=K.keyboard.surfaceAt(elbowCenter.x,elbowCenter.z);
+        const support=mix(underElbow,K.keyboard.surfaceAt(wrist.x,wrist.z-.42),fold)+.11;
         const height=clamp((support-elbowCenter.y)/(radius*up.y),-1,1);
         const lateral=limb.sign*Math.sqrt(1-height*height);
         pole.lerp(up.multiplyScalar(height).addScaledVector(sideways,lateral),tuck).normalize();
@@ -759,12 +764,12 @@
         mode==='key'?clamp((f.t-p.t0)/Math.max(.001,p.dur),0,1):1;
       const rollIn=smooth(.06,.29,flight);
       const release=mode==='fold'?smooth(0,limb.foldSpan,limb.age):0;
-      const yawGoal=(mode==='mouse'?-.72:keyYaw)*rollIn;
+      const yawGoal=(mode==='mouse'?-.51:keyYaw)*rollIn;
       const curl=flight<1?(mode==='mouse'?.65:.42)*Math.sin(Math.PI*flight):0;
       // World orientation of the pad, including the rotation of the entire
       // lifted forelimb. The wrist inherits the forearm rotation in solveLeg.
-      const facePitch=mode==='yawn'?2.82*cover:mode==='wash'?(3.34-1.44*rollAt(washPhase))*limb.wash:0;
-      const pitchGoal=curl-facePitch-((mode==='mouse'||mode==='key')?.22*rollIn:0);
+      const facePitch=mode==='yawn'?1.74*cover:mode==='wash'?(3.04-1.57*rollAt(washPhase))*limb.wash:0;
+      const pitchGoal=curl-facePitch-(mode==='mouse'?.36:mode==='key'?.22:0)*rollIn;
       const follow=K.approach(mode==='key'?42:20,f.dt);
       limb.padYaw+=(yawGoal-limb.padYaw)*follow;
       limb.padPitch+=(pitchGoal-limb.padPitch)*follow;
@@ -885,7 +890,7 @@
       paw.matrix.copy(inverse.copy(lower.matrixWorld).invert()).multiply(segmentMatrix);
       paw.matrixAutoUpdate=false;paw.matrixWorldNeedsUpdate=true;
     }
-    let chestDown=true;
+    let chestDown=true, mealShift=0;
     let bodyLean=0,bodyForward=0,hindStance=0,mouseSupport=0;
     function pose(f,advance){
       const gesture=beginGestureFrame(f);
@@ -930,7 +935,10 @@
       const carried=Math.abs(transfer);
       const mouseLoad=mouseSupport*free;
       const reach=Math.hypot(lean,forward);
-      const reachPitch=clamp(.31*forward+.17*carried,0,Math.PI/18);
+      // Travel with deep, outer reaches. Short taps leave the ribcage
+      // behind the opposite supporting forearm.
+      const extension=carried*smooth(.11,.17,forward);
+      const reachPitch=clamp(.31*forward+.11*carried,0,Math.PI/18);
       const reachYaw=clamp(.20*lean-.25*transfer,-Math.PI/12,Math.PI/12);
       // Rise off the haunches before swinging the first foot. The head leads,
       // then the chest catches up as the feet take shorter, staggered steps.
@@ -941,7 +949,8 @@
       const stretching=stretchAge>0?lie*smooth(.30,1.35,stretchAge)*(1-smooth(routine.dur-.9,routine.dur,stretchAge)):0;
       // Lower the neck toward the fixed bowl; leave the supporting wrists and
       // folded hindquarters in their settled positions while lapping.
-      const eating=routine?.floor && ['drink','snack','chew'].includes(routine.kind) && routine.readyAt!=null;
+      const meal=routine?.floor && ['drink','snack','chew'].includes(routine.kind);
+      const eating=meal && routine.readyAt!=null;
       const mealAge=eating?f.t-routine.readyAt:0;
       const mealWeight=eating?lie*smooth(0,.55,mealAge)*(1-smooth(routine.dur-.7,routine.dur,f.t-routine.t0)):0;
       const licking=routine?.kind==='drink'||routine?.food==='mousse';
@@ -951,22 +960,30 @@
       const gather=(toy?.gather||0)*free,bat=(toy?.reach||0)*free;
       // Keep the same support plane on the way up even after an interrupted
       // meal or stretch has cleared the scene. A nap can roll onto one side.
-      if(advance && !f.state.lying?.up)chestDown=!routine?.floor || routine.kind==='resting';
+      if(advance && !f.state.lying?.up){
+        chestDown=!routine?.floor || routine.kind==='resting';
+        // Leave room for the whole saucer behind the keyboard. Keep the
+        // same support plane during an interrupted rise, even after cleanup.
+        mealShift=meal?Math.min(0,K.keyboard.rearLip(0,p1).z-1.285):0;
+      }
       const frontRest=chestDown ? 1-sideRoll : 0;
       const onBoard=f.state.lieAt==='board';
       const boardRest=onBoard?frontRest:0;
-      const restDepth=onBoard?mix(.58,-.035,frontRest):mix(-.54,-.664,frontRest);
-      const pitch=(.96-.060*frontRest-.038*boardRest)*lie+.10*standing+.28*stretching+.08*gather+.075*bat;
-      const restYaw=-.48-.35*sideRoll+.275*frontRest;
-      rotation.setFromEuler(angles.set(pitch,yaw+restYaw*lie,-.10*lean+.43*sideRoll*lie,'YXZ'));
+      const restDepth=onBoard?mix(.58,-.103,frontRest):mix(-.54,-1.235,frontRest)+mealShift;
+      const pitch=(.96+.038*frontRest-.052*boardRest)*lie+.10*standing+.28*stretching+.08*gather+.075*bat;
+      const atBowl=mealShift<0;
+      const restYaw=-.48-.35*sideRoll+.275*frontRest+(atBowl?.20:0);
+      rotation.setFromEuler(angles.set(pitch,yaw+restYaw*lie,-.10*lean+(.065+.11*smooth(.10,.17,forward))*transfer+.43*sideRoll*lie,'YXZ'));
       pivot.copy(hip);pivot.z+=.49*(1-lie);
       base.copy(seat).add(pivot);
       // At the desk edges the haunches scoot with the shoulder while the
       // opposite sole keeps its world-space contact. Central taps stay small.
       base.x+=.044*standing*Math.sin(2*Math.PI*yaw/stride)*Math.cos(yaw);
-      base.x+=(.11+.17*edge+.08*mouseLoad)*lean+(.63-.34*frontRest)*lie+.025*transfer;
-      base.y+=.065*standing+.235*stretching-.085*gather-.025*bat-.055*reach+(.095+.04*sideRoll+.078*boardRest)*lie-.015*carried+f.breathe*.34;
-      base.z+=.035*bat-.06*gather+.17*forward+.025*carried+restDepth*lie;
+      base.x+=(.11+.17*edge+.08*mouseLoad)*lean+(.63-.34*frontRest-(atBowl?.27:0))*lie+.025*transfer;
+      // Crouch on the hindquarters before the bat, then transfer weight
+      // forward as the playing paw clears the supporting paw.
+      base.y+=.065*standing+.235*stretching-.115*gather-.025*bat-.055*reach+(.095+.04*sideRoll-.009*frontRest+.128*boardRest)*lie-.015*carried+f.breathe*.34;
+      base.z+=.035*bat-.06*gather+.17*forward+.39*extension+.025*carried+restDepth*lie;
       base.sub(p1.copy(pivot).applyQuaternion(rotation));
       matrix.compose(base,rotation,scale);
       body.updateWorldMatrix(true,false);
@@ -981,8 +998,8 @@
       const watchLean=watching ? .065*f.headYaw*free : 0;
       spine.position.add(p1.set(watchLean+rubLean+.18*lean*mouseLoad,rubLift,0).applyQuaternion(pelvisRestInverse));
       const chestShare=.55*(1-mouseLoad);
-      rotateBone(spine,(1-chestShare)*reachPitch-(.085+.062*frontRest)*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
-      rotateBone(chest,chestShare*reachPitch+(.07*frontRest+.13*boardRest)*lie,chestShare*reachYaw+(.18-.12*frontRest)*lie+.14*lead,-lean*.11*(1-mouseLoad));
+      rotateBone(spine,(1-chestShare)*reachPitch-(.085+.018*frontRest)*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
+      rotateBone(chest,chestShare*reachPitch+(.015*frontRest+.046*boardRest)*lie,chestShare*reachYaw+(.18-.12*frontRest)*lie+.14*lead,-lean*.11*(1-mouseLoad));
       const neckDip=mix(-.30+.30*f.sleep,.34+.255*f.sleep,frontRest)+.13*boardRest;
       rotateBone(neck,.58*dip-.04*standing-.23*forward+neckDip*lie-.18*carried,
         (.31-.15*frontRest)*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
@@ -994,8 +1011,9 @@
       const wash=limbs[1].mode==='wash'?limbs[1].wash:0;
       const wipe=wash*wipeAt(limbs[1].washPhase);
       const lick=wash*lickAt(limbs[1].washPhase);
+      const yawnLift=limbs[1].mode==='yawn'?limbs[1].cover:0;
       const saveNod=f.state.act?.kind==='nod'?.18*Math.sin(2*Math.PI*clamp((f.t-f.state.act.t0)/f.state.act.dur,0,1)):0;
-      rotateBone(head,-.30+.13*wash+.063*lick-.065*wipe+saveNod+.17*settle+.21*tracking-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
+      rotateBone(head,-.30-.125*yawnLift+.13*wash+.063*lick-.065*wipe+saveNod+.17*settle+.21*tracking-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
         f.headYaw*.60+.16*tracking+lead+.40*lie, K.cat.head.rotation.z*.72+.085*settle-.18*wipe+lean*mix(.23,.08,mouseLoad)-.20*sideRoll*lie);
       if(lie>0){
         // Keep the resting face directed toward the desk viewer as the torso
@@ -1067,7 +1085,7 @@
           if(washing)washContact(p2,leg.washPhase);
           else {
             mouth.getWorldPosition(p2);
-            p2.x+=.105;p2.y-=.02;p2.z+=.213;
+            p2.x+=.254;p2.y-=.224;p2.z+=.174;
           }
           goal.lerpVectors(leg.home,p2,u);
           goal.z+=.23*Math.sin(Math.PI*u);
@@ -1081,12 +1099,21 @@
           const tuck=smooth(.06,.83,lie);
           const back=.24+.03*leg.sign-.56*stretching-.15*sideRoll;
           const width=leg.sign*(.43-.20*sideRoll+.10*stretching)-.12;
-          // In a frontal rest the paws flank the muzzle, not the yawed
-          // ribcage. Support them on the lip or farther along the keyboard.
-          const padDepth=leg.home.z+(onBoard?.647:.027)+leg.sign*.016;
+          // Put the paws on the chosen surface, behind the raised keys
+          // for a desk nap and alongside one another for a keyboard nap.
+          const padDepth=leg.home.z+(onBoard?.699:-.394)+leg.sign*.016;
           p2.x+=mix(width*Math.cos(restYaw)-back*Math.sin(restYaw),leg.sign*.175-.024,frontRest);
           p2.z=mix(p2.z-width*Math.sin(restYaw)-back*Math.cos(restYaw),padDepth,frontRest);
           p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.024+(i===0?.018:0)*(1-frontRest);
+          if(atBowl){
+            // Leave the muzzle a clear path to the rim, with the elbows
+            // folded beside the ribs and the feet just behind the saucer.
+            footYaw=mix(leg.padYaw,leg.sign*.08,lie);
+            mouth.getWorldPosition(p2);
+            p2.x+=leg.sign*.365;
+            p2.z-=.22;
+            p2.y=K.keyboard.group.position.y+.024;
+          }
           if(eating){
             if(leg.mealScene!==routine){
               leg.mealScene=routine;
@@ -1105,7 +1132,7 @@
           const support=K.keyboard.group.visible?K.keyboard.surfaceAt(goal.x,goal.z):.005;
           goal.y=mix(leg.home.y,support,smooth(0,.32,Math.min(yaw,2*Math.PI-yaw)))+.12*Math.sin(Math.PI*u);
         }
-        solveLeg(leg,goal,footYaw,!turning && lie<.001,lie,unseat,frontRest);
+        solveLeg(leg,goal,footYaw,!turning && lie<.001,lie,unseat,atBowl?1:frontRest);
         if(advance)leg.toe.getWorldPosition(leg.last);
       }
       if(f.space>.0001){
@@ -1208,7 +1235,7 @@
       return {left,right,top,bottom,depth:-p1.z};
     }
     function resetMotion(){
-      chestDown=true;
+      chestDown=true;mealShift=0;
       tracking=yaw=lead=sideRoll=hindStance=mouseSupport=bodyLean=bodyForward=0;
       initialized=false;
       lastFrame=previousGesture=null;
