@@ -151,7 +151,7 @@
           triangles.push(a,a+4,b, b,a+4,b+4);
         }
         keys.set(code,{code,label,w,kind,height,x,z,first,slotX,slotY,firstTriangle,triangleCount:triangles.length-firstTriangle,
-          base:COLORS[kind],depth:0,weight:0,glow:0,down:false});
+          base:COLORS[kind],depth:0,weight:0,glow:0,glowHold:0,down:false});
       }
     });
     letterKeys = [...keys.values()].filter(k => /^Key[A-Z]$/.test(k.code));
@@ -231,38 +231,6 @@
     atlasMap.needsUpdate=true;
   }
   legends();
-
-  // A paw covers several caps at desktop size. Keep a second, hollow part
-  // of the rising hint pinned to the cap itself. Its parent owns privacy,
-  // photo and OBS visibility. Only the cap dimensions are cached, never text.
-  const markerMaps=new Map(), markerScale=4;
-  // 100 design units per scene unit, with the row depth foreshortened by
-  // the 28° desk view and the keyboard tilt. Leave the centre see-through.
-  const markerUnits=100;
-  function contactMarker(k) {
-    const size=k.w+'x'+k.height;
-    if(markerMaps.has(size))return markerMaps.get(size);
-    const w=U*markerUnits*k.w,h=ROW*markerUnits*.55*k.height;
-    const canvas=document.createElement('canvas');
-    canvas.width=Math.ceil((w+14)*markerScale);canvas.height=Math.ceil((h+17)*markerScale);
-    const pen=canvas.getContext('2d');
-    pen.translate(canvas.width/2,canvas.height/2);
-    pen.scale(markerScale,markerScale);
-    pen.lineCap=pen.lineJoin='round';
-    pen.beginPath();
-    pen.roundRect(-w/2,-h/2,w,h,2);
-    pen.fillStyle='rgba(255,113,43,.32)';pen.fill();
-    pen.lineWidth=3.4;pen.strokeStyle='#6f2e20';pen.stroke();
-    pen.lineWidth=1.65;pen.strokeStyle='#ffb62e';pen.stroke();
-    const y=h/2+2.6;
-    pen.beginPath();
-    pen.moveTo(-3.2,y+3.5);pen.lineTo(0,y);pen.lineTo(3.2,y+3.5);pen.closePath();
-    pen.lineWidth=1.8;pen.strokeStyle='#6f2e20';pen.stroke();
-    pen.fillStyle='#ffb62e';pen.fill();
-    const texture=new THREE.CanvasTexture(canvas);
-    markerMaps.set(size,texture);
-    return texture;
-  }
   const boardPoint = V();
   K.keyboard = {
     group:board, hitMeshes:[caseMesh,plate],
@@ -270,7 +238,7 @@
     get layout() { return layout.id; },
     get count() { return keys.size; },
     releaseAll() {
-      keys.forEach(key => { key.weight = 0; key.down = false; });
+      keys.forEach(key => { key.weight = 0; key.down = false; key.glowHold = 0; });
     },
     weigh(cx, half, points = []) {
       keys.forEach(key => {
@@ -341,34 +309,18 @@
       board.updateWorldMatrix(true,false);
       return board.localToWorld(out.set(key.x,H + CAP_H + .01 - key.depth,key.z));
     },
-    markContact(slot,k) {
-      if(!k.w)return; // key missing on this layout
-      if(!slot.marker){
-        slot.marker=new THREE.Sprite(new THREE.SpriteMaterial({depthTest:false,depthWrite:false}));
-        slot.marker.name='InkPaw key contact';
-        slot.marker.renderOrder=slot.sprite.renderOrder-1;
-        slot.sprite.add(slot.marker);
-      }
-      slot.marker.material.map=contactMarker(k);
-      slot.marker.visible=true;
-    },
-    followContact(slot,k,age,replaced) {
-      const {sprite,marker}=slot;
-      if(!board.visible || age>=.45){marker.visible=false;return;}
-      const canvas=marker.material.map.image;
-      marker.material.opacity=(1-K.smooth(.19,.45,age))*(1-.85*replaced);
-      const pixels=markerUnits*markerScale;
-      // Cancel the label's animated rise, horizontal clamp and scale.
-      marker.position.copy(this.keyTop(k)).sub(sprite.position).divide(sprite.scale);
-      marker.scale.set(canvas.width/pixels,canvas.height/pixels,1).divide(sprite.scale);
-    },
     update(dt) {
+      const inkpaw = K.cat.art.id === 'inkpaw';
       for (const key of keys.values()) {
         const held = Number(key.down), travel = held ? .032 : key.weight * .024;
-        const shift = travel - key.depth, light = held - key.glow;
+        // Let the colour show as the paw lifts, without delaying key travel.
+        if (held && inkpaw) key.glowHold = .15;
+        else if (key.glowHold > 0) key.glowHold = Math.max(0, key.glowHold - dt);
+        const lit = held || key.glowHold > 0;
+        const shift = travel - key.depth, light = Number(lit) - key.glow;
         if (Math.abs(shift) + Math.abs(light) < .0001) continue;
         key.depth += shift * K.approach(held ? 58 : 26,dt);
-        key.glow += light * K.approach(held ? 43 : 5,dt);
+        key.glow += light * K.approach(lit ? 43 : inkpaw ? 10 : 5,dt);
         paintKey(key);
       }
     },

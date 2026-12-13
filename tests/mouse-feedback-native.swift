@@ -16,6 +16,15 @@ struct Failure:Error {var message:String}
         let app=AppDelegate(defaults:prefs)
         defer {withExtendedLifetime(app) {}}
         let gesturesOnly=CommandLine.arguments.contains("--gestures-only")
+        if gesturesOnly {
+            guard app.privacy else {throw Failure(message:"InkPaw should default to cap colour only")}
+            app.coat="orange"
+            guard !app.privacy else {throw Failure(message:"other coats should keep their labels")}
+            app.coat="inkpaw"
+            app.privacy=false
+            guard !app.privacy else {throw Failure(message:"explicit label preference ignored")}
+            prefs.removeObject(forKey:"privacy")
+        }
         app.manuallyHidden=gesturesOnly
         app.statusReports=false
         app.cats=[CatPanel(app:app,index:0)]
@@ -48,7 +57,9 @@ struct Failure:Error {var message:String}
             app.handleKey(kVK_ANSI_G,down:true)
             app.handleKey(kVK_ANSI_G,down:false)
             try await wait("(samplePet(),!cat.state.nag && !cat.state.lying && K.keyboard.resolve('KeyG').glow>.08)","wake and land G")
-            print("PASS native reminder → keyboard wake → first G lands")
+            guard try await pet.webView.evaluateJavaScript("!K.scene.children.some(o=>o.isSprite && o.userData.base)") as? Bool == true
+                else {throw Failure(message:"unexpected floating key label")}
+            print("PASS native reminder → keyboard wake → first G lands with cap colour only")
             return
         }
         pet.panel.orderBack(nil)

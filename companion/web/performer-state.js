@@ -17,7 +17,11 @@ K.createPerformer = function (start) {
   const state = {...typing,...pointer,...mood,...sleep,...care, lastInput:start,hit:'none',busyUntil:start+2,
     act:null,scene:null,nextPush:0,nextNudge:0,nextAct:start+4,rec:null,play:null,stop:null,nextPlay:0,
     nextBlink:start+3,twitch:null,nextTwitch:start+3,lean:0,nextLean:start+6,tailPhase:0,thumpPhase:0,thumpLift:0,lastSlam:0};
-  const settings = {role:'both',persist:true,sleepAfter:60,privacy:false,festival:true,cup:true,sound:false,pomodoro:false,outfit:null};
+  let hideKeyLabels;
+  const settings = {role:'both',persist:true,sleepAfter:60,festival:true,cup:true,sound:false,pomodoro:false,outfit:null,
+    get privacy() { return hideKeyLabels ?? ((this.coat ?? 'inkpaw') === 'inkpaw'); },
+    set privacy(value) { hideKeyLabels = value; }
+  };
   const dynamics = {
     gazeX:[7,.9], gazeY:[7,.9], yaw:[2.6,.7], roll:[2.2,.6], pitch:[2.4,.68,-.28],
     ears:[5,.35], shift:[1.8,.72], squash:[2.2,.55], hunch:[1.6,.8], lie:[1.5,.8],

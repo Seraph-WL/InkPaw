@@ -62,21 +62,25 @@ const {chromium}=require('./chromium-file-scene.cjs');
       cat.key('KeyG',false);cat.step(3);
       const due=!!state.nag && K.cat.lying.amount>.94;
       cat.mouseButton(true,1);cat.mouseButton(false,1);cat.step(.1);
-      const labels=new Set();
+      const sequence=['KeyA','KeyL','KeyS','KeyK'],contacts=[],down=new Set();
       let regrip=false;
       for(let i=0;i<96;i++){
         if(i%6===0 && i<24){
-          const code=['KeyA','KeyL','KeyS','KeyK'][i/6];
+          const code=sequence[i/6];
           cat.key(code,true);cat.key(code,false);
         }
         cat.step(1/60);
         const frame=cat.inspect();
         regrip ||= frame.paws.L.onMouse;
-        for(const hint of frame.hints)labels.add(hint.key);
+        if(frame.hints.length)throw Error('unexpected floating key label');
+        for(const code of sequence){
+          if(!K.keyboard.resolve(code).down)down.delete(code);
+          else if(!down.has(code)){contacts.push(code);down.add(code);}
+        }
       }
-      return {held,due,labels:[...labels],regrip,nag:!!state.nag};
+      return {held,due,contacts,regrip,nag:!!state.nag};
     });
-    assert.deepEqual(edge,{held:true,due:true,labels:['KeyA','KeyL','KeyS','KeyK'],regrip:false,nag:false});
+    assert.deepEqual(edge,{held:true,due:true,contacts:['KeyA','KeyL','KeyS','KeyK'],regrip:false,nag:false});
     if(process.env.RESUME_REPORT)require('node:fs').writeFileSync(process.env.RESUME_REPORT,
       JSON.stringify({hz:60,rows,edge},null,2)+'\n');
   }finally{await browser.close();}

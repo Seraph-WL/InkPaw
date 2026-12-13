@@ -227,7 +227,7 @@
   "edge": {
     "held": true,
     "due": true,
-    "labels": [
+    "contacts": [
       "KeyA",
       "KeyL",
       "KeyS",
