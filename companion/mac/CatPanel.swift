@@ -21,6 +21,7 @@ final class CatPanel: NSObject {
     private(set) var pageReady = false
     var hit = "none"
     var dragging = false
+    private var unlocked = false
     var lastFriend: CGPoint?
     var lastCursor = CGPoint(x: -1, y: -1)
 
@@ -61,7 +62,13 @@ final class CatPanel: NSObject {
     }
 
     func updateMouseTarget() {
-        guard !dragging else { return }
+        // The panel and the page must agree until mouse-up. Releasing
+        // Option while pressing a prop must not invalidate the captured tap.
+        guard !webView.trackingPress else { return }
+        if pageReady, let held = app?.altHeld, held != unlocked {
+            unlocked = held
+            js("cat.unlock(\(held))")
+        }
         let interactive = hit != "none" && app?.passesClicks != true
         panel.ignoresMouseEvents = !interactive
     }
@@ -90,12 +97,15 @@ extension CatPanel: WKScriptMessageHandler, WKNavigationDelegate {
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
         lastCursor = CGPoint(x: -1, y: -1)
         pageReady = true
+        unlocked = false
         app?.pageLoaded(self)
+        updateMouseTarget()
     }
 
     private func resetPage(_ reason: String) {
         pageReady = false
         hit = "none"
+        webView.cancelPress()
         updateMouseTarget()
         app?.log("Panel \(index + 1): \(reason)")
     }

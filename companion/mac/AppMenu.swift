@@ -251,6 +251,7 @@ extension AppDelegate {
     func updateVisibility(loaded: CatPanel? = nil) {
         for pet in cats {
             let visible = !(manuallyHidden || fullscreenHiddenCats.contains(pet.index))
+            if !visible { pet.webView.cancelPress() }
             if visible == pet.panel.isVisible {
                 if pet === loaded { pet.js("cat.visible(\(visible))") }
                 continue

@@ -555,10 +555,18 @@
   }
 
   function heart(t,size=.2) {
-    const origin=cat.head.getWorldPosition(V());
-    origin.x+=.4*(Math.random()-.5);
-    origin.y+=.62;
-    origin.z+=.15;
+    const bounds=cat.art.angerScreenBounds?.();
+    const origin=V();
+    if(bounds){
+      // The old head pivot lies inside the 3D forehead, especially at rest.
+      origin.set(0,0,-bounds.depth).applyMatrix4(camera.projectionMatrix);
+      origin.set(Math.max(-.90,bounds.left-.12),Math.min(.78,bounds.top-.09),origin.z).unproject(camera);
+    }else{
+      cat.head.getWorldPosition(origin);
+      origin.x+=.4*(Math.random()-.5);
+      origin.y+=.62;
+      origin.z+=.15;
+    }
     effect('heart',origin,1.3,size,V(.05,.35,0),44);
   }
   function endNag(result,t) {
@@ -569,20 +577,89 @@
     else say(result==='snooze' ? '十分钟后再来找你。' : '想伸懒腰时叫我。',2.6);
   }
 
-  function hitTest(x,y) {
+  function visibleHit(hit) {
+    let item=hit.object;
+    while (item && item.visible && item!==scene) item=item.parent;
+    return item===scene;
+  }
+  // Preserve the public drag handle for the keyboard and mouse. Native
+  // taps and preview strokes also need to distinguish them from the body.
+  function hitTest(x,y,detailed=false) {
     if (!(x >= 0 && x < innerWidth && y >= 0 && y < innerHeight)) return 'none';
     ndc.set(2*x/innerWidth-1,1-2*y/innerHeight);
     ray.setFromCamera(ndc,camera);
-    const headHit=ray.intersectObjects(cat.petMeshes,false)[0];
-    if (headHit) return cat.art.mesh ? cat.art.hitRegion(headHit) : 'pet';
-    for (const group of [cat.dragMeshes,keyboard.hitMeshes,mouseProp.hitMeshes]) {
-      for (const hit of ray.intersectObjects(group,false)) {
-        let item=hit.object;
-        while (item && item.visible && item!==scene) item=item.parent;
-        if (item===scene) return 'drag';
-      }
+    const head=ray.intersectObjects(cat.petMeshes,false).find(visibleHit);
+    const lamp=K.shopItems?.lampTarget;
+    const light=lamp && ray.intersectObject(lamp,true).find(visibleHit);
+    const mug=cup.group.visible && ray.intersectObject(cup.model,true).find(visibleHit);
+    const surface=Math.min(head?.distance??Infinity,light?.distance??Infinity,mug?.distance??Infinity);
+    if (mug && mug.distance===surface) return 'cup';
+    if (light && light.distance===surface) return 'lamp';
+    if (head) return cat.art.mesh ? cat.art.hitRegion(head) : 'pet';
+    if (ray.intersectObjects(cat.dragMeshes,false).some(visibleHit)) return 'drag';
+    for (const group of [keyboard.hitMeshes,mouseProp.hitMeshes]) {
+      if (ray.intersectObjects(group,false).some(visibleHit)) return detailed?'desk':'drag';
     }
     return 'none';
+  }
+  let unlocked=false,hovering=false,nextHint=0,hintTimer,unlockHint,lastTap;
+  function updateThrough(){
+    const over=!!(opts.through && !S.hidden && S.hit && S.hit!=='none' && !K.deskPreview);
+    const faded=over && !unlocked && TUNING.hoverFade;
+    renderer.domElement.style.opacity=(Number(opts.opacity)||1)*(faded ? opts.hoverOpacity??.45 : 1);
+    if(over===hovering)return;
+    hovering=over;
+    clearTimeout(hintTimer);
+    unlockHint?.remove();
+    if(!over || (!unlocked && now()<nextHint))return;
+    nextHint=now()+20;
+    unlockHint??=document.createElement('div');
+    unlockHint.id='through-hint';
+    unlockHint.style.cssText='position:fixed;top:3%;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:20px;white-space:nowrap;background:#25232dee;color:white;font:500 clamp(10px,3.5vw,13px) system-ui;pointer-events:none';
+    const lang=petLanguage(),key=macKeyboard?'⌥':'Alt';
+    const labels=unlocked ?
+      [`已解锁 · 松开 ${key} 恢复穿透`,`Unlocked · Release ${key} to pass through`,`操作中 · ${key} を放すと透過`] :
+      [`按住 ${key} 暂时解锁`,`Hold ${key} to interact`,`${key} を押しながら操作`];
+    unlockHint.textContent=labels[lang.startsWith('ja')?2:lang.startsWith('en')?1:0];
+    document.body.append(unlockHint);
+    hintTimer=setTimeout(()=>unlockHint.remove(),1800);
+  }
+
+  function tap(region,count){
+    if(S.hidden || shot || opts.through&&!unlocked)return;
+    const t=now();
+    if(region==='lamp'){
+      K.shopItems?.toggleLamp();
+      S.busyUntil=Math.max(S.busyUntil,t+.25);
+      return;
+    }
+    if(region==='cup'){
+      if(!cup.group.visible)return;
+      if(S.cupFall || S.scene?.kind==='push'){
+        if(S.scene?.kind==='push')endScene(t,true);
+        S.cupFall=null; S.cupV=S.cupBackAt=0; S.cupIn=t;
+        cup.group.position.copy(cup.home);cup.group.rotation.set(0,0,0);
+      }else if(cat.art.id==='inkpaw')K.requestCare('water');
+      else if(hasFloorPose()){wake(t);startScene('drink',t);}
+      else {wake(t);startScene('push',t);}
+      return;
+    }
+    if(!['drag','pet'].includes(region) || atTable() || S.nag || S.cross)return;
+    const {x=innerWidth/2,y=innerHeight/2}=S.cursor||{};
+    // Cocoa supplies the system click count. A Windows mouse hook only
+    // supplies button transitions, so also check time and cursor slop.
+    const twice=count===2 || (count==null && lastTap?.region===region &&
+      t-lastTap.t<.45 && Math.hypot(x-lastTap.x,y-lastTap.y)<6);
+    lastTap=twice?null:{region,t,x,y};
+    if(region==='pet'){
+      // Respect the personality's blink-back probability. Respond to the
+      // double tap immediately, then let affection() choose blink or glance.
+      if(twice){heart(t,.14);S.blinkAskAt=t+.45;}
+      return;
+    }
+    noteInput('tap');wake(t);S.mouseInterrupted=true;
+    S.act={kind:twice?'slowBlink':'tilt',t0:t,dur:twice?1.4:1.25,side:x<innerWidth/2?-1:1};
+    if(twice){S.blinkAskAt=0;heart(t);}
   }
   function withoutHints(draw) {
     const hidden=[];
@@ -650,14 +727,13 @@
     renderer.render(scene,camera);
     finishPhoto(t);
     if (S.rec) recorder.frame(t);
-    const faded=opts.through && TUNING.hoverFade && S.hit && S.hit!=='none';
-    renderer.domElement.style.opacity=(Number(opts.opacity)||1)*(faded ? opts.hoverOpacity??.45 : 1);
     if (S.cursor) updateHit(true);
   }
   function updateHit(report) {
-    const next=hitTest(S.cursor.x,S.cursor.y);
+    const next=hitTest(S.cursor.x,S.cursor.y,true);
     if (S.hit===next) return;
     S.hit=next;
+    updateThrough();
     if (report) post({hit:next});
   }
 
@@ -704,6 +780,7 @@
     },
     visible(show) {
       S.hidden=!show;
+      updateThrough();
       if(!show){
         cancelServing();K.shopItems?.clearUse();
         stopTurn();clearWhenHidden();this.releaseInputs();sound.purr(0,0);discardHints();renderer.renderLists.dispose();if(!shot){clearTimeout(delay);cancelAnimationFrame(raf);delay=raf=0;}}
@@ -763,6 +840,14 @@
       if(S.petting)S.petX=petOffset(x);
       S.busyUntil=Math.max(S.busyUntil,t+.6);
     },
+    tap,
+    unlock(held){
+      if(unlocked===!!held)return;
+      unlocked=!!held;
+      hovering=false;
+      unlockHint?.remove();
+      updateThrough();
+    },
     pet(pressed,x) {
       if (shot || (!pressed && !S.petting)) return;
       const t=now(),start=!!pressed && !S.petting;
@@ -818,6 +903,7 @@
           S.cross=false;S.annoy=0;S.angerReady=-100;
         }
       }
+      updateThrough();
       if('deskKit' in o){
         opts.deskKit=DeskStudio.clean(o.deskKit);
         if(keyboard.layout!==(opts.deskKit.layout||'auto') || opts.deskKit.controller==='gamepad'){
@@ -947,6 +1033,7 @@
     annoyNow() { TESTS.annoy(now()); },
     curiousNow(seconds = 3) { const t = now(); S.curiousUntil = t + seconds; S.busyUntil = t + seconds + 1; wake(t); },
     reset() {
+      lastTap=null;
       cancelServing();S.dressAt=null;K.shopItems?.clearUse();
       mouseProp.resetTravel();
       S.mouseDown = false; S.lastMouse = -100; S.mouseReleased = false; S.lastUserKey = -100; S.lastKey = -100; S.petting = false; S.kneadDemo=false; S.petUntil = 0;
@@ -995,7 +1082,8 @@
         if(opts.deskKit?.controller==='gamepad')api.gamepad(down?({KeyF:16384,KeyJ:4096,Space:8192}[code]||0):0,0,0,0,0);
         else key(code,down);
       },
-      pet(down) { api.pet(down, innerWidth*.5); },
+      pet(down,x=innerWidth*.5) { api.pet(down,x); },
+      petHit(x,y) { return ['pet','drag'].includes(hitTest(x,y,true)); },
       pointer(x,y,dx,dy) { api.cursor(x,y); api.mouseMove(dx,dy); },
       curious() { api.curiousNow(1.5); },
       mouseButton(down) { api.mouseButton(down,0); },
@@ -1073,7 +1161,24 @@
     });
   }
   if (K.devPointer) {
+    // The standalone scene has no native host. Match its tap slop and
+    // stroke lifetime without trying to reposition a browser window.
+    let press=null;
+    function finishPress(e){
+      if(!press)return;
+      const {x,y,region,moved,held}=press;
+      press=null;
+      if(region==='pet')api.pet(false);
+      if(e && !moved && Math.hypot(x-e.clientX,y-e.clientY)<5)tap(region,e.detail);
+      if(held!==undefined)api.unlock(held);
+    }
     window.addEventListener('mousemove',e=>{
+      if(press && !(e.buttons&1))finishPress();
+      if(press){
+        press.moved||=Math.hypot(press.x-e.clientX,press.y-e.clientY)>=5;
+        api.cursor(e.clientX,e.clientY);
+        return;
+      }
       for(const button of mouseButtons){
         if(button<3 && !(e.buttons & (1<<button))){
           window.cat.mouseButton(false,button);
@@ -1084,16 +1189,28 @@
     });
     const nativeButton = b => b===1 ? 2 : b===2 ? 1 : b;
     window.addEventListener('mousedown',e=>{
+      if(e.button===0 && (!opts.through || unlocked)){
+        const region=hitTest(e.clientX,e.clientY,true);
+        if(region!=='none'){
+          press={x:e.clientX,y:e.clientY,region,moved:false};
+          if(region==='pet')api.pet(true,e.clientX);
+          return;
+        }
+      }
       window.cat.mouseButton(true,nativeButton(e.button));
-      if(e.button===0 && hitTest(e.clientX,e.clientY)==='pet')window.cat.pet(true,e.clientX);
     });
     window.addEventListener('mouseup',e=>{
+      if(e.button===0 && press)return finishPress(e);
       window.cat.mouseButton(false,nativeButton(e.button));
       if(e.button===0)window.cat.pet(false);
     });
     window.addEventListener('wheel',e=>window.cat.wheel(-Math.sign(e.deltaY)),{passive:true});
     window.addEventListener('contextmenu',e=>e.preventDefault());
-    window.addEventListener('blur',()=>window.cat.releaseInputs());
+    window.addEventListener('blur',()=>{finishPress();api.unlock(false);api.releaseInputs();});
+    for(const event of ['keydown','keyup'])addEventListener(event,e=>{
+      if(e.key!=='Alt')return;
+      if(press)press.held=e.altKey;else api.unlock(e.altKey);
+    });
   }
   // Let the illustrated rig take over before WebGL compiles the editable fallback.
   // A missing or slow asset still displays that fallback promptly.

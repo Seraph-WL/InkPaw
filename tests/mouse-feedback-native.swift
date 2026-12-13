@@ -1,5 +1,7 @@
 // Build alongside companion/mac (omit main.swift) in a disposable app bundle with the web resources.
 // Button and wheel events target this process. A brief pointer warp tests absolute-only input.
+// --gestures-only keeps the panel hidden and sends events directly to its view.
+// No event monitors, physical cursor movement or system event posting in this mode.
 import AppKit
 import WebKit
 
@@ -12,13 +14,12 @@ struct Failure:Error {var message:String}
         prefs.set("zh",forKey:"language")
         let app=AppDelegate(defaults:prefs)
         defer {withExtendedLifetime(app) {}}
+        let gesturesOnly=CommandLine.arguments.contains("--gestures-only")
+        app.manuallyHidden=gesturesOnly
         app.statusReports=false
         app.cats=[CatPanel(app:app,index:0)]
         app.applyScale(1,keepOrigin:false)
         let pet=app.main
-        pet.panel.orderBack(nil)
-        let receiver=NSPanel(contentRect:NSRect(x:0,y:0,width:90,height:30),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-        receiver.orderBack(nil)
         func wait(_ expr:String,_ name:String) async throws {
             for _ in 0..<70 {
                 if (try? await pet.webView.evaluateJavaScript(expr)) as? Bool==true{return}
@@ -27,6 +28,15 @@ struct Failure:Error {var message:String}
             throw Failure(message:name)
         }
         try await wait("typeof window.cat?.mouseButton==='function' && K.cat?.art?.id==='inkpaw' && document.readyState==='complete'","load")
+        if gesturesOnly {
+            guard !pet.panel.isVisible else {throw Failure(message:"isolated test must stay hidden")}
+            _=try await pet.webView.evaluateJavaScript("cat.visible(true);1")
+            try await gestures(app,pet,wait)
+            return
+        }
+        pet.panel.orderBack(nil)
+        let receiver=NSPanel(contentRect:NSRect(x:0,y:0,width:90,height:30),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        receiver.orderBack(nil)
         app.installMouseMonitors()
         // Remote clients may position the cursor without any relative mouseMoved events.
         // Warp on a single screen without clicking, and restore the pointer after the check.
@@ -101,6 +111,7 @@ struct Failure:Error {var message:String}
                     ""","painted sole sits against the actual mouse shell")
                 // Both the desk mouse and the torso are drag handles in WebCatView.
                 // Start on the projected rendered object, then deliver AppKit window coordinates.
+                app.clickThrough=false
                 for target in ["K.mouseProp.top(K.V())", "gripJoint('Chest')"] {
                     let pointScript = """
                         (()=>{const p=(\(target)).project(K.camera), x=(p.x+1)*innerWidth/2, y=(1-p.y)*innerHeight/2;
@@ -123,6 +134,7 @@ struct Failure:Error {var message:String}
                     pet.webView.mouseUp(with:dragEvent(.leftMouseUp,start))
                     pet.panel.setFrameOrigin(initial)
                 }
+                app.clickThrough=true
                 print("PASS AppKit drag on mouse prop and body moves CatPanel")
                 print("PASS native held pointer → rendered mouse grip, support forepaw and hind weight transfer")
             }
@@ -141,7 +153,75 @@ struct Failure:Error {var message:String}
             try await wait(expectedCue(expected),"native scroll "+String(delta))
         }
         try await wait("!K.mouseProp.group.getObjectByName('mouseInputCue').visible","clearing")
+        try await gestures(app,pet,wait)
         print("PASS macOS local NSEvent → app monitors → native WebView visible L/R/middle/up/down cue; clears after release.")
+    }
+    @MainActor static func gestures(_ app:AppDelegate, _ pet:CatPanel,
+                                    _ wait:(String,String) async throws -> Void) async throws {
+        // Send down/drag/up to the native panel, even when the pointer
+        // crosses a transparent gap after the initial press.
+        app.clickThrough=false
+        _=try await pet.webView.evaluateJavaScript("cat.options({through:false});cat.reset();1")
+        let origin=pet.panel.frame.origin
+        func event(_ type:NSEvent.EventType,_ dx:CGFloat=0,_ count:Int=1)->NSEvent{
+            NSEvent.mouseEvent(with:type,location:CGPoint(x:160+dx,y:170),modifierFlags:[],
+                timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:pet.panel.windowNumber,
+                context:nil,eventNumber:2,clickCount:count,pressure:1)!
+        }
+        func gesture(_ distance:CGFloat, _ count:Int){
+            pet.hit="drag"
+            pet.updateMouseTarget()
+            pet.webView.mouseDown(with:event(.leftMouseDown,0,count))
+            pet.hit="none"
+            pet.updateMouseTarget()
+            pet.webView.mouseDragged(with:event(.leftMouseDragged,distance))
+            pet.webView.mouseUp(with:event(.leftMouseUp,pet.dragging ? 0 : distance,count))
+        }
+        gesture(3,1)
+        try await wait("cat.state.act?.kind==='tilt'","tap on body")
+        gesture(0,2)
+        try await wait("cat.state.act?.kind==='slowBlink'","double tap on body")
+        guard pet.panel.frame.origin==origin else {throw Failure(message:"tap must not move window")}
+        _=try await pet.webView.evaluateJavaScript("cat.reset();1")
+        gesture(8,1)
+        guard abs(pet.panel.frame.minX-origin.x-8)<1, !pet.webView.trackingPress,
+              try await pet.webView.evaluateJavaScript("!cat.state.act") as? Bool==true
+              else {throw Failure(message:"native drag must not also tap")}
+        pet.panel.setFrameOrigin(origin)
+        print("PASS native slop, double tap and exclusive window drag")
+
+        app.clickThrough=true
+        _=try await pet.webView.evaluateJavaScript("cat.options({through:true,shopDecor:'lamp',cup:true});1")
+        pet.hit="lamp"
+        pet.updateMouseTarget()
+        guard pet.panel.ignoresMouseEvents else {throw Failure(message:"click through initially")}
+        app.altHeld=true;pet.updateMouseTarget()
+        guard !pet.panel.ignoresMouseEvents else {throw Failure(message:"Option unlock")}
+        pet.webView.mouseDown(with:event(.leftMouseDown))
+        app.altHeld=false;pet.updateMouseTarget()
+        guard !pet.panel.ignoresMouseEvents else {throw Failure(message:"capture across Option release")}
+        pet.webView.mouseUp(with:event(.leftMouseUp))
+        guard pet.panel.ignoresMouseEvents else {throw Failure(message:"restore pass-through")}
+        try await wait("K.shopItems.lampTarget?.userData.lit===false","Option release swallowed a captured lamp tap")
+        print("PASS native Option release during a captured lamp tap")
+        app.altHeld=true
+        pet.hit="pet"
+        pet.webView.mouseDown(with:event(.leftMouseDown))
+        try await wait("cat.state.petting","head contact")
+        pet.webView.reconcilePress(leftDown:true,at:1)
+        pet.webView.reconcilePress(leftDown:false,at:2)
+        guard pet.webView.trackingPress else {throw Failure(message:"queued release disarmed too soon")}
+        pet.webView.reconcilePress(leftDown:false,at:2.2)
+        try await wait("!cat.state.petting","missing head up")
+        guard !pet.webView.trackingPress else {throw Failure(message:"missing up kept capture")}
+        pet.hit="cup"
+        pet.webView.mouseDown(with:event(.leftMouseDown))
+        pet.webView.mouseUp(with:event(.leftMouseUp))
+        try await wait("cat.state.scene?.kind==='drink'","cup after recovered release")
+        app.altHeld=false
+        print("PASS native hold, lost release recovery and subsequent drink")
+
+
     }
     static func expectedCue(_ i:Int)->String {
         "(()=>{const s=K.mouseProp.group.getObjectByName('mouseInputCue');if(!s?.visible)return false;const uv=s.material.map.offset;return Math.round(uv.x*2)+2*(2-Math.round(uv.y*3))===\(i)})()"

@@ -140,10 +140,11 @@
     const s=new THREE.Shape();s.moveTo(.28,.96);
     s.bezierCurveTo(-.34,1.20,-.58,.55,-.26,.36);s.bezierCurveTo(-.03,.18,.26,.28,.38,.50);
     s.bezierCurveTo(.04,.35,-.16,.59,-.10,.79);s.bezierCurveTo(-.05,.91,.11,.97,.28,.96);
-    part(g,new THREE.ExtrudeGeometry(s,{depth:.12,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.018,bevelThickness:.018}),'#f5d282');
+    part(g,new THREE.ExtrudeGeometry(s,{depth:.12,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.018,bevelThickness:.018}),'#f5d282').name='moon';
     line(g,'#c39f65',[[.14,.47,.06],[.145,.61,.06],[.15,.71,.06]],.009);
     const coords=[];for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,r=i%2?.048:.103;coords.push([.15+Math.cos(a)*r,.70+Math.sin(a)*r]);}
-    plate(g,'#ffdf93',coords,.05);
+    plate(g,'#ffdf93',coords,.05).name='star';
+    g.userData.lit=true;
   }
   // Garments sit in the chest's moving spine frame. Their front panel curves around the torso.
   function garment(g,sailor) {
@@ -338,16 +339,25 @@
        pet===placedPet && cup===placedCup && rest===placedRest && innerWidth===placedWidth && innerHeight===placedHeight)return;
     placedDecor=decor;placedCharm=charm;placedLayout=board.layout;placedBoard=board.group.visible;
     placedPet=pet;placedCup=cup;placedRest=rest;placedWidth=innerWidth;placedHeight=innerHeight;
+    // The first arrangement can precede the first renderer camera update.
+    K.camera.updateMatrixWorld();
+    board.group.updateWorldMatrix(true,true);
     const keyboard=rectOf(board.hitMeshes[0]),avoid=board.group.visible?[keyboard]:[];
     if(K.cup.group.visible)avoid.push(rectOf(K.cup.model));
     const left=K.clamp(keyboard.l,-.83,-.30),right=K.clamp(keyboard.r-.11,.36,.84);
     const floor=keyboard.t,spots=[
       [right-.02,floor-.15],[left+.13,floor-.16],[right-.20,floor-.11],[left+.29,floor-.14],
-      [Math.min(.90,right+.09),floor-.065],[left-.09,floor-.15],[right-.17,floor-.32],[right+.02,floor-.34]
+      [Math.min(.90,right+.09),floor-.065],[left-.09,floor-.15],[right-.17,floor-.32],[right+.02,floor-.34],
+      [.795,floor-.115],[-.795,floor-.115],
+      // Beyond both the cup and the path from the chest to the mouse.
+      // The strip between the cup and the haunch vanishes during a grip.
+      [-.86,floor-.28]
     ];
     desk.constant=-board.group.position.y-.004;
     const parts=(K.cat.art.hitMeshes||K.cat.dragMeshes).filter(m=>m.visible&&m.material?.visible);
-    for(const [item,order] of [[decor?deskAnchor:null,[0,1,2,3,6,7]],[charm?.parent,[4,5,0,1,6,3,7]]]){
+    // Keep the lamp switch clear of the moving tail in the front view.
+    const decorSpots=decor==='lamp'?[8,9,0,1,2,3,6,7]:[0,1,2,3,6,7];
+    for(const [item,order] of [[decor?deskAnchor:null,decorSpots],[charm?.parent,[4,10,5,0,1,6,3,7]]]){
       if(!item)continue;
       let best=Infinity;
       for(const i of order){
@@ -512,6 +522,18 @@
     clearUse,guide,get playing(){return !!active && K.cat.art.id==='inkpaw';},
     get catchCount(){return catchCount;},get gaze(){return watching?focus:null;},get swat(){return playing?swat:null;},get playPose(){return playing?playPose:null;},
     wear(id){const next=['apron','sailor'].includes(id)?id:'';if(next!==outfit){outfit=next;replace(outfitAnchor,next);}},
+    get lampTarget(){return decor==='lamp' && deskAnchor.visible ? deskAnchor.children[0] : null;},
+    toggleLamp(){
+      const lamp=this.lampTarget;
+      if(!lamp)return;
+      const lit=lamp.userData.lit=!lamp.userData.lit;
+      for(const name of ['moon','star']){
+        const material=lamp.getObjectByName(name).material;
+        material.vertexColors=lit;
+        material.color.set(lit?'#ffffff':name==='moon'?'#63738f':'#98a6b9');
+        material.needsUpdate=true;
+      }
+    },
     decor(id){const next=['moss','lamp'].includes(id)?id:'';if(next!==decor){decor=next;replace(deskAnchor,next);}},
     get solo(){return solo;},
     use(id,independent=false){

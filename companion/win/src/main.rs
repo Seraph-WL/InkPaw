@@ -75,6 +75,9 @@ const BRIDGE: &str = r#"(() => {
 })();"#;
 
 struct Drag {
+    hit: Hit,
+    threshold: f64,
+    moved: bool,
     cursor: (f64, f64),
     origin: (i32, i32),
     label: &'static str,
@@ -86,16 +89,20 @@ struct Cat {
     last_friend: Option<(i32,i32)>,
     last_cursor: Option<(i32,i32)>,
     hit: Hit,
+    unlocked: bool,
     page_ready: bool,
     answered: bool,
 }
 
 #[derive(Default, Clone, Copy, Eq, PartialEq)]
-enum Hit { #[default] None, Pet, Desk }
+enum Hit { #[default] None, Pet, Body, Cup, Lamp, Desk }
 
 impl Hit {
     fn from_page(value: &str) -> Self {
-        match value { "none" => Self::None, "pet" => Self::Pet, _ => Self::Desk }
+        match value {
+            "pet" => Self::Pet, "drag" => Self::Body, "cup" => Self::Cup,
+            "lamp" => Self::Lamp, "desk" => Self::Desk, _ => Self::None,
+        }
     }
 }
 
@@ -303,6 +310,7 @@ fn on_page_ready(app: &AppHandle, label: &'static str) {
         let pet = state.cats.entry(label).or_default();
         pet.last_cursor = None;
         pet.last_friend = None;
+        pet.unlocked = false;
         !std::mem::replace(&mut pet.page_ready,true)
     };
     if label == PANEL {
@@ -311,6 +319,7 @@ fn on_page_ready(app: &AppHandle, label: &'static str) {
         if fresh { host(app).status_sample = Some((Instant::now()+Duration::from_secs(2),false)); }
     }
     push_options_to(app,label);
+    update_click_targets(app);
     apply_visibility(app,Some(label));
 }
 
@@ -714,10 +723,12 @@ fn update_pet_frames(app: &AppHandle) {
     let Ok(cursor) = app.cursor_position() else { return; };
     let (size, drag, prior, pinned) = {
         let mut h = host(app);
-        let origin = h.drag.as_mut().map(|d| {
+        let origin = h.drag.as_mut().and_then(|d| {
+            if !d.moved && (cursor.x-d.cursor.0).hypot(cursor.y-d.cursor.1)<d.threshold { return None; }
+            d.moved=true;
             d.last.0 = d.origin.0.saturating_add((cursor.x - d.cursor.0).round() as i32);
             d.last.1 = d.origin.1.saturating_add((cursor.y - d.cursor.1).round() as i32);
-            (d.label, PhysicalPosition::new(d.last.0,d.last.1))
+            Some((d.label, PhysicalPosition::new(d.last.0,d.last.1)))
         });
         (window_size(h.scale()), origin, h.last_pointer.replace((cursor.x,cursor.y)),
             h.store.get("alwaysOnTop").and_then(Value::as_bool).unwrap_or(true))
@@ -762,7 +773,12 @@ fn update_pet_frames(app: &AppHandle) {
                 }
             }
         }
-        if let Some((dx,dy)) = travel { calls.push(format!("cat.mouseMove({dx:.1},{dy:.1})")); }
+        if let Some((dx,dy)) = travel {
+            let h=host(app);
+            if h.petting!=Some(frame.label) && !h.drag.as_ref().is_some_and(|d|d.label==frame.label) {
+                calls.push(format!("cat.mouseMove({dx:.1},{dy:.1})"));
+            }
+        }
         if !calls.is_empty() { js_to(app,frame.label,&calls.join(";")); }
     }
 }
@@ -853,24 +869,41 @@ fn on_button(app: &AppHandle, button: Button, pressed: bool) {
         if slot.is_some() == pressed { return; }
         *slot = pressed.then(Instant::now);
     }
-    js(app, &format!("cat.mouseButton({pressed},{index})"));
+    let mirror = || js(app, &format!("cat.mouseButton({pressed},{index})"));
     if !pressed {
         if button == Button::Left {
             let (pet, drag) = { let mut h=host(app); (h.petting.take(),h.drag.take()) };
-            if let Some(id)=pet { js_to(app,id,"cat.pet(false, 0)"); }
-            if let Some(d)=drag { save_origin(app,d.label,d.last); update_click_targets(app); }
+            if let Some(id)=pet {
+                js_to(app,id,"cat.pet(false,0);cat.tap('pet')");
+                update_click_targets(app);
+                return;
+            }
+            if let Some(d)=drag {
+                if d.moved {
+                    save_origin(app,d.label,d.last);
+                } else if app.cursor_position().is_ok_and(|p| (p.x-d.cursor.0).hypot(p.y-d.cursor.1)<d.threshold) {
+                    match d.hit {
+                        Hit::Body => js_to(app,d.label,"cat.tap('drag')"),
+                        Hit::Cup => js_to(app,d.label,"cat.tap('cup')"),
+                        Hit::Lamp => js_to(app,d.label,"cat.tap('lamp')"),
+                        _ => {}
+                    }
+                }
+                update_click_targets(app);
+                return;
+            }
         }
-        return;
+        return mirror();
     }
-    if !matches!(button,Button::Left|Button::Right) { return; }
-    let Some((id,view,pointer)) = panel_under_pointer(app) else { return; };
+    if !matches!(button,Button::Left|Button::Right) { return mirror(); }
+    let Some((id,view,pointer)) = panel_under_pointer(app) else { return mirror(); };
     let (hit, through) = {
         let state=host(app);
         (state.cats.get(id).map(|p|p.hit).unwrap_or_default(),state.settings().click_through && !state.alt_held)
     };
     match (button,hit,through) {
-        (Button::Right, _, false) => show_context_menu(app,&view),
-        (Button::Left, Hit::Pet, _) => {
+        (Button::Right, _, false) => { mirror(); show_context_menu(app,&view); }
+        (Button::Left, Hit::Pet, false) => {
             let mut h=host(app);
             if h.petting.is_some() { return; }
             h.petting=Some(id);
@@ -879,25 +912,35 @@ fn on_button(app: &AppHandle, button: Button, pressed: bool) {
             let local=((pointer.0-left)/view.scale_factor().unwrap_or(1.)).round();
             js_to(app,id,&format!("cat.pet(true,{local})"));
         }
-        (Button::Left, Hit::Desk, false) => {
+        (Button::Left, Hit::Desk|Hit::Body|Hit::Cup|Hit::Lamp, false) => {
             if let Ok(p) = view.outer_position() {
                 let origin=(p.x,p.y);
-                host(app).drag.get_or_insert(Drag{label:id,cursor:pointer,origin,last:origin});
+                let threshold=5.*view.scale_factor().unwrap_or(1.);
+                host(app).drag.get_or_insert(Drag{label:id,cursor:pointer,origin,last:origin,hit,threshold,moved:false});
                 let _=view.set_ignore_cursor_events(false);
             }
         }
-        _=>{}
+        _=>mirror()
     }
 }
 
 fn update_click_targets(app: &AppHandle) {
     let policies: Vec<_> = {
-        let h = host(app);
-        let through = h.settings().click_through && !h.alt_held;
-        h.cats.iter().filter(|(id,_)| !h.drag.as_ref().is_some_and(|d| d.label == **id))
-            .map(|(&id,pet)| (id, through || pet.hit == Hit::None)).collect()
+        let mut h = host(app);
+        let alt = h.alt_held;
+        let through = h.settings().click_through && !alt;
+        // Preserve the same target and unlock policy through mouse-up,
+        // including when Alt is released just before the mouse button.
+        let captured = h.petting.or_else(|| h.drag.as_ref().map(|d| d.label));
+        h.cats.iter_mut().filter_map(|(&id,pet)| {
+            if captured == Some(id) { return None; }
+            let changed = (pet.unlocked != alt).then_some(alt);
+            pet.unlocked = alt;
+            Some((id, through || pet.hit == Hit::None, changed))
+        }).collect()
     };
-    for (id, pass) in policies {
+    for (id, pass, changed) in policies {
+        if let Some(held) = changed { js_to(app,id,&format!("cat.unlock({held})")); }
         if let Some(window) = app.get_webview_window(id) { let _ = window.set_ignore_cursor_events(pass); }
     }
 }

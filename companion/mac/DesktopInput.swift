@@ -10,7 +10,6 @@ final class DesktopInput {
     private var retryAt: TimeInterval?
     private var pressedKeys: [Int: TimeInterval] = [:]
     private var mouseButtons: Set<Int> = []
-    private weak var strokeTarget: CatPanel?
     private var padState = [Int]()
     private var nextPadSample: TimeInterval = 0
     private(set) var eventCount = 0
@@ -53,12 +52,11 @@ final class DesktopInput {
         }
         guard (0...2).contains(button) else { return }
         if down {
+            // WebCatView owns local gestures. Echoing the same press as
+            // global mouse input would grab the prop or interrupt a meal.
+            if button == 0 && host.cats.contains(where: { $0.panel === event.window }) { return }
             guard mouseButtons.insert(button).inserted else { return }
             host.js("cat.mouseButton(true,\(button))")
-            guard button == 0 && host.passesClicks else { return }
-            let location = NSEvent.mouseLocation
-            strokeTarget = host.cats.first { $0.panel.isVisible && $0.hit == "pet" && $0.panel.frame.contains(location) }
-            if let pet = strokeTarget { host.pet(pet, down: true, x: pet.pagePoint(screen: location).x) }
         } else {
             releaseMouse(button)
         }
@@ -67,10 +65,6 @@ final class DesktopInput {
     private func releaseMouse(_ button: Int) {
         guard mouseButtons.remove(button) != nil else { return }
         host.js("cat.mouseButton(false,\(button))")
-        if button == 0, let pet = strokeTarget {
-            host.pet(pet, down: false, x: 0)
-            strokeTarget = nil
-        }
     }
 
     func reconcileMouseButtons(_ mask: Int) {

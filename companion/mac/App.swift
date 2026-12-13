@@ -61,7 +61,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var statusItem: NSStatusItem?
     var manuallyHidden = false
     var fullscreenHiddenCats: Set<Int> = []
-    var altHeld = false
+    var altHeld = false {
+        didSet {
+            if altHeld != oldValue { cats.forEach { $0.updateMouseTarget() } }
+        }
+    }
     var passesClicks: Bool { clickThrough && !altHeld }
     var pomodoro = false
     var keyboardAllowed = true
@@ -402,7 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func refreshCursor(_ pet: CatPanel) {
         if pet.panel.isVisible && pet.hit != "none" && !passesClicks {
-            let cursor: NSCursor = pet.dragging ? .closedHand : .openHand
+            let cursor: NSCursor = pet.dragging ? .closedHand : ["cup", "lamp"].contains(pet.hit) ? .pointingHand : .openHand
             cursor.set()
         }
     }
@@ -425,7 +429,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func tick() {
         let now = ProcessInfo.processInfo.systemUptime
-        input.reconcileMouseButtons(NSEvent.pressedMouseButtons)
+        let pressed = NSEvent.pressedMouseButtons
+        input.reconcileMouseButtons(pressed)
+        for pet in cats where pet.webView.trackingPress {
+            pet.webView.reconcilePress(leftDown: pressed & 1 != 0, at: now)
+        }
         if now >= nextKeyCheck {
             nextKeyCheck = now + 0.5
             input.pollKeyboard(at: now)
@@ -440,11 +448,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lastVisibilityCheck = Date()
             refreshFullscreenVisibility()
         }
-        let option = NSEvent.modifierFlags.contains(.option)
-        if option != altHeld {
-            altHeld = option
-            cats.forEach { $0.updateMouseTarget() }
-        }
+        altHeld = NSEvent.modifierFlags.contains(.option)
         let recipients = cats.filter { (!manuallyHidden && !fullscreenHiddenCats.contains($0.index)) || (streaming && $0.isMain) }
         guard !recipients.isEmpty else { previousPointer = nil; return }
         if deskControllerEnabled || self.tune["gamepadOn"] as? Bool == true { input.sampleController(at: now) }
@@ -461,7 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pet.lastCursor = cursor
             commands.append("cat.cursor(\(Int(cursor.x)),\(Int(cursor.y)))")
         }
-        if change != .zero { commands.append("cat.mouseMove(\(change.x),\(change.y))") }
+        if change != .zero && !pet.webView.trackingPress { commands.append("cat.mouseMove(\(change.x),\(change.y))") }
         if let neighbor = friend(of: pet) {
             let projected = pet.pagePoint(screen: neighbor.headOnScreen)
             let difference = pet.lastFriend.map { abs($0.x - projected.x) + abs($0.y - projected.y) } ?? .infinity
