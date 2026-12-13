@@ -285,9 +285,10 @@ K.createKeyPerformance = function (ctx) {
         break;
     }
   }
-  function release(key) {
+  function release(key,t) {
     const press = physical.get(key);
     if (press) {
+      if (cat.art.id==='inkpaw') state.lastKeyUp=t;
       press.held = false;
       physical.delete(key);
       if (press.side) held[press.side].delete(key);
@@ -337,7 +338,7 @@ K.createKeyPerformance = function (ctx) {
       releaseTimers.delete(code);
       if (down) releaseTimers.set(code,setTimeout(() => key(code,false),120));
     }
-    if (!down) { release(cap); return; }
+    if (!down) { release(cap,t); return; }
     if (state.scene?.kind === 'push') endScene(t,true);
     const waking = state.asleep;
     wake(t,timely);

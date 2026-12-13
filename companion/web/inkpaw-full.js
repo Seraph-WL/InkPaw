@@ -906,7 +906,9 @@
       const lie=smooth(0,1,f.lie);
       if(advance){
         const rest=f.state.lying;
-        const nap=f.state.asleep && rest?.landed!=null && !rest.up && f.t-rest.landed>18;
+        // A sideways roll needs the flat desk. On the keyboard only the
+        // front pads are supported, with the hindquarters behind the case.
+        const nap=f.state.asleep && rest?.at==='desk' && rest.landed!=null && !rest.up && f.t-rest.landed>18;
         const onSide=nap || f.state.scene?.kind==='sidelying';
         const rollBack=rest?.resume ? .38 : .85;
         sideRoll=clamp(sideRoll+(onSide?f.dt/1.25:-f.dt/rollBack),0,1);
@@ -972,7 +974,10 @@
       const frontRest=chestDown ? 1-sideRoll : 0;
       const onBoard=f.state.lieAt==='board';
       const boardRest=onBoard?frontRest:0;
-      const restDepth=onBoard?mix(.58,-.103,frontRest):mix(-.54,-1.235,frontRest)+mealShift;
+      // Move the seat and planted pads together. A side sleeper needs more
+      // clearance for the near forearm than a cat tucked behind both paws.
+      const setback=onBoard ? .30 : .13*frontRest+.30*sideRoll;
+      const restDepth=(onBoard ? mix(.58,-.103,frontRest) : mix(-.54,-1.235,frontRest)+mealShift)-setback;
       const pitch=(.96+.038*frontRest-.052*boardRest)*lie+.10*standing+.28*stretching+.08*gather+.075*bat;
       const atBowl=mealShift<0;
       const restYaw=-.48-.35*sideRoll+.275*frontRest+(atBowl?.20:0);
@@ -1104,7 +1109,7 @@
           const width=leg.sign*(.43-.20*sideRoll+.10*stretching)-.12;
           // Put the paws on the chosen surface, behind the raised keys
           // for a desk nap and alongside one another for a keyboard nap.
-          const padDepth=leg.home.z+(onBoard?.699:-.394)+leg.sign*.016;
+          const padDepth=leg.home.z+(onBoard ? .699 : -.394)-setback+leg.sign*.016;
           p2.x+=mix(width*Math.cos(restYaw)-back*Math.sin(restYaw),leg.sign*.175-.024,frontRest);
           p2.z=mix(p2.z-width*Math.sin(restYaw)-back*Math.cos(restYaw),padDepth,frontRest);
           p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.024+(i===0?.018:0)*(1-frontRest);

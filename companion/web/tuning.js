@@ -1,5 +1,8 @@
 // The keys form the saved-profile format on both platforms.
 'use strict';
+function defaultSprawlAfter(coat = 'inkpaw') {
+  return coat === 'inkpaw' ? 0 : 3;
+}
 const {schema:TUNING_SCHEMA, initial:TUNING, personalities:TUNING_PRESETS} = (() => {
   const toggle = (key, label, def, hint) => ({type:'toggle', key, label, def, hint});
   function slider(key, label, def, min, max, step, unit, hint) {
@@ -45,10 +48,10 @@ const {schema:TUNING_SCHEMA, initial:TUNING, personalities:TUNING_PRESETS} = (()
     slider('needyAfter','只用鼠标多久来找存在感',3,0,30,1,minutes,'只动鼠标一段时间后，它会自己碰一下键盘。设为 0 可关闭。')
   ]);
   section('睡觉', [
-    slider('sprawlAfter','睡多久后霸占键盘',3,0,30,1,minutes,'入睡后再等这么久，它就会挪到键盘上。设为 0 可关闭。')
+    slider('sprawlAfter','睡多久后霸占键盘',defaultSprawlAfter(),0,30,1,minutes,'入睡后再等这么久，它就会挪到键盘上。设为 0 可关闭。')
   ]);
   section('照顾你', [
-    slider('breakAfter','连续工作多久提醒休息',50,0,120,5,minutes,'宠物趴上键盘时，摸头可推迟 10 分钟。停止工作满 3 分钟会重新计时，设为 0 可关闭提醒。'),
+    slider('breakAfter','连续工作多久提醒休息',50,0,120,5,minutes,'收到休息提醒时，摸头可推迟 10 分钟。停止工作满 3 分钟会重新计时，设为 0 可关闭提醒。'),
     toggle('nightOn','深夜催睡',true,'超过设定时间还在操作电脑，宠物会打哈欠、提醒你休息。'),
     bedtime
   ]);

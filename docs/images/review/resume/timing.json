@@ -235,5 +235,37 @@
     ],
     "regrip": false,
     "nag": false
-  }
+  },
+  "naps": [
+    {
+      "name": "asleep",
+      "at": "desk",
+      "roll": 0,
+      "weighted": 0
+    },
+    {
+      "name": "deep",
+      "at": "desk",
+      "roll": 1,
+      "weighted": 0
+    },
+    {
+      "name": "manual",
+      "at": "board",
+      "roll": 0,
+      "weighted": 5
+    },
+    {
+      "name": "timer",
+      "at": "board",
+      "roll": 0,
+      "weighted": 5
+    },
+    {
+      "name": "disabled",
+      "at": "desk",
+      "roll": 0,
+      "weighted": 0
+    }
+  ]
 }

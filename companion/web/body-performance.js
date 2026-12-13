@@ -3,7 +3,7 @@
 K.createBodyPerformance = function ({state,options,paws,springs,tail,restMotion,mousing,beatOf,
   strike,releasePlayKey}) {
   const {V,smooth,clamp,mix,cat,life,keyboard} = K;
-  const v = V(), contacts = [], chin = [V(),V(),V()];
+  const v = V(), contacts = [], support = [V(),V(),V()];
   const result = {};
   const reachingCup = new Set(['reach','hover','tap','check','shove','caught','watch']);
   const watchingCup = new Set(['notice','reach','hover','tap','shove']);
@@ -41,8 +41,18 @@ K.createBodyPerformance = function ({state,options,paws,springs,tail,restMotion,
   function weighBoard(lying, head) {
     contacts.length = 0;
     if (state.lying && state.lieAt === 'board') {
-      for (const paw of [paws.L,paws.R]) if (paw.pos.y < .32 && !paw.key) contacts.push(paw.pos);
-      if (lying > .6) for (let i=0;i<chin.length;i++) contacts.push(chin[i].set(head.x+.13*(i-1),0,head.z-.08));
+      if (cat.art.id === 'inkpaw') {
+        // Only the planted pads of the 3D rig touch the caps. Its chin
+        // rests on the paws and should not depress a second patch of keys.
+        if (lying > .9) for (let i=0;i<2;i++) {
+          const pad = support[i];
+          if (cat.art.playPad(i ? 'R' : 'L',pad) && pad.y < keyboard.surfaceAt(pad.x,pad.z)+.04)
+            contacts.push(pad);
+        }
+      } else {
+        for (const paw of [paws.L,paws.R]) if (paw.pos.y < .32 && !paw.key) contacts.push(paw.pos);
+        if (lying > .6) for (let i=0;i<support.length;i++) contacts.push(support[i].set(head.x+.13*(i-1),0,head.z-.08));
+      }
     }
     keyboard.weigh(0,0,contacts);
   }

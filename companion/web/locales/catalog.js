@@ -403,7 +403,7 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス
 入睡后再等这么久，它就会挪到键盘上。设为 0 可关闭。|After sleeping this long, the pet sprawls on the keyboard. Set to 0 to disable.|眠ってからこの時間が経つとキーボードに寝そべります。0で無効です。
 照顾你|Wellbeing|休憩の見守り
 连续工作多久提醒休息|Work time before a break|休憩を勧めるまでの作業時間
-宠物趴上键盘时，摸头可推迟 10 分钟。停止工作满 3 分钟会重新计时，设为 0 可关闭提醒。|The pet lies on the keyboard for a break. Pet it to snooze for 10 minutes. Three idle minutes count as a break. Set to 0 to disable.|作業が続くとキーボードに寝そべります。なでると10分延長。3分以上の中断で休憩扱い、0で無効です。
+收到休息提醒时，摸头可推迟 10 分钟。停止工作满 3 分钟会重新计时，设为 0 可关闭提醒。|When a break reminder appears, pet your companion to snooze it for 10 minutes. Three idle minutes reset the timer. Set to 0 to disable reminders.|休憩のお知らせが出たら、頭をなでると10分延期できます。3分以上作業を休むとタイマーがリセットされます。0でお知らせを無効にできます。
 深夜催睡|Late-night reminders|夜更かしのお知らせ
 超过设定时间还在操作电脑，宠物会打哈欠、提醒你休息。|After this hour, the pet grows sleepy and occasionally reminds you to rest.|指定時刻以降も作業していると、あくびをして休むように促します。
 几点算深夜|Late-night hour|夜更かしと見なす時刻

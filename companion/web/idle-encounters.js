@@ -136,7 +136,7 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
     state.yawnAt = t;
   }
 
-  function step(t, {hs, pet, curiousNow, quiet, sulking, usingPad}) {
+  function step(t, {hs, idle, pet, curiousNow, quiet, sulking, usingPad}) {
     const peer = state.friend;
     const near = !!peer && Math.abs(peer.x-hs.x) < 520 && Math.abs(peer.y-hs.y) < 300;
     runCues(t, hs);
@@ -162,7 +162,6 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
       return near;
     }
 
-    const idle = t - state.lastInput;
     if (idle <= 2.5 || pet || curiousNow || state.cross || sulking) return near;
     const reservation = propReservation(t, idle, usingPad);
     if (reservation !== 'push' && (state.act || t <= state.nextAct)) return near;

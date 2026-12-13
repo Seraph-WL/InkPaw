@@ -416,7 +416,7 @@
     const hs = screen(cat.head.getWorldPosition(tmp2),V());
     social.affection(t,dt,pet,level,hs,sulking);
 
-    const friendNear = encounters.step(t,{hs,pet,curiousNow,quiet:quiet||demoActive||!!serving||!!K.shopItems?.playing,sulking,usingPad});
+    const friendNear = encounters.step(t,{hs,idle,pet,curiousNow,quiet:quiet||demoActive||!!serving||!!K.shopItems?.playing,sulking,usingPad});
     sc=S.scene;
     const act=S.act, actU=act ? (t-act.t0)/act.dur : 0;
     const envelope=(activity,phase,attack,release)=>activity ? smooth(0,attack,phase)*(1-smooth(release,1,phase)) : 0;
@@ -808,6 +808,9 @@
       const t=now();K.gamepad.input(bits,lx,ly,rx,ry,t);if(K.gamepad.active(t)){noteInput('gamepad');wake(t);}
     },
     visible(show) {
+      // The hidden view receives no desktop input. Don't count that gap as
+      // inactivity or disturb an existing nap on a visibility notification.
+      if (show && S.hidden && !S.asleep && cat.art.id==='inkpaw') S.lastInput=now();
       S.hidden=!show;
       updateThrough();
       if(!show){
@@ -1057,7 +1060,7 @@
       cancelServing();K.shopItems?.clearUse();stopTurn();
       if(cat.art.gestureDuration?.(S.act?.kind))S.act=null;
       if(S.scene)endScene(now(),true);
-      S.sleepPose='loaf';S.asleep=true;S.lastInput=now()-opts.sleepAfter;
+      S.sleepPose='loaf';S.asleep=true;S.lastInput=now()-opts.sleepAfter;S.lastKeyUp=S.lastInput;
     },
     annoyNow() { TESTS.annoy(now()); },
     curiousNow(seconds = 3) { const t = now(); S.curiousUntil = t + seconds; S.busyUntil = t + seconds + 1; wake(t); },
@@ -1067,7 +1070,7 @@
       mouseProp.resetTravel();
       S.mouseDown = false; S.lastMouse = -100; S.mouseReleased = false; S.lastUserKey = -100; S.lastKey = -100; S.petting = false; S.kneadDemo=false; S.petUntil = 0;
       stopTurn();
-      S.asleep = false; S.sleep = 0; S.lastInput = now(); S.busyUntil = now() + 2;
+      S.asleep = false; S.sleep = 0; S.lastInput = now(); S.lastKeyUp = -Infinity; S.busyUntil = now() + 2;
       S.strokes = []; S.typingBeats=[]; S.fastSince=null; S.lastMash=-100; S.excite = 0; S.act = null; S.nextAct = now() + 4;
       S.annoy = 0; S.cross = false; S.crossSince=-100; S.angerReason=null; S.angerReady=-100; S.nextChatter=now()+7; S.nextPointerLine=S.nextPetLine=S.treatUntil=0; S.petStart = -1; S.petRefused=false; S.rub=S.rubLean=S.rubLift=0; S.rubSide=1; S.thumpLift = 0;
       S.moves = []; S.mouseSpeed = 0; S.curiousUntil = -100;

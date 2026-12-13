@@ -60,7 +60,7 @@ const {chromium}=require('./chromium-file-scene.cjs');
       cat.key('KeyG',true);cat.step(2);
       const held=K.keyboard.resolve('KeyG').down && !state.nag && !state.lying;
       cat.key('KeyG',false);cat.step(3);
-      const due=!!state.nag && K.cat.lying.amount>.94;
+      const due=!!state.nag && state.lying?.at==='desk' && K.cat.lying.amount>.94;
       cat.mouseButton(true,1);cat.mouseButton(false,1);cat.step(.1);
       const sequence=['KeyA','KeyL','KeyS','KeyK'],contacts=[],down=new Set();
       let regrip=false;
@@ -84,7 +84,53 @@ const {chromium}=require('./chromium-file-scene.cjs');
       return {held,due,contacts,regrip,nag:!!state.nag};
     });
     assert.deepEqual(edge,{held:true,due:true,contacts:['KeyA','KeyL','KeyS','KeyK'],regrip:false,nag:false});
+    const naps=await page.evaluate(()=>{
+      const s=cat.state, board=K.keyboard, mesh=K.cat.art.mesh;
+      const point=name=>mesh.getObjectByName(name).getWorldPosition(K.V());
+      const lip=board.rearLip(0,K.V()).z;
+      const snapshots=[];
+      function check(condition,why){if(!condition)throw Error(why);}
+      function sample(name,at){
+        const toes=['L','R'].map(side=>point('ToeContact.'+side));
+        const onKeys=at==='board';
+        check(s.lying?.at===at && K.cat.lying.amount>.95,name+' wrong resting surface');
+        check(['L','R'].every(side=>point('HindPaw.'+side).z<lip),name+' rear paw on board');
+        check(toes.every(p=>onKeys ? p.z>lip && p.z<board.group.position.z+.05 : p.z<lip-.20),
+          name+' front paws at wrong depth');
+        const weighted=DeskLayouts.build().rows.flat().map(([code])=>board.resolve(code)).filter(k=>k?.weight);
+        check(!!weighted.length===onKeys,name+' phantom or missing pressure');
+        for(const k of weighted){
+          const p=board.keyTop(k,K.V());
+          check(toes.some(toe=>Math.hypot(toe.x-p.x,toe.z-p.z)<.15),name+' stray pressure on '+k.code);
+        }
+        snapshots.push({name,at,roll:K.cat.art.rolling,weighted:weighted.length});
+      }
+      function reset(tune={}){
+        cat.reset();cat.options({cup:false,tune:{nightOn:false,...tune}});
+        s.nextAct=s.nextTwitch=s.nextBlink=1e8;cat.step(1);
+      }
+      // Jump only the inactivity timers. The lowering, rollover and return
+      // still advance on the normal animation clock.
+      reset();s.lastInput-=62;cat.step(3);sample('asleep','desk');
+      s.lastInput-=3600;s.lying.landed-=3600;cat.step(5);sample('deep','desk');
+      check(K.cat.art.rolling>.95,'desk roll missing');
+      reset();cat.test('board');cat.step(3);s.lying.landed-=30;cat.step(2);
+      sample('manual','board');check(K.cat.art.rolling===0,'rolled across the caps');
+      reset({sprawlAfter:1});s.lastInput-=180;cat.step(3);sample('timer','board');
+      cat.options({tune:{sprawlAfter:0}});cat.step(5);sample('disabled','desk');
+      for(const code of ['KeyG','ShiftLeft','Space']){
+        reset();cat.key(code,true);cat.step(.5);
+        s.lastInput-=300;s.nextAct=0;cat.step(.5);
+        check(!s.scene && !s.lying && board.resolve(code).down,code+' interrupted while held');
+        cat.key(code,false);cat.step(3);
+        check(!s.asleep && !s.lying && !s.scene,code+' slept after release');
+      }
+      reset();cat.visible(false);s.lastInput-=300;cat.visible(true);cat.step(3);
+      check(!s.asleep && !s.lying,'hidden time counted as idle');
+      return snapshots;
+    });
+    console.table(naps);
     if(process.env.RESUME_REPORT)require('node:fs').writeFileSync(process.env.RESUME_REPORT,
-      JSON.stringify({hz:60,rows,edge},null,2)+'\n');
+      JSON.stringify({hz:60,rows,edge,naps},null,2)+'\n');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -53,7 +53,7 @@ struct Failure:Error {var message:String}
             // Pass a brief key through the host, never through the system
             // event queue. The first tap must survive a break reminder.
             _=try await pet.webView.evaluateJavaScript("cat.reset();cat.test('nag');1")
-            try await wait("(samplePet(),!!cat.state.nag && K.cat.lying.amount>.94)","resting on keyboard")
+            try await wait("(samplePet(),!!cat.state.nag && cat.state.lying?.at==='desk' && K.cat.lying.amount>.94)","resting behind keyboard")
             app.handleKey(kVK_ANSI_G,down:true)
             app.handleKey(kVK_ANSI_G,down:false)
             try await wait("(samplePet(),!cat.state.nag && !cat.state.lying && K.keyboard.resolve('KeyG').glow>.08)","wake and land G")

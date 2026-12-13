@@ -128,7 +128,11 @@ for(const fields of Object.values(PANELS)) {
     host.append(row);
   }
 }
-function applyPrefs(delta){Object.assign(care,delta);paintCare();send({prefs:delta});}
+function applyPrefs(delta){
+  Object.assign(care,delta);
+  if('coat' in delta || 'tune' in delta)initTune(care.tune,care.coat);
+  paintCare();send({prefs:delta});
+}
 function paintCare(){window.InkLocale?.set(care.language,care.systemLanguage);for(const [k,set] of Object.entries(controls))set(care[k]);window.refreshCareWindow?.();}
 window.initCare=({appVersion,...prefs})=>{
   if('coat' in prefs)prefs.coat=CatProfiles.availableCoat(prefs.coat);
@@ -136,7 +140,7 @@ window.initCare=({appVersion,...prefs})=>{
   care=prefs;
   document.getElementById('app-version').textContent=appVersion||'';
   document.getElementById('build-channel').hidden=Boolean(appVersion && !appVersion.includes('-'));
-  initTune(care.tune||{});paintCare();
+  initTune(care.tune,care.coat);paintCare();
 };
 function decodeProfile(data){
   if(data.type==='keycat-cat'&&data.version===1&&data.cat?.colors){

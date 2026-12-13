@@ -4,7 +4,7 @@ K.createPerformer = function (start) {
   const wall = Date.now(), before = -100;
   const pointer = {lastMouse:before,mouseReleased:false,mouseDown:false,cursor:null,cursorSeen:before,
     moves:[],mouseSpeed:0,curiousUntil:before};
-  const typing = {lastUserKey:before,lastKey:before,keysQuietSince:start,typingBeats:[],fastSince:null,
+  const typing = {lastUserKey:before,lastKey:before,lastKeyUp:before,keysQuietSince:start,typingBeats:[],fastSince:null,
     lastMash:before,mods:new Set(),backs:[],lastOops:before,clip:null,lastPaw:'R',strokes:[]};
   const mood = {petting:false,petUntil:0,petStart:-1,petCenterX:0,petX:0,petRefused:false,lastPetDown:before,
     rub:0,rubSide:1,rubLean:0,rubLift:0,purr:0,

@@ -3,6 +3,7 @@
 const send = payload => window.webkit?.messageHandlers?.settings?.postMessage(payload);
 const values = {...TUNING};
 (() => {
+  const defaults = {...TUNING};
   const metrics = TUNING_SCHEMA.flatMap(section => section.items);
   const fields = new Map(), buttons = new Map();
   const byId = id => document.getElementById(id);
@@ -20,17 +21,13 @@ const values = {...TUNING};
     b.type = 'button'; b.addEventListener('click', click);
     return b;
   }
-  function modified() {
-    return Object.fromEntries(metrics.filter(m => values[m.key] !== m.def).map(m => [m.key, values[m.key]]));
-  }
   function write(changes, preset) {
-    Object.assign(values, preset ? TUNING : {}, changes);
-    care.tune = modified();
-    redraw();
+    care.tune = preset ? {...changes} : {...care.tune, ...changes};
+    initTune(care.tune,care.coat);
     send(preset ? {preset:care.tune} : {tune:changes});
   }
   function selectPreset(changes) {
-    history = modified();
+    history = {...care.tune};
     undo.hidden = false;
     write(changes, true);
   }
@@ -40,7 +37,7 @@ const values = {...TUNING};
     return number + ' ' + metric.unit;
   }
   function control(section, metric) {
-    const {key, def} = metric, check = metric.type === 'toggle';
+    const {key} = metric, check = metric.type === 'toggle';
     const row = tag('div','row');
     row.dataset.group = section.group;
     const head = tag('div','head'), input = tag('input'), label = tag('label',null,metric.label);
@@ -49,7 +46,12 @@ const values = {...TUNING};
     input.type = check ? 'checkbox' : 'range';
     head.append(label);
     const output = tag('span','value');
-    const restore = command('恢复默认', 'one-reset', () => write({[key]:def}, false));
+    const restore = command('恢复默认', 'one-reset', () => {
+      // Remove the override so future coat changes follow that pet's default.
+      const next = {...care.tune};
+      delete next[key];
+      write(next, true);
+    });
     restore.title = '恢复「' + metric.label + '」的默认值';
     row.append(head);
     if (check) head.append(input);
@@ -57,30 +59,35 @@ const values = {...TUNING};
       Object.assign(input,{min:metric.min, max:metric.max, step:metric.step});
       head.append(output);
       row.append(input);
-      row.style.setProperty('--default-position', (100 * (def - metric.min) / (metric.max - metric.min)) + '%');
     }
     head.append(restore);
     if (metric.hint) row.append(tag('div','hint',metric.hint));
-    if (!check) row.append(tag('small','default-marker','默认 ' + labelValue(metric, def)));
+    const marker = tag('small','default-marker');
+    if (!check) row.append(marker);
     input.addEventListener(check ? 'change' : 'input', () => write({[key]:check ? input.checked : input.valueAsNumber}, false));
-    fields.set(key, () => {
-      const v = values[key];
+    fields.set(key, saved => {
+      const v = values[key], def = defaults[key];
       let active = !(section.switch && section.switch !== key && !values[section.switch]);
       if (key === 'nightAt') active &&= values.nightOn;
       if (key === 'slamOnlyFast') active &&= values.slamOn;
       row.classList.toggle('off', !active);
       input.disabled = !active;
-      restore.disabled = v === def;
+      restore.disabled = v === def && !(key === 'sprawlAfter' && key in saved);
       if (check) input.checked = v;
-      else { input.value = v; output.textContent = labelValue(metric, v); }
+      else {
+        input.value = v;
+        output.textContent = labelValue(metric, v);
+        marker.textContent = '默认 ' + labelValue(metric, def);
+        row.style.setProperty('--default-position', (100 * (def - metric.min) / (metric.max - metric.min)) + '%');
+      }
     });
     return row;
   }
-  function redraw() {
-    for (const update of fields.values()) update();
+  function redraw(saved = {}) {
+    for (const update of fields.values()) update(saved);
     let activePreset;
     for (const [preset, b] of buttons) {
-      const match = metrics.every(m => values[m.key] === (preset.values[m.key] ?? m.def));
+      const match = metrics.every(m => values[m.key] === (preset.values[m.key] ?? defaults[m.key]));
       b.classList.toggle('on', match);
       if (match) activePreset = preset;
     }
@@ -136,9 +143,10 @@ const values = {...TUNING};
     if (species) button.dataset.animal = species;
     mount.append(button);
   }
-  window.initTune = saved => {
-    Object.assign(values, TUNING, saved);
-    redraw();
+  window.initTune = (saved = {}, coat) => {
+    defaults.sprawlAfter = defaultSprawlAfter(coat);
+    Object.assign(values, defaults, saved);
+    redraw(saved);
   };
   redraw();
 })();

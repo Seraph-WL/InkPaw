@@ -3,7 +3,8 @@
 K.createRestTransition = function (state, springs, floorDurations) {
   const {cat, clamp} = K;
   function destination() {
-    if (state.nag || state.asleep && state.sleepPose === 'board') return 'board';
+    if (state.nag) return cat.art.id === 'inkpaw' ? 'desk' : 'board';
+    if (state.asleep && (state.sleepPose === 'board' || state.sprawling)) return 'board';
     if (cat.art.hasFloorPose && (state.asleep || state.scene?.floor)) return 'desk';
     return null;
   }

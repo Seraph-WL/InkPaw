@@ -18,6 +18,7 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
       if(m.catPreview)window.preview=m.catPreview;
     }}}};});
     await settings.addInitScript(()=>{window.webkit={messageHandlers:{settings:{postMessage(m){
+      if(m.tune||m.preset)window.tuningChange=m;
       if(m.export)window.exported=JSON.parse(m.export);
       if(m.careAction)(window.actions??=[]).push(m.careAction);
     }}}};});
@@ -46,6 +47,35 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     assert(await settings.locator('[data-field=through] input').isChecked());
     await settings.locator('[data-care=resetPosition]').click();
     await settings.locator('[data-tab=习性]').click();await settings.locator('[data-care=pomodoro]').click();
+    const sprawl=settings.locator('#habit-sprawlAfter');
+    const row=settings.locator('.row').filter({has:sprawl});
+    await settings.locator('.tune-group').filter({has:sprawl}).locator('summary').click();
+    const checkSprawl=async(value,def,canReset=false)=>{
+      assert.equal(await sprawl.inputValue(),String(value));
+      assert.equal(await row.locator('.default-marker').textContent(),'默认 '+def+' 分钟');
+      assert.equal(await row.locator('.one-reset').isEnabled(),canReset);
+    };
+    await checkSprawl(0,0);
+    await settings.evaluate(()=>applyPrefs({coat:'orange'}));
+    await checkSprawl(3,3);
+    await sprawl.fill('0');
+    assert.deepEqual(await settings.evaluate(()=>tuningChange),{tune:{sprawlAfter:0}});
+    await settings.evaluate(()=>applyPrefs({coat:'inkpaw'}));
+    await checkSprawl(0,0,true);
+    await sprawl.fill('3');
+    await settings.evaluate(()=>applyPrefs({coat:'orange'}));
+    await checkSprawl(3,3,true);
+    await row.locator('.one-reset').click();
+    assert.deepEqual(await settings.evaluate(()=>tuningChange),{preset:{}});
+    await settings.evaluate(()=>applyPrefs({coat:'inkpaw'}));
+    await checkSprawl(0,0);
+    await sprawl.fill('5');
+    await settings.locator('#reset').click();
+    await checkSprawl(0,0);
+    await settings.locator('#undo-preset').click();
+    await checkSprawl(5,0,true);
+    await row.locator('.one-reset').click();
+    await checkSprawl(0,0);
     await settings.locator('[data-tab=相册]').click();await settings.locator('[data-care=gif]').click();await settings.locator('[data-care=stats]').click();
     assert.deepEqual(await settings.evaluate(()=>actions),['resetPosition','pomodoro','gif','stats']);
     await settings.setViewportSize({width:420,height:360});

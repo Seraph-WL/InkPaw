@@ -10,18 +10,23 @@ K.createCompanionRhythm = function (state, options, hooks) {
   const {springs, badge} = hooks;
 
   function sleepAndTouch(t, dt) {
-    const idle = t - state.lastInput, wall = Date.now();
+    // Repeats are filtered by the host. Count idle time from release,
+    // without treating that release as a new gesture or typing beat.
+    const idle = hooks.working() ? 0 : t - Math.max(state.lastInput, state.lastKeyUp);
+    const wall = Date.now();
     const timeAway = clamp((wall-state.lastWall) / 1000, 0, 5);
     state.lastWall = wall;
     const free = !K.shopItems?.playing && !state.petting && !state.nag && !state.scene?.floor && state.scene?.kind !== 'push';
-    if (free && !state.asleep && idle > options.sleepAfter && !hooks.working()) {
+    if (free && !state.asleep && options.sleepAfter > 0 && idle > options.sleepAfter) {
       state.sleepPose = normalPoses[Math.floor(Math.random()*normalPoses.length)];
       state.asleep = true;
     }
     if (state.asleep) {
       life.add('napSec', timeAway);
-      const limit = preferences.sprawlAfter;
-      if (options.role !== 'mouse' && limit > 0 && idle-options.sleepAfter > 60*limit) state.sleepPose = 'board';
+      // Keep an explicit keyboard pose separate from the timer. Turning the
+      // timer off during a nap lets the cat settle back on the desk.
+      const limit = options.tune?.sprawlAfter ?? defaultSprawlAfter(K.cat.art.id);
+      state.sprawling = options.role !== 'mouse' && limit > 0 && idle-options.sleepAfter > 60*limit;
     }
     state.sleep = mix(state.sleep, Number(state.asleep), approach(state.asleep ? 1.2 : 6, dt));
     if (state.petting) {
