@@ -29,7 +29,9 @@ OUTLINE = np.array([26, 21, 22])
 PORTRAIT = np.asarray(Image.open(SOURCE).convert("RGBA"))
 ATLAS = Image.new("RGB", (1024, 1024), tuple(INK))
 TILES = {}
+DETAIL_START = 884
 LAYOUT = [4, 4, 0]
+DETAILS = [4, DETAIL_START, 0]
 OBJECTS = []
 MARKERS = []
 
@@ -56,23 +58,26 @@ def sample(x, y):
     return mix(near, far, y-b)
 
 
-def tile(key, width, height, painter):
-    x, y, row = LAYOUT
+def tile(key, width, height, painter, *, detail=False):
+    # Pack end caps, seam patches and whiskers in their own narrow rows.
+    layout = DETAILS if detail else LAYOUT
+    x, y, row = layout
     if x + width + 4 > ATLAS.width:
         x, y, row = 4, y+row+8, 0
-    if y+height+4 > ATLAS.height:
+    if y+height+4 > (ATLAS.height if detail else DETAIL_START-4):
         raise RuntimeError(f"Atlas overflow at {key}, {y+height}")
     xx, yy = np.meshgrid((np.arange(width)+.5)/width, (np.arange(height)+.5)/height)
     pixels = np.clip(painter(xx, yy), 0, 255).astype(np.uint8)
     img = Image.fromarray(np.pad(pixels, ((3,3),(3,3),(0,0)), mode="edge"))
     ATLAS.paste(img, (x-3, y-3))
     TILES[key] = (x, y, width, height)
-    LAYOUT[:] = [x+width+8, y, max(row,height)]
+    layout[:] = [x+width+8, y, max(row,height)]
 
 
 def uv(name, u, v):
     x,y,w,h = TILES[name]
-    return ((x+w*u)/ATLAS.width, 1-(y+h*v)/ATLAS.height)
+    # Address the centres of the outer texels, leaving the bleed for filtering.
+    return ((x+.5+(w-1.125)*u)/ATLAS.width, 1-(y+.5+(h-1.125)*v)/ATLAS.height)
 
 
 # Top to bottom: original image row, left/right silhouette, center depth, depth radius.
@@ -382,13 +387,18 @@ def weights(kind, y, angle):
         # Share the carpal turn across the last two forearm rings and the
         # base of the paw. A short blend folds the 869 ring into the toes
         # when the palm rests flat while the elbow is down beside the ribs.
-        return blend_weights(y,'ForeLower.'+s,'ForePaw.'+s,875,88)
+        edge = 871 - 6*math.cos(angle)
+        return blend_weights(y,'ForeLower.'+s,'ForePaw.'+s,edge,99)
     if kind.startswith('Haunch'):
         # The patella follows the thigh. The back of the thigh belongs to
         # the pelvis much longer, rather than folding the whole rump at once.
         front=(1+math.cos(angle))*.5
-        hip=1-float(smooth(615,890,y+128*front))
-        shank=float(smooth(770,962,y-18*front))
+        # The back bank follows the pelvis into a long reach. Bring in
+        # the shin nearer the hock so it cannot pull out a point above
+        # the flexed knee when the planted foot trails behind the hips.
+        rear=(1-front)**3
+        hip=1-float(smooth(615+134*rear,890+67*rear,y+128*front))
+        shank=float(smooth(770+59*rear,962,y-18*front))
         sock=float(smooth(848,958,y))*(.76+.22*front)
         # Share the loin's spine falloff where the upper thigh enters the
         # torso, so the cap stays under the coat when a hind foot lifts.
@@ -504,23 +514,29 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
         loop=list(range(sides))
         if rev:loop.reverse()
         faces.append(tuple(j*sides+k for k in loop))
-        # Map each end disk into its end-color strip instead of flattening
-        # all its UVs onto a single line at the edge of the atlas island.
-        end_v = (.75 if j == 0 else height-.75)/height
-        coords.append([uv(name,.5+.48*math.cos(TAU*k/sides),
-                          end_v+.65/height*math.sin(TAU*k/sides)) for k in loop])
+        # Give the closed end its own disk. Copy the adjacent coat colour
+        # around the rim without painting over the longitudinal unwrap.
+        cap = name + ('.end' if rev else '.start')
+        def paint_cap(u,v):
+            x,y,w,h = TILES[name]
+            strip = np.asarray(ATLAS)[y+(h-1 if rev else 0),x:x+w]
+            sector = np.arctan2(v-.5,u-.5)/TAU % 1
+            return strip[(sector*w).astype(int) % w]
+        tile(cap,20,20,paint_cap,detail=True)
+        coords.append([uv(cap,.5+.48*math.cos(TAU*k/sides),
+                          .5+.48*math.sin(TAU*k/sides)) for k in loop])
     if name.startswith('Foreleg'):
         # Unwrap the plantar rings onto a disk. The cylindrical coat UVs
         # compress the sole to one texel and split it at the back seam.
-        if 'Paw pads' not in TILES:
-            tile('Paw pads',72,72,paw_print)
+        sole = 'Paw pads.' + name[-1]
+        tile(sole,72,72,paw_print)
         radii = (.49,.42,.26,.16)  # 941, 961, 973 and the 975 end cap
         first = len(bands)-len(radii)
         def pad_uv(vertex):
             ring, sector = divmod(vertex,sides)
             angle = (sector/sides-.5)*TAU
             r = radii[ring-first]
-            return uv('Paw pads',.5+r*math.sin(angle),.5+r*math.cos(angle))
+            return uv(sole,.5+r*math.sin(angle),.5+r*math.cos(angle))
         for i,face in enumerate(faces):
             if min(face)>=first*sides:
                 coords[i]=[pad_uv(vertex) for vertex in face]
@@ -689,7 +705,7 @@ def loft(name,rows,width,height,sides):
                 back = max(0,-math.cos(q))
                 hock = float(smooth(778,949,y))
                 depth += np.interp(y,[843,910,962],[20,67,91])
-                depth -= np.interp(y,[843,910,962],[96,66,0])*back
+                depth -= np.interp(y,[843,910,962],[68,61,0])*back
                 depth -= 30*hock*max(0,math.cos(q))
                 lateral = max(0,outer*math.sin(q))
                 x -= outer*6*hock*lateral
@@ -779,8 +795,8 @@ THIGH_ARCS = [
     [(151,323),(231,304),(272,244),(292,164),(276,70),(229,6),(180,24)],
     [(155,343),(244,321),(289,255),(308,161),(292,61),(240,-15),(176,-30)],
     [(156,351),(251,326),(296,255),(313,157),(296,62),(239,-8),(174,-30)],
-    [(150,356),(248,332),(290,254),(307,151),(287,73),(234,11),(173,-8)],
-    [(143,364),(241,335),(275,254),(295,145),(276,79),(237,33),(182,11)],
+    [(150,351),(248,326),(290,254),(307,151),(287,73),(234,11),(173,-8)],
+    [(143,338),(241,319),(275,254),(295,145),(276,79),(237,33),(182,11)],
 ]
 
 
@@ -816,8 +832,7 @@ def skin_flank(torso, rows, holes, side, panel):
                 group = thigh.vertex_groups.get(name) or thigh.vertex_groups.new(name=name)
                 group.add([dest.index],w,'REPLACE')
 
-    # Close the crest and the underside with short fans. Their texture lives
-    # above the thigh island in previously unused atlas space.
+    # Close the crest and underside with two disjoint fans.
     crest = [trunk(start,k) for k in (1,2,3)] + [trunk(end,2)]
     edge = [arc(start+1,k) for k in range(9)] + [arc(end,k) for k in (8,9,10,11,0)]
     faces = [(0,4,5),(0,5,6),(0,6,1),(1,6,7),(1,7,8),(1,8,9),
@@ -825,7 +840,9 @@ def skin_flank(torso, rows, holes, side, panel):
     faces += [(3,i,i+1) for i in range(13,17)]
     atlas = [(0,.02),(.5,.02),(1,.02),(.5,.12)]
     atlas += [(k/8,.10) for k in range(9)] + [(k/4,.16) for k in range(5)]
-    uv_faces = [[uv(thigh.name,*atlas[k]) for k in face] for face in faces]
+    panel_uv = 'Flank.' + side
+    tile(panel_uv,44,24,lambda u,v:np.broadcast_to(FLANK_INK,(*u.shape,3)),detail=True)
+    uv_faces = [[uv(panel_uv,atlas[k][0],atlas[k][1]*6) for k in face] for face in faces]
     bridge = mesh_object('Flank.'+side,[v.co[:] for v in crest+edge],faces,uv_faces,
                          [skin(torso,v) for v in crest]+[skin(thigh,v) for v in edge])
     inside = range(7,11) if side=='R' else range(1,5)
@@ -959,6 +976,30 @@ def sew_limbs():
     bm.from_mesh(torso.data)
     bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=.000001)
     assert all(e.is_manifold for e in bm.edges), "Open limb seam"
+    # Relax only the welded loin and upper thigh. Keep the dorsal line,
+    # stifles and front of the chest fixed, including the axilla sockets.
+    panels = bm.faces.layers.int['coat_panel']
+    # Preserve the one-ring of the arm sockets so their exported custom
+    # normals still match the sleeve across the split.
+    fixed = {v for f in bm.faces if f[panels] in (1,2) for v in f.verts}
+    fixed |= {v for f in bm.faces if fixed.intersection(f.verts) for v in f.verts}
+    for _ in range(2):
+        changes = []
+        for v in bm.verts:
+            x,back,z = v.co
+            row = 976-SCALE*z
+            if not (492 < row < 713 and back > .12 and abs(x) > .13):
+                continue
+            ids = {face[panels] for face in v.link_faces}
+            if v in fixed or (not ids.intersection((3,4)) and back < .40):
+                continue
+            near = [e.other_vert(v).co for e in v.link_edges]
+            mean = sum(near[1:],near[0].copy())/len(near)
+            blend = (.38 if len(ids)>1 else .21)*math.exp(-((row-578)/106)**2)
+            mean.z = z
+            changes.append((v,v.co.lerp(mean,blend)))
+        for v,position in changes:
+            v.co = position
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
     bm.to_mesh(torso.data)
     bm.free()
@@ -1077,10 +1118,11 @@ def make_whiskers(side):
             # Mirroring reverses the winding of this strand.
             count = 1+3*(len(stroke)-1)
             faces[-count:] = [face[::-1] for face in faces[-count:]]
-    # Each short strand shares the cream swatch. Unwrap its sides and tip
-    # per face so tangents stay defined even on the narrowest triangles.
-    island = [uv('Whisker cream',u,v) for u,v in ((0,0),(1,0),(1,1),(0,1))]
-    return mesh_object('Whiskers.'+side, verts, faces, [island[:len(f)] for f in faces],
+    strand = 'Whiskers.'+side
+    tile(strand,8*len(faces),10,lambda u,v: np.broadcast_to(CREAM, (*u.shape,3)),detail=True)
+    islands = [[uv(strand,(i+u)/len(faces),v) for u,v in
+                ((.08,0),(.92,0),(.92,1),(.08,1))[:len(f)]] for i,f in enumerate(faces)]
+    return mesh_object(strand, verts, faces, islands,
                        [{'Head':1}]*len(verts))
 
 
@@ -1157,7 +1199,9 @@ def iris_mesh(side,box):
     # moving face and carry the same depth offsets through every eye shape.
     offset = 2.8 + 3*smooth(0,12,yy-yy.min())
     verts=[point(x,y,d) for x,y,d in zip(xx,yy,eye_surface(xx,yy,box)+offset)]
-    texcoords = [((x-x0)/(x1-x0),1-(y-y0)/(y1-y0)) for x,y in pixels]
+    patch = 'Iris.' + side
+    tile(patch,32,24,lambda u,v: np.broadcast_to((222,183,65), (*u.shape,3)),detail=True)
+    texcoords = [uv(patch,(x-x0)/(x1-x0),(y-y0)/(y1-y0)) for x,y in pixels]
     ob=mesh_object('Iris.'+side,verts,faces,[[texcoords[i] for i in f] for f in faces],
                    [{'Head':1}]*len(verts))
     ob.data.materials[0]=IRIS_MATERIAL
@@ -1448,7 +1492,6 @@ def build():
     eye_patch('Eye.R',(237,190,327,254))
     eye_patch('Eye.L',(382,190,473,254))
     mouth_mesh()
-    tile('Whisker cream', 4, 4, lambda u,v: np.broadcast_to(CREAM, (*u.shape,3)))
     for side in WHISKERS:
         make_whiskers(side)
     with TemporaryDirectory() as temp:

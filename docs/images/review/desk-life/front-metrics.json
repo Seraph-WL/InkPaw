@@ -1,0 +1,86 @@
+{
+  "resolution": [
+    768,
+    1024
+  ],
+  "alpha_threshold": 128,
+  "silhouette_iou": 0.9604,
+  "overlap_pixels": 451356,
+  "overlap_mean_delta_e76": 11.38,
+  "overlap_p95_delta_e76": 80.95,
+  "overlap_fraction_delta_e76_above_10": 0.22936,
+  "landmarks": {
+    "left eye": {
+      "source": {
+        "center": [
+          278.13,
+          228.99
+        ],
+        "area": 1502
+      },
+      "render": {
+        "center": [
+          277.94,
+          228.33
+        ],
+        "area": 1666
+      },
+      "offset_px": 0.69,
+      "color_area_ratio": 1.109
+    },
+    "right eye": {
+      "source": {
+        "center": [
+          431.64,
+          230.34
+        ],
+        "area": 1424
+      },
+      "render": {
+        "center": [
+          430.17,
+          229.64
+        ],
+        "area": 1619
+      },
+      "offset_px": 1.63,
+      "color_area_ratio": 1.137
+    },
+    "left inner ear": {
+      "source": {
+        "center": [
+          217.2,
+          92.84
+        ],
+        "area": 1501
+      },
+      "render": {
+        "center": [
+          217.18,
+          92.19
+        ],
+        "area": 1630
+      },
+      "offset_px": 0.65,
+      "color_area_ratio": 1.086
+    },
+    "right inner ear": {
+      "source": {
+        "center": [
+          496.11,
+          96.0
+        ],
+        "area": 1499
+      },
+      "render": {
+        "center": [
+          496.32,
+          95.61
+        ],
+        "area": 1569
+      },
+      "offset_px": 0.44,
+      "color_area_ratio": 1.047
+    }
+  }
+}
