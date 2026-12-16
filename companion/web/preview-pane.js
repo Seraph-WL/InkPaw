@@ -40,7 +40,10 @@
         last = stamp;
         // Keep the pose on time when rendering is slow. Limit catch-up after a
         // stall and advance the rig in short steps, with only one GPU draw.
-        const duration = Math.min(elapsedFrame,left>0 ? .6 : .15);
+        // On replay the previous pose may still be on screen. Show the
+        // beginning of the new motion even if the first RAF arrives late.
+        const starting = scriptedPose && elapsed < .22;
+        const duration = Math.min(elapsedFrame, starting ? .10 : left>0 ? .6 : .15);
         const steps = Math.ceil(duration/.075);
         const dt = duration/steps;
         for (let i=0; i<steps; i++) {

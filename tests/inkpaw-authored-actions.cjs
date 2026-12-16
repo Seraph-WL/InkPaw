@@ -32,6 +32,20 @@ const {chromium} = require('./chromium-file-scene.cjs');
     await settings.addInitScript(()=>window.webkit={messageHandlers:{settings:{
       postMessage:message=>{if(message.test)window.sendToPanel(message.test);}
     }}});
+    // Simulate a busy renderer on replay. A stalled first frame must still
+    // show the paw returning to the desk before the next rise.
+    await settings.addInitScript(()=>{
+      if(window===parent)return;
+      const raf=window.requestAnimationFrame.bind(window);
+      let yawns=0, resumeAt=0;
+      window.requestAnimationFrame=callback=>raf(function run(stamp){
+        if(stamp<resumeAt)return raf(run);
+        callback(stamp);
+      });
+      addEventListener('message',({data})=>{
+        if(data?.kind==='demo' && data.value==='yawn' && ++yawns===2)resumeAt=performance.now()+490;
+      });
+    });
     await settings.goto(pathToFileURL(path.join(web,'settings.html')).href);
     await settings.locator('[data-tab="习性"]').click();
     const child=await (await settings.locator('#scene-mount iframe').elementHandle()).contentFrame();
