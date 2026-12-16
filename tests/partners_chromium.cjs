@@ -26,7 +26,7 @@ const root = path.resolve(__dirname, '../companion/web');
     stun.send(reply, remote.port, remote.address);
   });
   await new Promise(resolve => stun.bind(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({headless:true, executablePath:process.env.CHROME_BIN || undefined});
+  const browser = await chromium.launch({headless:true, executablePath:process.env.CHROME_PATH || process.env.CHROME_BIN});
   try {
     async function room() {
       const context = await browser.newContext();
@@ -39,20 +39,21 @@ const root = path.resolve(__dirname, '../companion/web');
       const page = await context.newPage();
       await page.goto('http://127.0.0.1:' + web.address().port + '/settings.html');
       await page.waitForFunction(() => !!window.inkPartners);
-      await page.evaluate(port => {
-        document.getElementById('peer-ice-url').value = 'stun:127.0.0.1:' + port;
-        document.documentElement.lang = 'ja';
-      }, stun.address().port);
+      await page.locator('[data-tab="系统"]').click();
+      await page.locator('[data-field=language] select').selectOption('ja');
+      await page.locator('[data-segment="friends"]').click();
+      await page.locator('#peer-room details:has(#peer-ice-url) > summary').click();
+      await page.locator('#peer-ice-url').fill('stun:127.0.0.1:' + stun.address().port);
       await page.waitForFunction(() => document.querySelector('#peer-room h2').textContent === '友だちとつなぐ');
       return page;
     }
     const [a, b] = await Promise.all([room(), room()]);
-    const click = (p, id) => p.evaluate(id => document.getElementById(id).click(), id);
+    const click = (p, id) => p.locator('#' + id).click();
     const code = async p => {
       await p.waitForFunction(() => document.getElementById('peer-output').value.startsWith('inkpaw1.'), null, {timeout:20000});
       return p.locator('#peer-output').inputValue();
     };
-    const paste = (p, s) => p.evaluate(s => { document.getElementById('peer-input').value = s; }, s);
+    const paste = (p, s) => p.locator('#peer-input').fill(s);
     await click(a, 'peer-invite'); const offer = await code(a);
     const desc = JSON.parse(Buffer.from(offer.slice(8), 'base64').toString());
     assert.deepEqual(desc.sdp.match(/^m=[a-z]+/gm), ['m=application']);

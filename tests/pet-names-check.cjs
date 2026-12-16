@@ -1,5 +1,5 @@
 // Exercise the visible selectors, native bridge payloads and portable files across all UI languages.
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require('./chromium-file-scene.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const project=path.resolve(__dirname,'..'),web=path.join(project,'companion/web');
@@ -42,15 +42,20 @@ const expected={
       assert.match(nativeMac,new RegExp('\\("'+name+'",\\s*"'+id+'"\\)'));
       assert.match(nativeWin,new RegExp('\\("'+name+'",\\s*json!\\("'+id+'"\\)\\)'));
     }
+    const openAlbum=async()=>{
+      await settings.locator('[data-tab="相册"]').click();
+      const legacy=settings.locator('details:has(#export-cat):not([open]) > summary');
+      if(await legacy.isVisible())await legacy.click();
+    };
     for(const [i,lang] of languages.entries()){
       await settings.evaluate(language=>{initCare({language,coat:'inkpaw',coat2:'ragdoll',catCount:2,tune:{}});inkPreview.setOpen(false);},lang);
       for(const [id,labels] of Object.entries(expected)){
         await settings.locator('[data-tab="猫咪"]').click();
         const pet=settings.locator('[data-coat="'+id+'"]');
-        assert.equal(await pet.innerText(),labels[i]);await pet.click();
+        assert.equal(await pet.locator('strong').innerText(),labels[i]);await pet.click();
         assert.equal(await settings.locator('#active-name').innerText(),labels[i]);
         assert.equal(await settings.locator('[data-field=coat2] option[value="'+id+'"]').innerText(),labels[i]);
-        await settings.locator('[data-tab="相册"]').click();await settings.locator('#export-cat').click();
+        await openAlbum();await settings.locator('#export-cat').click();
         const name=await settings.evaluate(()=>requestName);assert.equal(name,labels[i]);
         const exported=await scene.evaluate(({id,name,lang})=>{cat.options({coat:id,language:lang});cat.exportCat(name);return single.cat;},{id,name,lang});
         assert.equal(exported.name,labels[i]);
@@ -82,7 +87,7 @@ const expected={
       });
       assert(layout,'full-body portrait fits the card at '+width);
     }
-    await settings.setViewportSize({width:1000,height:770});await settings.locator('[data-tab="相册"]').click();
+    await settings.setViewportSize({width:1000,height:770});await openAlbum();
     await scene.evaluate(()=>cat.options({coat:'deepseekChan',language:'ja'}));
     await scene.waitForFunction(()=>!K.cat.art?.pending);
     await scene.evaluate(()=>{cat.photo('sitting');cat.step(1.1);});
@@ -103,7 +108,7 @@ const expected={
     assert.deepEqual(await settings.evaluate(()=>[care.custom.definition.name,care.custom.definition.species,care.custom.definition.silhouette||null]),['小蓝','dog',null]);
     await speciesSelect.selectOption('whalegirl');
     assert.deepEqual(await settings.evaluate(()=>[care.custom.definition.name,care.custom.definition.species,care.custom.definition.silhouette]),['小蓝','whalegirl','deepseekChan']);
-    await settings.locator('[data-tab="相册"]').click();
+    await openAlbum();
     for(const customName of ['照片里的布偶','蓝鲸团子','英国可卡犬','小雨/晴']){
       const data={type:'keycat-cat',version:1,cat:{name:customName,colors:{fur:'#694d3b'},species:'cat'}};
       await settings.locator('#profileFile').setInputFiles({name:'pet.keycat.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
