@@ -146,8 +146,10 @@ function applyPrefs(delta){
   if('coat' in delta || 'tune' in delta)initTune(care.tune,care.coat);
   paintCare();send({prefs:delta});
 }
-function paintCare(){window.InkLocale?.set(care.language,care.systemLanguage);for(const [k,set] of Object.entries(controls))set(care[k]);window.refreshCareWindow?.();}
-window.initCare=({appVersion,...prefs})=>{
+function paintCare(){window.InkLocale?.set(care.language,care.systemLanguage);for(const [k,set] of Object.entries(controls))set(care[k]);window.refreshCareWindow?.();window.companionSettings?.refresh(care);}
+window.initCare=({appVersion,agentInfo,agentPath,...prefs})=>{
+  // Credentials stay out of preview messages and portable profiles.
+  window.companionSettings?.connection(agentInfo,agentPath);
   if('coat' in prefs)prefs.coat=CatProfiles.availableCoat(prefs.coat);
   if('coat2' in prefs)prefs.coat2=CatProfiles.availableCoat(prefs.coat2,'orange');
   care=prefs;

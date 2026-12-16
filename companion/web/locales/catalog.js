@@ -708,4 +708,30 @@ AI 伙伴|AI companion|AIパートナー|AI 夥伴|AI 친구
 正在读取…|Loading…|読み込み中…|正在讀取…|불러오는 중…
 再买一份|Buy another|もう1食購入|再買一份|한 끼 더 사기
 还差|Need|あと|還差|부족
+输入隐私|Input privacy|入力のプライバシー|輸入隱私|입력 개인정보 보호
+暂停或恢复|Pause or resume|一時停止・再開|暫停或恢復|일시 정지 또는 재개
+请使用托盘菜单|Use the tray menu|トレイメニューから操作|請使用系統匣選單|트레이 메뉴 이용
+识别到密码框时自动捂眼。部分网页或自定义输入框可能漏检，请在输入敏感内容前暂停监听。|Your pet covers its eyes in detected password fields. Some websites and custom fields may be missed. Pause before sensitive input.|パスワード欄を検出すると目を隠します。検出できない欄もあるので、重要な入力の前は一時停止してください。|偵測到密碼欄時自動遮眼。部分網頁或自訂欄位可能漏判，輸入敏感資料前請暫停監聽。|비밀번호 입력란을 감지하면 눈을 가려요. 일부 사이트나 맞춤 입력란은 감지되지 않으니 중요한 입력 전에는 일시 정지하세요.
+只传左右区域和节拍，不显示具体按键。|Only side and rhythm are shared. Key names stay hidden.|左右とリズムのみを伝え、キー名は表示しません。|僅傳送左右區域和節拍，不顯示實際按鍵。|좌우 영역과 리듬만 전달하고 키 이름은 숨겨요.
+按实际键位落爪。可在桌面工坊隐藏键名。|Paws follow actual keys. Hide key labels in the desk studio.|実際のキーを押します。デスク工房でキー名を隠せます。|依實際鍵位落爪，可在桌面工坊隱藏鍵名。|실제 키를 따라 눌러요. 책상 공방에서 키 이름을 숨길 수 있어요.
+已停止键鼠监听，伙伴安静休息。|Keyboard and mouse input paused. Your companion is resting.|キーとマウスの監視を停止して休憩中です。|已停止鍵鼠監聽，夥伴安靜休息。|키보드와 마우스 입력 감지를 멈추고 쉬고 있어요.
+一句话目标|Focus goal|今回の目標|一句話目標|한 줄 목표
+修完登录页样式|Finish the login page|ログイン画面を仕上げる|完成登入頁面樣式|로그인 화면 마무리하기
+听歌陪伴|Music companion|音楽のおとも|聽歌陪伴|음악 친구
+跟着音乐打拍子|Move to music|音楽に合わせて動く|跟著音樂打拍子|음악에 맞춰 움직이기
+佩戴复古耳机|Retro headphones|レトロなヘッドホン|佩戴復古耳機|레트로 헤드폰 착용
+切歌时显示曲名|Show track changes|曲の切り替え時に曲名を表示|切歌時顯示曲名|곡이 바뀌면 제목 표시
+仅读取播放器状态，不使用麦克风。节拍由动画生成，部分播放器可能不发送播放通知。|Uses player updates, never the microphone. Beats are animated. Some players do not send updates.|マイクは使わず、再生通知に合わせて動きます。リズムは演出です。通知非対応のプレーヤーもあります。|僅讀取播放器狀態，不使用麥克風。節拍由動畫產生，部分播放器可能不發送播放通知。|마이크 없이 재생 알림만 읽어요. 박자는 애니메이션이며 알림을 보내지 않는 플레이어도 있어요.
+编程伴侣|Coding companion|開発パートナー|程式夥伴|코딩 친구
+接收本机编程状态|Receive local coding status|この端末の開発状況を受信|接收本機程式開發狀態|로컬 코딩 상태 받기
+只接受带令牌的本机请求。模拟敲键不计入统计。关闭后令牌失效。|Only local requests with a token are accepted. Simulated keys do not count. Turning this off revokes the token.|トークン付きのローカル要求だけを受け付けます。模擬入力は集計されません。オフにするとトークンは失効します。|只接受帶權杖的本機請求。模擬敲鍵不計入統計。關閉後權杖失效。|토큰이 있는 로컬 요청만 받아요. 가상 입력은 집계하지 않으며 끄면 토큰이 만료돼요.
+本地脚本路径|Local script path|スクリプトのパス|本機指令碼路徑|로컬 스크립트 경로
+需要 Node.js。配置含私人令牌，请仅粘贴到个人配置文件。|Requires Node.js. Paste only into personal config files. Includes a private token.|Node.js が必要です。秘密トークンを含むため、個人用設定だけに貼り付けてください。|需要 Node.js。設定含私人權杖，請僅貼到個人設定檔。|Node.js가 필요해요. 개인 토큰이 포함되어 있으니 개인 설정 파일에만 붙여 넣으세요.
+可选对话接口|Optional chat provider|チャット連携（任意）|選用對話介面|선택 사항 · 대화 서비스
+请填写本地脚本的绝对路径。|Enter the local script’s absolute path.|スクリプトの絶対パスを入力してください。|請填寫本機指令碼的絕對路徑。|로컬 스크립트 절대 경로를 입력하세요.
+复制失败，请检查剪贴板权限。|Check clipboard permissions and try again.|クリップボードの権限をご確認ください。|複製失敗，請檢查剪貼簿權限。|클립보드 권한을 확인하세요.
+复制 Hook|Copy hook|Hook をコピー|複製 Hook|Hook 복사
+复制 MCP|Copy MCP|MCP をコピー|複製 MCP|MCP 복사
+未能启动本机连接，请重试。|Local connection failed. Try again.|接続できません。再試行してください。|無法啟動本機連線，請重試。|로컬 연결에 실패했어요. 다시 시도하세요.
+已复制|Copied|コピー済み|已複製|복사됨
 `;

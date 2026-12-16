@@ -26,6 +26,7 @@ const {chromium}=require('./chromium-file-scene.cjs');
       });
     };
     const locked=await page.evaluate(()=>{
+      cat.state.hit='pet';
       cat.key('KeyD',true);cat.step(.1);
       const before=cat.inspect().hints.length;
       const cap=K.keyboard.resolve('KeyD'),lit=cap.glow;
@@ -39,8 +40,9 @@ const {chromium}=require('./chromium-file-scene.cjs');
       cat.step(.55);
       const eye=point('Mark.Eyes').project(K.camera);
       const pads=['L','R'].map(side=>point('ToeContact.'+side).project(K.camera).sub(eye).toArray());
-      return {before,immediate,lit,remaining,count,after:totals(),pads,view:cat.inspect()};
+      return {before,immediate,lit,remaining,hit:cat.state.hit,count,after:totals(),pads,view:cat.inspect()};
     });
+    assert.equal(locked.hit,'none','forget the host hit target when secure input takes over');
     assert(locked.before>0);assert.equal(locked.immediate,0);assert.deepEqual(locked.count,locked.after);
     assert(locked.lit>.5);assert.deepEqual(locked.remaining,[0,0,0]);
     assert.equal(locked.view.speech,'我没看哦');assert.equal(locked.view.links.phones,false);

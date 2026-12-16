@@ -371,7 +371,8 @@
       const t=now();
       if(!ambient){
         api.releaseInputs();discardHints();transient.reset();stopTurn();
-        Object.assign(S,{cursor:null,lastMouse:-100,mouseInterrupted:true,moves:[],strokes:[],backs:[],cross:false,annoy:0,
+        // The native host clears its hit target here, even when the pointer stays put.
+        Object.assign(S,{cursor:null,hit:"none",lastMouse:-100,mouseInterrupted:true,moves:[],strokes:[],backs:[],cross:false,annoy:0,
           boardSlam:null,nag:null,yawn:null,yawnAt:0,act:null,rub:0,purr:0});
         if(bubble)clearSpeech();
         cancelServing();K.shopItems?.clearUse();endPlay();encounters.reset();

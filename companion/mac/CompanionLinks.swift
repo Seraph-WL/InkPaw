@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import CoreAudio
 
 // Only the registered shortcut stays active while the input tap is detached.
 @MainActor
@@ -14,13 +15,18 @@ final class CompanionLinks {
     private var activePlayer: String?
     private var title = ""
     private var nextCheck = 0.0
+    private var quietChecks = 0
+    private var observedPlayers = Set<String>()
     private let players = [
         "com.apple.Music.playerInfo": "com.apple.Music",
         "com.spotify.client.PlaybackStateChanged": "com.spotify.client",
         "com.netease.163music": "com.netease.163music",
         "com.netease.163music.playerInfo": "com.netease.163music"
     ]
-    init(_ host: AppDelegate) { self.host = host }
+    init(_ host: AppDelegate) {
+        self.host = host
+        if let saved = host.defaults.string(forKey:"inputMode"), ["exact","paused"].contains(saved) { mode = saved }
+    }
     var paused: Bool { mode == "paused" }
     var blocked: Bool { paused || secure }
     var shortcut: Bool { hotKey != nil }
@@ -116,11 +122,44 @@ final class CompanionLinks {
     }
     func poll(_ now: Double) {
         checkSecure()
-        guard now >= nextCheck, let player = activePlayer else { return }
+        guard now >= nextCheck, !observers.isEmpty else { return }
         nextCheck = now + 2
-        if NSRunningApplication.runningApplications(withBundleIdentifier:player).isEmpty {
+        if let player = activePlayer {
+            let apps = NSRunningApplication.runningApplications(withBundleIdentifier:player)
+            if !apps.isEmpty {
+                if #available(macOS 14.2, *), apps.allSatisfy({ Self.outputActive($0) == false }) {
+                    quietChecks += 1
+                    if quietChecks < 2 { return }
+                } else { quietChecks = 0; return }
+            }
             activePlayer = nil; title = ""; sendMusic()
         }
+        // If enabled mid-song, a player may not post a notification until
+        // the next track. An explicit pause always wins over its open stream.
+        if #available(macOS 14.2, *) {
+            for player in Set(players.values).subtracting(observedPlayers) {
+                let apps = NSRunningApplication.runningApplications(withBundleIdentifier:player)
+                if apps.contains(where:{ Self.outputActive($0) == true }) {
+                    activePlayer = player; quietChecks = 0; sendMusic(); break
+                }
+            }
+        }
+    }
+    // Read a Boolean for known music applications only. No tap or audio buffers.
+    @available(macOS 14.2, *)
+    private static func outputActive(_ app:NSRunningApplication) -> Bool? {
+        var pid = app.processIdentifier
+        var address = AudioObjectPropertyAddress(mSelector:kAudioHardwarePropertyTranslatePIDToProcessObject,
+            mScope:kAudioObjectPropertyScopeGlobal,mElement:kAudioObjectPropertyElementMain)
+        var process = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
+            UInt32(MemoryLayout<pid_t>.size), &pid, &size, &process) == noErr,
+            process != kAudioObjectUnknown else { return nil }
+        var active: UInt32 = 0
+        address.mSelector = kAudioProcessPropertyIsRunningOutput
+        guard AudioObjectGetPropertyData(process,&address,0,nil,&size,&active) == noErr else { return nil }
+        return active != 0
     }
     private func watchMusic() {
         for (name,player) in players {
@@ -131,6 +170,8 @@ final class CompanionLinks {
                 let track = (info["Name"] ?? info["title"]) as? String ?? ""
                 MainActor.assumeIsolated {
                     guard let self, !self.observers.isEmpty else { return }
+                    self.observedPlayers.insert(player)
+                    self.quietChecks = 0
                     if status.lowercased() == "playing" {
                         self.activePlayer = player
                         self.title = self.host.defaults.object(forKey:"musicTitles") as? Bool == false ? "" : String(track.prefix(120))
@@ -146,6 +187,7 @@ final class CompanionLinks {
     private func stopMusic() {
         observers.forEach { DistributedNotificationCenter.default().removeObserver($0) }
         observers.removeAll()
+        observedPlayers.removeAll()
         activePlayer = nil; title = ""
     }
     func sendMusic(to pet: CatPanel? = nil) {

@@ -23,6 +23,9 @@ final class Receiver:NSView {
     let suite="local.inkpaw.check."+UUID().uuidString
     let defaults=UserDefaults(suiteName:suite)!
     defer{defaults.removePersistentDomain(forName:suite)}
+    try check(AppDelegate(defaults:defaults).links.mode == "rhythm" &&
+        DesktopInput.region("KeyA") == "KeyF" && DesktopInput.region("KeyP") == "KeyJ", "private rhythm defaults")
+    defaults.set("exact",forKey:"inputMode")
     let app=AppDelegate(defaults:defaults)
     app.statusReports=false;app.cats=[CatPanel(app:app,index:0)]
     app.applyScale(1,keepOrigin:false)
@@ -48,7 +51,7 @@ final class Receiver:NSView {
     var boot:Bool?=false
     for _ in 0..<70 {
         boot=(try? await js(main.webView,"typeof window.cat?.key === 'function'")) as? Bool
-        if boot==true{break}
+        if boot==true && main.pageReady{break}
         try await Task.sleep(nanoseconds:200_000_000)
     }
     if boot != true{print("Native scene diagnostics",try await js(main.webView,"[document.readyState,typeof THREE,typeof K,typeof K?.cat,typeof K?.sound,location.pathname].join(' | ')") ?? "")}
@@ -175,6 +178,30 @@ final class Receiver:NSView {
     try await Task.sleep(nanoseconds:250_000_000)
     try check(app.statusPaw == .online, "wake event restores the solid paw")
     app.handleKey(0,down:false)
+    _ = try await js(settings,"applyPrefs({agentEnabled:true,focusGoal:'Review',musicEnabled:true});1")
+    try await Task.sleep(nanoseconds:400_000_000)
+    guard let local = app.links.server, let endpoint = URL(string:"http://127.0.0.1:\(local.port)/agent/status") else {
+        throw CheckError.failed("Agent did not start")
+    }
+    try check(app.options(for:main)["agentInfo"] == nil && defaults.string(forKey:"focusGoal") == "Review","private settings stay separate")
+    var update = URLRequest(url:endpoint)
+    update.httpMethod="POST"
+    update.setValue("application/json",forHTTPHeaderField:"Content-Type")
+    update.setValue("Bearer "+local.token,forHTTPHeaderField:"Authorization")
+    update.httpBody=Data(#"{"state":"coding"}"#.utf8)
+    // Observe delivery at the public bridge. Production pages have no dev inspector.
+    _ = try await js(main.webView,"window.realAgent=cat.setAgent;cat.setAgent=data=>{window.agentEvent=data.state;return window.realAgent(data)};1")
+    let before = try await js(main.webView,"K.life.today().keys") as? Int
+    let response = try await URLSession.shared.data(for:update)
+    try await Task.sleep(nanoseconds:800_000_000)
+    let code = try await js(main.webView,"window.agentEvent") as? String
+    let after = try await js(main.webView,"K.life.today().keys") as? Int
+    try check((response.1 as? HTTPURLResponse)?.statusCode == 200 && code=="coding" && before != nil && before==after, "authenticated status reached WKWebView without counting simulated keys")
+    _ = try await js(settings,"applyPrefs({inputMode:'paused',agentEnabled:false,musicEnabled:false});1")
+    try await Task.sleep(nanoseconds:350_000_000)
+    app.handleKey(0,down:true)
+    let blocked = try await js(main.webView,"!K.keyboard.resolve('KeyA').down") as? Bool
+    try check(blocked == true && app.links.paused && main.panel.ignoresMouseEvents && app.links.server == nil && defaults.string(forKey:"agentToken")==nil,"pause stops input, releases window, disconnect revokes token")
     app.settings.window?.orderOut(nil);main.panel.orderOut(nil)
 }
 
