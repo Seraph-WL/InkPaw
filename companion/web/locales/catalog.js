@@ -616,7 +616,7 @@ OBS 直播源|OBS source|OBS配信ソース|OBS 直播源|OBS 방송 소스
 好友联机|Join a friend|友だちとつなぐ|好友連線|친구와 연결
 AI 伙伴|AI companion|AIパートナー|AI 夥伴|AI 친구
 搜索功能或物品…|Search features or items…|機能やアイテムを検索…|搜尋功能或物品…|기능이나 아이템 검색…
-暖纸桌垫|Warm paper mat|温かみのある紙|暖紙桌墊|따스한 종이 매트
+跟随系统外观|Match system appearance|システムの外観に合わせる|跟隨系統外觀|시스템 테마 사용
 浅色壁纸|Light wallpaper|明るい壁紙|淺色桌布|밝은 배경
 深色壁纸|Dark wallpaper|暗い壁紙|深色桌布|어두운 배경
 挑选或微调桌边陪你打字的小伙伴|Choose a typing companion and fine-tune their look.|一緒にタイピングする仲間を選んで、見た目を調整しましょう。|挑選或微調桌邊陪你打字的小夥伴|함께 타이핑할 친구를 고르고 외모를 꾸며 보세요.

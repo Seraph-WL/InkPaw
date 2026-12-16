@@ -132,10 +132,10 @@ function setDioState(st, btn) {
 
 /* Section 3: Theater */
 const STORY_VIS = [
-  { action: 'typing', img: ASSETS.typing, bg: 'radial-gradient(circle at 50% 42%, #FFF9EC 0%, #EFE2C7 100%)' },
-  { action: 'turn', img: ASSETS.turn,   bg: 'radial-gradient(circle at 50% 42%, #EEF6F1 0%, #D4E4DA 100%)' },
-  { action: 'pet', img: ASSETS.pet,    bg: 'radial-gradient(circle at 50% 42%, #FFF3EE 0%, #F2D2CC 100%)' },
-  { action: 'yawn', img: ASSETS.yawn, bg: 'radial-gradient(circle at 50% 42%, #F5EFE6 0%, #E3D6C3 100%)' }
+  { action: 'typing', img: ASSETS.typing },
+  { action: 'turn', img: ASSETS.turn },
+  { action: 'pet', img: ASSETS.pet },
+  { action: 'yawn', img: ASSETS.yawn }
 ];
 function renderStoryText() {
   const [t, n] = DICT[curLang].stories[curStory];
@@ -152,7 +152,6 @@ function pickStory(i, btn) {
   theater.demo(STORY_VIS[i].action);
   document.querySelectorAll('.story-item').forEach(b => b.classList.toggle('on', b === btn));
   document.getElementById('theater-img').src = STORY_VIS[i].img;
-  screen.style.background = STORY_VIS[i].bg;
   renderStoryText();
 }
 

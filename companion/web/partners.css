@@ -1,6 +1,7 @@
 .ink-partners .form-list { display:grid; gap:10px; padding:14px; }
 .ink-partners .partner-field { display:grid; gap:5px; min-width:0; font-size:.88rem; }
-.ink-partners .partner-field input,.ink-partners textarea { box-sizing:border-box; width:100%; min-width:0; padding:7px 9px; font:inherit; color:inherit; border:1px solid var(--strong-line); border-radius:8px; background:var(--bg); }
+.ink-partners .partner-field input,.ink-partners textarea { box-sizing:border-box; width:100%; min-width:0; padding:7px 9px; font:inherit; color:inherit; border:1.5px solid var(--line); border-radius:8px; background:var(--card-soft); }
+.ink-partners .partner-field :is(input,textarea):focus { border-color:var(--accent); outline:2px solid var(--brass); }
 .ink-partners textarea { min-height:52px; resize:vertical; }
 .ink-partners .partner-buttons { display:flex; flex-wrap:wrap; gap:7px; }
 .ink-partners details .partner-field { margin-top:7px; }
