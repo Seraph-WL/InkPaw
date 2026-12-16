@@ -57,9 +57,9 @@ const DICT = {
     "s2h": "顺手摸一把，马上就呼噜",
     "s2tag": "直接互动",
     "s2p": "在桌宠脑门轻轻一划，它会眯起眼睛泛起红晕、发出轻呼噜；想安静做事时一键穿透，按住修饰键随时能把它拎去新角落。",
-    "s3h": "你喝茶，它也喝一口",
-    "s3tag": "桌边小事",
-    "s3p": "桌角的杯子有了用处。墨爪把头低到杯沿，小口喝水，再抬起头来陪你。",
+    "s3h": "困了，打个哈欠",
+    "s3tag": "犯困时刻",
+    "s3p": "墨爪眯起眼睛，抬起一只爪子，仰头打了个长长的哈欠。",
     "stories": [
       [
         "你敲键，它跟着伸爪拍下",
@@ -74,8 +74,8 @@ const DICT = {
         "眼睛、耳朵与红晕同步回应"
       ],
       [
-        "你喝茶，它也喝一口",
-        "桌边小事"
+        "抬起小爪，打个大哈欠",
+        "眯眼、仰头，爪子停在嘴边"
       ]
     ],
     "dkKicker": "成套手绘案头主题",
@@ -219,9 +219,9 @@ const DICT = {
     "s2h": "順手摸一把，馬上就呼嚕",
     "s2tag": "直接互動",
     "s2p": "在桌寵額頭輕輕一滑，牠會瞇起眼睛泛起紅暈、發出輕呼嚕；想專心做事時一鍵穿透，按住修飾鍵隨時能把牠拎去新角落。",
-    "s3h": "你喝茶，牠也喝一口",
-    "s3tag": "桌邊小事",
-    "s3p": "桌角的杯子有了用處。墨爪把頭低到杯沿，小口喝水，再抬起頭來陪你。",
+    "s3h": "睏了，打個哈欠",
+    "s3tag": "想睡了",
+    "s3p": "墨爪瞇起眼睛，抬起一隻爪子，仰頭打了個長長的哈欠。",
     "stories": [
       [
         "你敲鍵，牠跟著伸爪拍下",
@@ -236,8 +236,8 @@ const DICT = {
         "眼睛、耳朵與紅暈同步回應"
       ],
       [
-        "你喝茶，牠也喝一口",
-        "桌邊小事"
+        "抬起小爪，打個大哈欠",
+        "瞇眼、仰頭，爪子停在嘴邊"
       ]
     ],
     "dkKicker": "成套手繪案頭主題",
@@ -381,9 +381,9 @@ const DICT = {
     "s2h": "One quick pet, instant purr",
     "s2tag": "Tactile",
     "s2p": "Stroke its forehead to see squinting eyes and rosy cheeks. Toggle click-through anytime, or hold Option/Alt to move it to a new corner.",
-    "s3h": "A little tea break",
-    "s3tag": "Tea time",
-    "s3p": "InkPaw leans over the cup, takes a few sips and looks up at you again.",
+    "s3h": "One big yawn",
+    "s3tag": "Getting sleepy",
+    "s3p": "InkPaw squints, lifts a paw and tips its head back for a long, slow yawn.",
     "stories": [
       [
         "Every keystroke gets a lively paw tap",
@@ -398,8 +398,8 @@ const DICT = {
         "Eyes, ears, and blush react together"
       ],
       [
-        "A little tea break",
-        "Tea time"
+        "A little paw, a big yawn",
+        "Eyes shut, chin up, paw by the mouth"
       ]
     ],
     "dkKicker": "Hand-Painted Desk Sets",
@@ -543,9 +543,9 @@ const DICT = {
     "s2h": "ひとなででご機嫌ゴロゴロ",
     "s2tag": "直接ふれあい",
     "s2p": "おでこをなでると目を細めてほっぺが赤くなります。透過モード中でも修飾キーを押しながら好きな隅へ移動できます。",
-    "s3h": "一緒にひと休み",
-    "s3tag": "お茶の時間",
-    "s3p": "カップの縁に顔を寄せて少しずつ飲み、また顔を上げてくれます。",
+    "s3h": "ふわっと大あくび",
+    "s3tag": "うとうと",
+    "s3p": "目を細めて片方の前足を上げ、上を向いて大きなあくびをします。",
     "stories": [
       [
         "キーに合わせて前足が軽やかに反応",
@@ -560,8 +560,8 @@ const DICT = {
         "目・耳・ほっぺが連動"
       ],
       [
-        "一緒にひと休み",
-        "お茶の時間"
+        "小さな前足を上げて、大あくび",
+        "目を閉じて、前足を口元に"
       ]
     ],
     "dkKicker": "オリジナル手描きデスク",
@@ -705,9 +705,9 @@ const DICT = {
     "s2h": "한 번 쓰다듬으면 바로 골골송",
     "s2tag": "직접 교감",
     "s2p": "이마를 살짝 쓸어주면 눈을 가늘게 뜨고 볼이 발그레해집니다. 클릭 투과 상태에서도 보조 키를 누른 채 원하는 구석으로 옮길 수 있어요.",
-    "s3h": "함께하는 티타임",
-    "s3tag": "차 한 잔",
-    "s3p": "컵에 고개를 숙여 물을 조금씩 마시고 다시 당신을 바라봐요.",
+    "s3h": "하품이 나와요",
+    "s3tag": "졸린 순간",
+    "s3p": "눈을 가늘게 뜨고 앞발 하나를 올리더니 고개를 젖혀 길게 하품해요.",
     "stories": [
       [
         "키를 누를 때마다 앞발이 경쾌하게 반응해요",
@@ -722,8 +722,8 @@ const DICT = {
         "눈·귀·볼터치가 함께 반응"
       ],
       [
-        "함께하는 티타임",
-        "차 한 잔"
+        "작은 앞발을 들고 크게 하품해요",
+        "눈을 감고 입가에 앞발을 살짝 올려요"
       ]
     ],
     "dkKicker": "오리지널 손그림 데스크",

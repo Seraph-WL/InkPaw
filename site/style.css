@@ -601,7 +601,7 @@ footer {
   .dio-c1 { display: none; }
 }
 
-html { scroll-padding-top: 84px; }
+section[id], #install, #theater-bg { scroll-margin-top: 76px; }
 .play-card { cursor: pointer; }
 .webgl-live .live-frame { opacity: 1; }
 .webgl-live > img, .webgl-live .fallback-pet { opacity: 0; }

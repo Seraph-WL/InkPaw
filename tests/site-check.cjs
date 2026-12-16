@@ -106,10 +106,16 @@ async function run() {
       await page.click('[data-t=dioWork]');
       await scroll('#diorama');
       await snap('desktop');
-      await scroll('.theater');
+      if(width===390) await page.click('#menu-btn');
+      await page.click('#nav a[href="#theater"]');
       await page.waitForSelector('#theater-bg.webgl-live');
       for(const story of await page.locator('.story-item').all()) await story.click();
-      await page.waitForTimeout(800);
+      const storyFrame = await (await page.locator('#story-frame').elementHandle()).contentFrame();
+      await storyFrame.waitForFunction(()=>{
+        const mouth=K.cat.art.mesh.getObjectByName('Mouth');
+        return mouth.morphTargetInfluences[mouth.morphTargetDictionary.Open]>.68;
+      });
+      assert((await page.locator('#theater-bg').boundingBox()).y>=75,'theater hidden by sticky navigation');
       await snap('story');
       await scroll('#desk-preview');
       await page.waitForSelector('#desk-preview.webgl-live');
@@ -144,6 +150,17 @@ async function run() {
       await snap('market');
       await scroll('.install-grid');
       await snap('install');
+      for (const link of await page.locator('#nav a[href^="#"]').all()) {
+        if (!await link.isVisible()) await page.click('#menu-btn');
+        const anchor=await link.getAttribute('href');
+        await link.click();
+        const {top,header,bottom}=await page.evaluate(selector=>({
+          top:document.querySelector(selector).getBoundingClientRect().top,
+          header:document.querySelector('header').getBoundingClientRect().bottom,
+          bottom:document.documentElement.scrollHeight-scrollY-innerHeight
+        }),anchor);
+        assert(top>=header && (Math.abs(top-76)<1 || bottom<1),anchor+' landed at '+top);
+      }
       console.log(width,'passed');
       await page.close();
     }
@@ -154,6 +171,8 @@ async function run() {
     assert.equal(await fallback.locator('#live-frame').getAttribute('src'),null);
     await fallback.click('[data-act=turn]');
     assert.match(await fallback.locator('#hero-pet-img').getAttribute('src'),/pose-turn/);
+    await fallback.locator('.story-item').last().click();
+    assert.equal(await fallback.locator('#theater-img').getAttribute('src'),'assets/pose-yawn.png');
     await fallback.close();
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }

@@ -4,6 +4,7 @@ const ASSETS = {
   pet: 'assets/pose-pet.png',
   curious: 'assets/pose-curious.png',
   turn: 'assets/pose-turn.png',
+  yawn: 'assets/pose-yawn.png',
   radio: 'assets/pose-radio.png',
   vinyl: 'assets/pose-vinyl.png',
   sleeper: 'assets/pose-sleeper.png',
@@ -131,10 +132,10 @@ function setDioState(st, btn) {
 
 /* Section 3: Theater */
 const STORY_VIS = [
-  { img: ASSETS.typing, bg: 'radial-gradient(circle at 50% 42%, #FFF9EC 0%, #EFE2C7 100%)' },
-  { img: ASSETS.turn,   bg: 'radial-gradient(circle at 50% 42%, #EEF6F1 0%, #D4E4DA 100%)' },
-  { img: ASSETS.pet,    bg: 'radial-gradient(circle at 50% 42%, #FFF3EE 0%, #F2D2CC 100%)' },
-  { img: ASSETS.vinyl,  bg: 'radial-gradient(circle at 50% 42%, #F5EFE6 0%, #E3D6C3 100%)' }
+  { action: 'typing', img: ASSETS.typing, bg: 'radial-gradient(circle at 50% 42%, #FFF9EC 0%, #EFE2C7 100%)' },
+  { action: 'turn', img: ASSETS.turn,   bg: 'radial-gradient(circle at 50% 42%, #EEF6F1 0%, #D4E4DA 100%)' },
+  { action: 'pet', img: ASSETS.pet,    bg: 'radial-gradient(circle at 50% 42%, #FFF3EE 0%, #F2D2CC 100%)' },
+  { action: 'yawn', img: ASSETS.yawn, bg: 'radial-gradient(circle at 50% 42%, #F5EFE6 0%, #E3D6C3 100%)' }
 ];
 function renderStoryText() {
   const [t, n] = DICT[curLang].stories[curStory];
@@ -143,10 +144,15 @@ function renderStoryText() {
 }
 function pickStory(i, btn) {
   curStory = i;
-  theater.demo(storyAction());
+  // On a stacked layout the last button can sit a screen below the cat.
+  const screen = document.getElementById('theater-bg');
+  if (matchMedia('(max-width: 960px)').matches && screen.getBoundingClientRect().top < 76) {
+    screen.scrollIntoView({block:'start', behavior:'instant'});
+  }
+  theater.demo(STORY_VIS[i].action);
   document.querySelectorAll('.story-item').forEach(b => b.classList.toggle('on', b === btn));
   document.getElementById('theater-img').src = STORY_VIS[i].img;
-  document.getElementById('theater-bg').style.background = STORY_VIS[i].bg;
+  screen.style.background = STORY_VIS[i].bg;
   renderStoryText();
 }
 
@@ -245,9 +251,8 @@ const supports3D = (() => {
   gl?.getExtension('WEBGL_lose_context')?.loseContext();
   return !!gl;
 })();
-const storyAction = () => ['typing','turn','pet','drink'][curStory];
 const hero = stage('live-frame','classic');
-const theater = stage('story-frame','classic',matchMedia('(prefers-reduced-motion: reduce)').matches ? null : storyAction());
+const theater = stage('story-frame','classic',matchMedia('(prefers-reduced-motion: reduce)').matches ? null : STORY_VIS[curStory].action);
 const studio = stage('desk-frame',curDeskKit);
 
 let pointerFrame = 0;
