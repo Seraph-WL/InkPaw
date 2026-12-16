@@ -1,6 +1,11 @@
 //! InkPaw desktop pet windows, settings, and the WebView2 scene bridge.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent;
+#[cfg(windows)]
+mod secure_input;
+#[cfg(windows)]
+mod music;
 mod autostart;
 mod obs;
 mod partner;
@@ -116,6 +121,11 @@ struct Host {
     obs_error:String,
     last_obs:Instant,
     hook_ready: bool,
+    secure_input: bool,
+    input_mode: &'static str,
+    resume_input_mode: &'static str,
+    music: Option<String>,
+    agent: Option<agent::Server>,
     status_sample: Option<(Instant,bool)>,
     cats: HashMap<&'static str, Cat>,
     petting: Option<&'static str>,
@@ -145,12 +155,20 @@ struct Settings {
     #[serde(rename="cable")] mouse_cable: bool,
     festival: bool, cup: bool, sound: bool,
     tune: Value, sleep_after: f64, privacy: bool, opacity: f64,
+    input_mode: String, focus_goal: String,
+    music_enabled: bool, music_titles: bool, music_phones: bool, agent_enabled: bool,
     #[serde(rename="through")] click_through: bool,
     #[serde(skip)] scale: f64,
     #[serde(skip)] coat2: String,
     #[serde(skip)] pair_mode: String,
     #[serde(skip)] second_cat: bool,
     #[serde(skip)] run_as_admin: bool,
+}
+
+fn input_mode(value: Option<&Value>) -> &'static str {
+    match value.and_then(Value::as_str) {
+        Some("exact") => "exact", Some("paused") => "paused", _ => "rhythm",
+    }
 }
 
 impl Host {
@@ -181,6 +199,9 @@ impl Host {
             festival: flag("festival",true), cup: flag("cup",true), sound: flag("sound",false),
             tune: prefs.get("tune").filter(|v| v.is_object()).cloned().unwrap_or_else(||json!({})),
             sleep_after: number("sleepAfter",60.), privacy: flag("privacy",false),
+            input_mode: self.input_mode.to_owned(), focus_goal: text("focusGoal",""),
+            music_enabled: flag("musicEnabled",false), music_titles: flag("musicTitles",true),
+            music_phones: flag("musicPhones",true), agent_enabled: self.agent.is_some(),
             opacity: if (0.3..=1.0).contains(&opacity) { opacity } else { 1. },
             click_through: flag("clickThrough",false), scale: self.scale(),
             second_cat: flag("secondCat",false), run_as_admin: flag("runAsAdmin",false),
@@ -319,6 +340,8 @@ fn on_page_ready(app: &AppHandle, label: &'static str) {
         if fresh { host(app).status_sample = Some((Instant::now()+Duration::from_secs(2),false)); }
     }
     push_options_to(app,label);
+    let (secure,music) = { let h=host(app); (h.secure_input,music_payload(&h.music)) };
+    js_to(app,label,&format!("cat.setSecureInput({secure});cat.setMusic({music})"));
     update_click_targets(app);
     apply_visibility(app,Some(label));
 }
@@ -599,7 +622,93 @@ fn fullscreen_panels(app: &AppHandle) -> HashSet<&'static str> {
     }).collect()
 }
 
+fn configure_input(app: &AppHandle) {
+    let (blocked,exact,shortcut) = {
+        let mut h = host(app);
+        h.held.clear();
+        h.mouse_held_since = [None; 3];
+        h.drag = None;
+        h.petting = None;
+        h.last_pointer = None;
+        h.last_pad = None;
+        h.alt_held = false;
+        if let Some((_,dirty)) = &mut h.partner_typing { *dirty = false; }
+        (h.secure_input || h.input_mode == "paused", h.input_mode == "exact", h.store.get("hideShortcut").cloned())
+    };
+    let ready = hook::configure(panel(app),blocked,exact,shortcut.as_ref());
+    host(app).hook_ready = ready;
+    update_click_targets(app);
+}
+
+fn toggle_pause(app: &AppHandle) {
+    let mode = {
+        let h = host(app);
+        match h.input_mode {
+            "paused" => h.resume_input_mode,
+            _ => "paused",
+        }
+    };
+    set_preferences(app,json!({"inputMode":mode}).as_object().unwrap());
+}
+
+#[cfg(windows)]
+fn set_secure_input(app: &AppHandle, secure: bool) {
+    host(app).secure_input = secure;
+    configure_input(app);
+    js(app,&format!("cat.setSecureInput({secure})"));
+}
+
+fn music_payload(title: &Option<String>) -> Value {
+    json!({"playing":title.is_some(),"title":title.as_deref().unwrap_or("")})
+}
+
+fn set_music(app: &AppHandle, mut current: Option<String>) {
+    let data = {
+        let mut h = host(app);
+        if h.store.get("musicEnabled").and_then(Value::as_bool) != Some(true) { current = None; }
+        if h.store.get("musicTitles").and_then(Value::as_bool) == Some(false) {
+            if let Some(title) = current.as_mut() { title.clear(); }
+        }
+        if current == h.music { return; }
+        h.music = current;
+        music_payload(&h.music)
+    };
+    js(app,&format!("cat.setMusic({data})"));
+}
+
+fn set_agent(app: &AppHandle, enabled: bool) {
+    let mut h = host(app);
+    if enabled && h.agent.is_none() {
+        let port = h.store.get("agentPort").and_then(Value::as_u64).and_then(|p|u16::try_from(p).ok()).unwrap_or(0);
+        let token = h.store.get("agentToken").and_then(Value::as_str);
+        match agent::Server::start(port,token) {
+            Ok(server) => {
+                h.store.set("agentPort",json!(server.port));
+                h.store.set("agentToken",json!(server.token));
+                h.agent = Some(server);
+            }
+            Err(e) => log(&format!("Cannot start agent: {e}")),
+        }
+    } else if !enabled {
+        h.agent = None;
+        h.store.remove("agentPort");
+        h.store.remove("agentToken");
+    }
+    let active = h.agent.is_some();
+    h.store.set("agentEnabled",json!(active));
+    drop(h);
+    if !active { js(app,"cat.setAgent({state:'idle'})"); }
+}
+
 fn tick(app: &AppHandle) {
+    if hook::take_pause() { toggle_pause(app); }
+    let event = host(app).agent.as_ref().and_then(|s|s.events.try_recv().ok());
+    if let Some(data) = event {
+        if data["state"] == "desk" {
+            host(app).store.set("keyboardColor",data["note"].clone());
+            push_options(app);
+        } else { js(app,&format!("cat.setAgent({data})")); }
+    }
     sample_status(app);
     let (lan_event, closed_epoch) = {
         let mut h = host(app);
@@ -639,7 +748,7 @@ fn tick(app: &AppHandle) {
         want
     };
     if wants_frame {js_to(app,PANEL,"cat.captureOBS()");}
-    #[cfg(windows)] {
+    #[cfg(windows)] if hook::active() {
         use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState,VK_MENU,VK_LBUTTON,VK_RBUTTON,VK_MBUTTON};
         let alt = unsafe { GetAsyncKeyState(VK_MENU.0 as i32) } < 0;
         let (changed,lost,mouse_releases) = {
@@ -680,6 +789,10 @@ fn tick(app: &AppHandle) {
         if !visible && !h.obs.as_ref().is_some_and(|s| s.has_recent_client()) { return; }
     }
     if !host(app).cats.get(PANEL).is_some_and(|cat| cat.page_ready) {
+        return;
+    }
+    if !hook::active() {
+        if host(app).store.get("alwaysOnTop").and_then(Value::as_bool).unwrap_or(true) { keep_on_top(&panels(app)); }
         return;
     }
     #[cfg(windows)]
@@ -787,7 +900,7 @@ fn start_pump(app: &AppHandle) {
     const FRAME: Duration = Duration::from_millis(32);
     let (sender, receiver) = mpsc::sync_channel(256);
     match hook::start(panel(app), sender.clone()) {
-        Ok(()) => host(app).hook_ready = true,
+        Ok(()) => configure_input(app),
         Err(reason) => log(&format!("desktop input unavailable: {reason}")),
     }
 
@@ -806,7 +919,9 @@ fn start_pump(app: &AppHandle) {
             let ack = finished.clone();
             // A busy UI can have at most one dispatch pending.
             if gui.run_on_main_thread(move || {
-                for input in batch { on_input(&app, input); }
+                for (epoch,input) in batch {
+                    if hook::current(epoch) { on_input(&app,input); }
+                }
                 if due { tick(&app); }
                 let _ = ack.send(());
             }).is_err() || wait.recv().is_err() { break; }
@@ -830,9 +945,23 @@ fn panel_under_pointer(app: &AppHandle) -> Option<(&'static str, WebviewWindow, 
 
 fn on_input(app: &AppHandle, input: Input) {
     match input {
+        Input::ToggleVisibility => {
+            let mut h=host(app); h.manually_hidden=!h.manually_hidden; drop(h); sync_visibility(app);
+        }
+        Input::Rhythm { left, down, captured_ms } => {
+            let code = if left { "KeyF" } else { "KeyJ" };
+            {
+                let mut h = host(app);
+                if h.secure_input || h.input_mode != "rhythm" { return; }
+                h.key_events += 1;
+                if down { if let Some((_, dirty)) = &mut h.partner_typing { *dirty = true; } }
+            }
+            js(app,&format!("cat.key('{code}',{down},{captured_ms})"));
+        }
         Input::Key { id, vk, code, down, captured_ms } => {
             {
                 let mut h = host(app);
+                if h.secure_input || h.input_mode != "exact" { return; }
                 // Autorepeat: one paw press per physical press.
                 if down {
                     if h.held.contains_key(&id) { return; }
@@ -936,7 +1065,7 @@ fn update_click_targets(app: &AppHandle) {
     let policies: Vec<_> = {
         let mut h = host(app);
         let alt = h.alt_held;
-        let through = h.settings().click_through && !alt;
+        let through = !hook::active() || (h.settings().click_through && !alt);
         // Preserve the same target and unlock policy through mouse-up,
         // including when Alt is released just before the mouse button.
         let captured = h.petting.or_else(|| h.drag.as_ref().map(|d| d.label));
@@ -1071,6 +1200,7 @@ fn refresh_settings(app:&AppHandle) {
     {
         let h=host(app);
         prefs["obs"]=json!({"url":h.obs.as_ref().map(|s|s.url()),"error":h.obs_error});
+        prefs["agentInfo"] = h.agent.as_ref().map(|a| json!({"port":a.port,"token":a.token})).unwrap_or(Value::Null);
         prefs["keyboardAccess"]=json!(h.hook_ready);
         if !DEV {prefs["login"]=json!({"on":h.autostart!=Mode::Off});}
         for key in ["catShelf","hideShortcut"]{if let Some(v)=h.store.get(key){prefs[key]=v.clone();}}
@@ -1079,18 +1209,47 @@ fn refresh_settings(app:&AppHandle) {
 }
 
 fn set_preferences(app:&AppHandle, values:&serde_json::Map<String,Value>) {
+    let mut reconfigure = values.contains_key("hideShortcut");
     {
         let mut h=host(app);
         for (k,v) in values {
             let dst=match k.as_str() {
                 "eye"=>"eyeColor","shine"=>"eyeShine","cable"=>"mouseCable","board"=>"keyboardColor",
                 "through"=>"clickThrough","coat2"=>"cat2.coat",
+                "inputMode" if matches!(v.as_str(),Some("rhythm"|"exact"|"paused")) => {
+                    let old = h.input_mode;
+                    if Some(old) != v.as_str() {
+                        hook::block();
+                        reconfigure = true;
+                        // A failed file save must never undo a live privacy decision.
+                        h.input_mode = input_mode(Some(v));
+                        if v == "paused" {
+                            h.resume_input_mode = old;
+                            h.store.set("resumeInputMode",json!(old));
+                        }
+                    }
+                    "inputMode"
+                },
+                "focusGoal" => {
+                    if let Some(text) = v.as_str() {
+                        let goal: String = text.lines().next().unwrap_or("").chars().take(120).collect();
+                        h.store.set("focusGoal",json!(goal));
+                    }
+                    continue;
+                }
+                "musicEnabled"|"musicTitles"|"musicPhones" if v.is_boolean()=> k.as_str(),
                 "language"|"alwaysOnTop"|"deskKit"|"laowuPair"|"hideShortcut"|"deskColors"|"hair"|"catShelf"|"keySound"|"keyVolume"|"hoverOpacity"|"powerSave"|"hideFullscreen"|"coat"|"wardrobe"|"custom"|"style"|"opacity"|"gloves"|"whiskers"|"blush"|"sound"|"cup"|"privacy"|"festival"|"collar"|"pairMode"|"sleepAfter"|"tune"=>k.as_str(),
                 _=>continue
             };
             h.store.set(dst,v.clone());
         }
         if let Some(v)=values.get("pattern") {let key=format!("pattern.{}",h.settings().coat); h.store.set(&key,v.clone());}
+    }
+    if reconfigure { configure_input(app); }
+    if let Some(on) = values.get("agentEnabled").and_then(Value::as_bool) { set_agent(app,on); }
+    if values.contains_key("musicEnabled") || values.contains_key("musicTitles") {
+        let current = host(app).music.clone();
+        set_music(app,current);
     }
     // Saving the collection changes neither cat options nor the tray menu.
     if values.len() == 1 && values.contains_key("catShelf") { return; }
@@ -1293,6 +1452,7 @@ fn on_menu(app: &AppHandle, command: &str) {
                 push_options(app);
             }
         }
+        "pause" => return toggle_pause(app),
         "scale" => if let Ok(n)=parameter.parse() { apply_scale(app,n,true); },
         "visibility" => {
             let mut h=host(app); h.manually_hidden=!h.manually_hidden; drop(h); sync_visibility(app);
@@ -1523,7 +1683,7 @@ fn show_stats(app: &AppHandle) {
         None => {
             let page=local_webview(app,STATS,"stats.html")
                 .inner_size(380.,720.).center().maximizable(false).resizable(false)
-                .title(language::text(app,"墨爪键盘猫 今日小结"))
+                .title(language::text(app,"今日陪伴手账"))
                 .on_page_load(|view,page| if page.event()==PageLoadEvent::Finished { refresh_stats(view.app_handle()); });
             if let Err(e)=page.build() { log(&format!("could not open the daily summary: {e}")); }
         }
@@ -1537,7 +1697,7 @@ fn refresh_stats(app: &AppHandle) {
 
 fn stats_memory_changed(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(STATS) {
-        let _=window.set_title(&language::text(app,"墨爪键盘猫 今日小结"));
+        let _=window.set_title(&language::text(app,"今日陪伴手账"));
         let pet = {
             let h = host(app);
             let coat = h.store.get("coat").and_then(Value::as_str).unwrap_or("inkpaw");
@@ -1647,9 +1807,12 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
         if prefs.get("clickThrough").is_none(){if let Ok(on)=old.get_value::<u32,_>("through"){prefs.set("clickThrough",json!(on!=0));}}
     }
     app.manage(Mutex::new(Host {
+        input_mode: input_mode(prefs.get("inputMode")),
+        resume_input_mode: if input_mode(prefs.get("resumeInputMode")) == "exact" { "exact" } else { "rhythm" },
         store:prefs, partner_typing: None, partner_room: None, pending_settings_size: None, pending_settings_close: None,
         obs:None,obs_error:String::new(),last_obs:Instant::now(),
         hook_ready: false, status_sample:None,
+        secure_input: false, music: None, agent: None,
         cats: HashMap::new(),
         petting: None,
         drag: None,
@@ -1672,7 +1835,13 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
     if count>1 { set_cat_count(app,count); }
     let obs = host(app).store.get("obsEnabled").and_then(Value::as_bool).unwrap_or_default();
     if obs { set_obs(app,true); }
+    let agent = host(app).store.get("agentEnabled").and_then(Value::as_bool).unwrap_or(false);
+    if agent { set_agent(app,true); }
     start_pump(app);
+    #[cfg(windows)] {
+        secure_input::start(app.clone());
+        music::start(app.clone());
+    }
     rebuild_menu(app);
     log(&format!("InkPaw {} started", app.package_info().version));
     Ok(())
@@ -1696,5 +1865,19 @@ fn main() {
             .on_menu_event(|app, command|on_menu(app,command.id().as_ref()))
             .build(tauri::generate_context!());
         desktop.expect("could not start InkPaw").run(lifecycle);
+    }
+}
+
+
+#[cfg(test)]
+mod privacy_tests {
+    use super::*;
+    #[test]
+    fn exact_mapping_requires_an_explicit_choice() {
+        assert_eq!(input_mode(None), "rhythm");
+        assert_eq!(input_mode(Some(&json!("invalid"))), "rhythm");
+        assert_eq!(input_mode(Some(&json!(false))), "rhythm");
+        assert_eq!(input_mode(Some(&json!("exact"))), "exact");
+        assert_eq!(input_mode(Some(&json!("paused"))), "paused");
     }
 }

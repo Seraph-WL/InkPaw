@@ -143,20 +143,19 @@ pub(super) fn build(app: &AppHandle, coats: &[(&str, Value)]) -> tauri::Result<M
             h.page_failed,
         )
     };
-    let mut model = vec![
-        action("care", "养猫设置…"),
-        Check(
-            "pomodoro".into(),
-            if timer {
-                "结束番茄钟"
-            } else {
-                "开始番茄钟"
-            }
-            .into(),
-            timer,
-        ),
-        action("stats", "今日小结…"),
+    let mode = match s.input_mode.as_str() {
+        "paused" => "已暂停",
+        "exact" => "精确键位",
+        _ => "节奏反馈",
+    };
+    let summary = format!(
+        "{} · {}",
+        language::text(app, "墨爪"),
+        language::text(app, mode)
+    );
+    let mut quick = vec![
         action("record", "拍一张动图（3 秒）"),
+        action("home", "回到右下角"),
         Divider,
         appearance(&s, coats),
         Group(
@@ -224,31 +223,14 @@ pub(super) fn build(app: &AppHandle, coats: &[(&str, Value)]) -> tauri::Result<M
                 ),
             ],
         ),
-        Divider,
-        flag("隐私模式（不显示键名）", "privacy", s.privacy),
-        flag(
-            "鼠标穿透（按住 Alt 临时解锁）",
-            "clickThrough",
-            s.click_through,
-        ),
-        action("home", "回到右下角"),
-        action(
-            "visibility",
-            if hidden {
-                "显示桌宠"
-            } else {
-                "隐藏桌宠"
-            },
-        ),
-        Divider,
     ];
     if super::DEV {
-        model.extend([
+        quick.extend([
             Note("开机自启（开发模式不可用）".into()),
             Note("以管理员身份运行（开发模式不可用）".into()),
         ]);
     } else {
-        model.extend([
+        quick.extend([
             Check("autostart".into(), "开机自启".into(), login == Mode::RunKey),
             Check(
                 "admin".into(),
@@ -257,13 +239,48 @@ pub(super) fn build(app: &AppHandle, coats: &[(&str, Value)]) -> tauri::Result<M
             ),
         ]);
     }
-    model.extend([
+    quick.extend([
         Divider,
         Note(format!(
             "墨爪键盘猫 {} · 离线版",
             app.package_info().version
         )),
     ]);
+    let mut model = vec![
+        Note(summary),
+        action(
+            "pause",
+            if s.input_mode == "paused" {
+                "恢复监听"
+            } else {
+                "暂停监听"
+            },
+        ),
+        Divider,
+        action("care", "养猫设置…"),
+        action("stats", "今日陪伴手账…"),
+        Check(
+            "pomodoro".into(),
+            if timer {
+                "结束番茄钟"
+            } else {
+                "开始番茄钟"
+            }
+            .into(),
+            timer,
+        ),
+        Group("桌宠快捷设置", quick),
+        Divider,
+        flag("穿透（按住 Alt 临时解锁）", "clickThrough", s.click_through),
+        action(
+            "visibility",
+            if hidden {
+                "显示桌宠"
+            } else {
+                "隐藏桌宠"
+            },
+        ),
+    ];
     if !input && !super::DEV {
         model.push(Note("键盘监听未启动（详见 log.txt）".into()));
     }

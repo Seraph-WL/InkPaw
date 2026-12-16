@@ -318,7 +318,7 @@ fn decode_png_base64(encoded: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn new_token() -> io::Result<String> {
+pub(crate) fn new_token() -> io::Result<String> {
     let mut bytes = [0; 16];
     #[cfg(windows)]
     {
@@ -341,7 +341,7 @@ fn new_token() -> io::Result<String> {
             )
         };
         if status < 0 {
-            return Err(io::Error::other("无法生成 OBS 地址令牌"));
+            return Err(io::Error::other("无法生成本机令牌"));
         }
     }
     #[cfg(not(windows))]
