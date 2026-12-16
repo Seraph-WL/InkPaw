@@ -825,6 +825,10 @@
     return true;
   }
   let conceptBoard=null,conceptMouse=null;
+  K.keyboard.spinVinyl=dt=>{
+    if(conceptBoard?.turntable)conceptBoard.turntable.rotation.y-=dt*1.8;
+    if(conceptMouse?.turntable)conceptMouse.turntable.rotation.y-=dt*1.8;
+  };
   function buildConceptBoard(id){
     DeskConcepts.dispose(conceptBoard);
     conceptBoard=DeskConcepts.model(board,id,'board',W,D);

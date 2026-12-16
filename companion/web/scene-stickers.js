@@ -78,6 +78,8 @@
     anger:['M49 20 Q51 48 23 48 M80 20 Q78 47 106 48 M103 80 Q78 79 80 106 M23 80 Q49 79 48 106', '#e65443'],
     marks:['M26 79 L55 94 M49 40 L71 74 M92 23 L96 63', '#f4bb59'],
     heart:['M64 105 C42 92 13 68 18 46 C24 20 53 19 64 39 C81 14 109 24 112 48 C114 70 84 95 64 105Z', '#e8798c'],
+    note:['M41 78V29L109 13V85 C109 106 74 113 70 96 C67 80 86 73 95 75 V44 L55 54V93 C55 114 20 120 16 103 C12 89 28 77 41 78Z','#914e34'],
+    bell:['M58 17A7 7 0 1 1 70 17V23 Q96 29 97 62 Q97 76 110 86 V95 H78 C78 114 50 114 50 95 H18 V86 Q31 76 31 62 Q32 29 58 23Z','#f8be51'],
     sweat:['M69 13 C63 36 33 57 33 82 C33 120 95 121 96 84 C97 61 77 31 69 13Z', '#73bee8'],
     card:['M34 15 H80 L100 36 V112 H30 V20 Q30 15 34 15Z', '#fffbf0'],
     check:['M63 13 A51 51 0 1 1 62.9 13Z', '#85bb61'],
@@ -100,10 +102,10 @@
     } else {
       ctx.fillStyle = color;
       ctx.fill(path);
-      ctx.strokeStyle = ['bang','card'].includes(kind) ? ink : paper;
+      ctx.strokeStyle = ['bang','card','bell'].includes(kind) ? ink : paper;
       ctx.lineWidth = 7;
       ctx.stroke(path);
-      const details = {card:'M80 17 V37 H98 M44 57 H85 M44 72 H80 M44 87 H67', check:'M38 65 L55 82 L91 46',
+      const details = {bell:'M48 42 Q42 47 42 63 M32 84 H96',card:'M80 17 V37 H98 M44 57 H85 M44 72 H80 M44 87 H67', check:'M38 65 L55 82 L91 46',
         heart:'M32 48 Q34 39 44 37', sweat:'M48 75 Q44 84 49 88'};
       if (details[kind]) {
         ctx.lineWidth = kind === 'check' ? 12 : 5;

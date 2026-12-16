@@ -582,7 +582,7 @@
         if(K.shopItems.playPose)settled=1-smooth(.0,.21,K.shopItems.playPose.reach);
         else if(limb.mode==='fold')settled=smooth(0,limb.foldSpan,limb.age);
         else if(limb.mode==='wash')settled=1-limb.wash;
-        else if(limb.mode==='knead')settled=1;
+        else if(limb.mode==='knead' || limb.mode==='beat' || limb.mode==='home' && limbs[1].mode==='beat')settled=1;
         else if(limb.mode==='yawn')settled=1-limb.cover;
         else if(limb.mode==='home' && (limb.quietReturn || limbs.some(leg=>leg.mode==='yawn' || leg.mode==='wash' || leg.quietReturn)))settled=1;
         else if(limbs[0].mode==='mouse' && limbs[1].mode==='home'){
@@ -752,14 +752,17 @@
       // A night yawn may start mid-chord. Once typing preempts the
       // cover, keep the paw on keyboard duty for the rest of that yawn.
       const freeToCover=yawn && yawn.t0-Math.max(f.state.lastKey,f.state.lastUserKey)>.30 && !f.paws.L.down && !f.paws.R.down;
-      const cover=freeToCover && limb.side==='R' && !f.state.lying && f.state.turnAt==null && f.cross<.05
-        ? smooth(.02,.36,phase)*(1-smooth(.58,.94,phase)):0;
+      const link=f.link;
+      const raising=link && (smooth(0,1,link.cover) || (limb.side==='R'?Math.max(link.think,link.ring):0));
+      const cover=raising || (freeToCover && limb.side==='R' && !f.state.lying && f.state.turnAt==null && f.cross<.05
+        ? smooth(.02,.36,phase)*(1-smooth(.58,.94,phase)):0);
       const washing=limb.side==='R' && f.state.act?.kind==='groom' && !f.state.lying;
       const kneading=f.state.purr>.60 && !f.state.scene && !f.state.lying && f.t-f.state.lastKey>1.2;
       let mode='home';
       if(p.down && p.key)mode='key';
       else if(p.onMouse)mode='mouse';
       else if(cover>.001)mode='yawn';
+      else if(link?.sway && limb.side==='R')mode='beat';
       else if(washing)mode='wash';
       else if(kneading)mode='knead';
       else if(f.acting && !f.state.lying || (limb.side==='L'?f.actingLeft:f.actingRight))mode='gesture';
@@ -809,7 +812,7 @@
       const curl=flight<1?(mode==='mouse'?.65:.42)*Math.sin(Math.PI*flight):0;
       // World orientation of the pad, including the rotation of the entire
       // lifted forelimb. The wrist inherits the forearm rotation in solveLeg.
-      const facePitch=mode==='yawn'?1.74*cover:mode==='wash'?(3.04-1.57*rollAt(washPhase))*limb.wash:0;
+      const facePitch=mode==='yawn'?(raising && link.cover?1.95:1.74)*cover:mode==='wash'?(3.04-1.57*rollAt(washPhase))*limb.wash:0;
       const pitchGoal=curl-facePitch-(mode==='mouse'?.36:mode==='key'?.22:0)*rollIn;
       const follow=K.approach(mode==='key'?42:20,f.dt);
       limb.padYaw+=(yawGoal-limb.padYaw)*follow;
@@ -831,6 +834,10 @@
       }else if(mode==='wash' || mode==='yawn'){
         limb.washPhase=washPhase;
         target.copy(limb.home);
+      }else if(mode==='beat'){
+        target.copy(limb.home);
+        target.y+=.13*link.sway*(.5+.5*link.beat);
+        target.z+=.05*link.sway;
       }else if(mode==='knead'){
         // One pad presses the support while the opposite carpus lifts.
         const beat=Math.max(0,limb.sign*Math.sin(4*Math.PI*f.state.breath));
@@ -957,7 +964,7 @@
       for(const leg of limbs){
         // For a long strike the chest starts moving toward the intended cap
         // as soon as the paw lifts, then finishes settling after contact.
-        if(leg.mode==='fold' || leg.mode==='wash' || leg.mode==='knead' || leg.mode==='yawn' || leg.mode==='home' && leg.brace>0)continue;
+        if(leg.mode==='beat' || leg.mode==='fold' || leg.mode==='wash' || leg.mode==='knead' || leg.mode==='yawn' || leg.mode==='home' && leg.brace>0)continue;
         const aim=leg.mode==='key' && leg.keyLoad>.001 ? K.keyboard.keyTop(leg.key,p2) :
           leg.mode==='mouse' ? K.mouseProp.top(p2).lerp(leg.home,1-smooth(0,.18,leg.age+.018)) : leg.goal;
         const dx=aim.x-leg.home.x,dz=aim.z-leg.home.z;
@@ -1078,9 +1085,9 @@
       const wash=limbs[1].mode==='wash'?limbs[1].wash:0;
       const wipe=wash*wipeAt(limbs[1].washPhase);
       const lick=wash*lickAt(limbs[1].washPhase);
-      const yawnLift=limbs[1].mode==='yawn'?limbs[1].cover:0;
+      const yawnLift=limbs[1].mode==='yawn' && f.state.yawn?limbs[1].cover:0;
       const saveNod=f.state.act?.kind==='nod'?.18*Math.sin(2*Math.PI*clamp((f.t-f.state.act.t0)/f.state.act.dur,0,1)):0;
-      rotateBone(head,-.30-.125*yawnLift+.13*wash+.063*lick-.065*wipe+saveNod+.17*settle+.21*tracking-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
+      rotateBone(head,-.30+(f.link?.pitch||0)-.125*yawnLift+.13*wash+.063*lick-.065*wipe+saveNod+.17*settle+.21*tracking-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*f.open,
         f.headYaw*.60+.16*tracking+lead+.40*lie, K.cat.head.rotation.z*.72+.085*settle-.18*wipe+lean*mix(.23,.08,mouseLoad)-.20*sideRoll*lie);
       if(lie>0){
         // Keep the resting face directed toward the desk viewer as the torso
@@ -1116,7 +1123,7 @@
           Math.sin(Math.PI*smooth(4.30,7.90,behind))):0;
         rotateBone(b,.045*wave+.035*f.lift*(i/4)+(i===1?-.05:0)*lie,
           .075*wave+(i>1?-.09:.08)*lie+.13*sweep*(i/4)-.105*trail,
-          -.04*wave+.46*tipFlick+(i>1?-.05:-.06)*lie-(i===0?.13:0)*trail);
+          -.04*wave+.12*(f.link?.beat||0)*(i/4)**2+.46*tipFlick+(i>1?-.05:-.06)*lie-(i===0?.13:0)*trail);
       }
       if(lie>0){
         // Follow the lowered rump and keep the curl behind the keycaps.
@@ -1158,6 +1165,16 @@
           // Target the current head, after the nod and chest have settled.
           const washing=leg.mode==='wash',u=washing?leg.wash:leg.cover;
           if(washing)washContact(p2,leg.washPhase);
+          else if(f.link?.cover){
+            eyePin.getWorldPosition(p2);
+            p2.x+=.176*leg.sign;p2.y+=.121;p2.z+=.221;
+          }else if(f.link?.ring>.01 && f.link.ring>f.link.think){
+            mouth.getWorldPosition(p2);
+            p2.x+=.62+.085*Math.sin(17*f.t);p2.y-=.16;p2.z+=.06;
+          }else if(f.link?.think>.01){
+            mouth.getWorldPosition(p2);
+            p2.x+=.16;p2.y-=.12;p2.z+=.10;
+          }
           else {
             mouth.getWorldPosition(p2);
             p2.x+=.254;p2.y-=.224;p2.z+=.174;
@@ -1328,6 +1345,7 @@
       return true;
     }
     return {
+      fitPhones(group){placed(group,eyePin,mountOffset.set(0,-.092,-.218),neutral,1);},
       resetMotion,root,surfaces,fitHeadwear,gestureDuration:name=>gestures.get(name)?.duration,attach(){
         neck.add(neckWear);
         strap.layers.disable(0);bell.traverse(part=>part.layers.disable(0));
@@ -1453,7 +1471,7 @@
         if(selected){original.visible=true;onVisible(false);}
       }).finally(()=>{load=null;});
     }
-    const api={select,resetMotion(){if(selected)figure?.resetMotion();},fitHeadwear(){if(selected)figure?.fitHeadwear();},gestureDuration:name=>selected && figure?.gestureDuration(name),angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)restoreDesk();figure?.dispose();painted?.dispose();},
+    const api={select,fitPhones(group){figure?.fitPhones(group);},resetMotion(){if(selected)figure?.resetMotion();},fitHeadwear(){if(selected)figure?.fitHeadwear();},gestureDuration:name=>selected && figure?.gestureDuration(name),angerScreenBounds:()=>selected && figure?.angerScreenBounds(),seatedPad(side,out){return selected && figure?.seatedPad(side,out);},dispose(){disposed=true;if(selected)restoreDesk();figure?.dispose();painted?.dispose();},
       get mesh(){return selected?figure?.root:painted?.mesh;},
       get id(){return selected?'inkpaw':painted?.id;},
       get pending(){return selected?load:painted?.pending;},

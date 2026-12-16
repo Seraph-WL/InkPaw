@@ -4,6 +4,8 @@ K.createMouseCue = function(parent) {
   const actions = ['left','right','middle','up','down','both'];
   const words = {
     zh:['左键','右键','中键','上滚','下滚','双键'],
+    tw:['左鍵','右鍵','中鍵','上捲','下捲','雙鍵'],
+    ko:['왼쪽','오른쪽','가운데','위','아래','양쪽'],
     en:['Left','Right','Middle','Up','Down','L + R'],
     ja:['左','右','中','上へ','下へ','左右'],
   };
@@ -53,7 +55,7 @@ K.createMouseCue = function(parent) {
     atlas.needsUpdate=true; atlasLanguage=language;
   }
   return {
-    setLanguage(locale) {language=locale.startsWith('ja')?'ja':locale.startsWith('en')?'en':'zh';},
+    setLanguage(locale) {language=/^zh-(tw|hk|hant)/i.test(locale)?'tw':locale.startsWith('ko')?'ko':locale.startsWith('ja')?'ja':locale.startsWith('en')?'en':'zh';},
     hide() {if(sprite)sprite.visible=false;},
     show(action,opacity) {
       if(!atlas || atlasLanguage!==language)drawAtlas();

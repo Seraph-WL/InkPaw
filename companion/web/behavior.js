@@ -51,6 +51,7 @@
   }
   let mouseAfterRise=false;
   function noteInput(kind) {
+    links.interruptTyping();
     const pointer=kind==='mouse'||kind==='mouseButton';
     // A break reminder is an invitation. Resume before routing the very
     // first key, otherwise occupiedBoard consumes that key without a strike.
@@ -69,7 +70,9 @@
     if (kind==='key') life.add('keys');
     if (S.greetPending && now()>S.sulkUntil) {
       S.greetPending=false;
-      say(new Date(timestamp).getHours()<11 ? '早，开工啦。' : '你回来啦。',2.4);
+      say(localized(new Date(timestamp).getHours()<11 ?
+        ['早，开工啦。','Good morning!','おはよう！','早，開工啦。','좋은 아침이에요!'] :
+        ['你回来啦。','Welcome back!','おかえり！','你回來啦。','다시 왔군요!']),2.4);
       heart(now());
     }
   }
@@ -170,6 +173,7 @@
     spareHints.length=0;
   }
   function popup(k,t,side,label=withModifiers(k.code,k.label),edgeLoad=0) {
+    if(links.blocked() || opts.inputMode==='rhythm')return;
     if(popups.length>=16) removeHint(popups.shift());
     const slot=spareHints.pop() || K.createKeyHint();
     slot.draw(label);
@@ -187,29 +191,30 @@
     bubble.sprite.material.map.dispose();
     removeSprite(bubble.sprite);bubble=null;
   }
-  function say(text, dur = 2.6) {
+  function say(text, dur = 2.6, reason) {
+    if(links.blocked() && reason!=='secure')return;
     if (bubble) clearSpeech();
     const { tex, aspect, pointTo } = K.bubbleTexture(text);
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
     sprite.renderOrder = 46; sprite.name='petSpeech';
     scene.add(sprite);
-    bubble = { sprite, aspect, pointTo, text, t0: now(), dur };
+    bubble = { reason, sprite, aspect, pointTo, text, t0: now(), dur };
     S.busyUntil = Math.max(S.busyUntil, now() + 0.6);
   }
 
   // These lines depend only on the pet, activity and UI language. Key names and
   // typed content never enter speech textures, including when privacy is enabled.
   const lines={
-    idle:[['我在这儿。','Right here.','ここにいるよ。'],['一起歇会儿？','A little break?','ひと休みする？']],
-    typing:[['我来搭把爪！','Paws on keys!','手伝うよ！']],
-    angry:[['慢一点嘛！','Slow down!','ゆっくり！']],
-    woken:[['我刚睡着呢…','I was asleep…','寝てたのに…']],
-    petLimit:[['让我歇一下。','A little space, please.','ちょっと休ませて。']],
-    mash:[['轻一点嘛！','Easy on the keys!','そっと押してね！']],
-    bedtime:[['该睡觉啦','Time for bed.','そろそろ寝よう。']],
-    curious:[['那是什么？','What’s that?','あれ、なに？']],
-    pet:[['再摸一下。','One more pat?','もっとなでて。']],
-    food:[['好香！','Yum!','おいしい！']],play:[['接住啦！','Got it!','つかまえた！']],
+    idle:[['我在这儿。','Right here.','ここにいるよ。','我在這兒。','여기 있어요.'],['一起歇会儿？','A little break?','ひと休みする？','一起歇會兒？','잠깐 쉴까요?']],
+    typing:[['我来搭把爪！','Paws on keys!','手伝うよ！','我來搭把爪！','발 좀 보탤게요!']],
+    angry:[['慢一点嘛！','Slow down!','ゆっくり！','慢一點嘛！','천천히 해요!']],
+    woken:[['我刚睡着呢…','I was asleep…','寝てたのに…','我剛睡著呢…','막 잠들었는데…']],
+    petLimit:[['让我歇一下。','A little space, please.','ちょっと休ませて。','讓我歇一下。','조금만 쉴게요.']],
+    mash:[['轻一点嘛！','Easy on the keys!','そっと押してね！','輕一點嘛！','살살 눌러 줘요!']],
+    bedtime:[['该睡觉啦','Time for bed.','そろそろ寝よう。','該睡覺啦','이제 잘 시간이에요.']],
+    curious:[['那是什么？','What’s that?','あれ、なに？','那是什麼？','저게 뭐예요?']],
+    pet:[['再摸一下。','One more pat?','もっとなでて。','再摸一下。','한 번 더 쓰다듬어 줘요.']],
+    food:[['好香！','Yum!','おいしい！','好香！','맛있어요!']],play:[['接住啦！','Got it!','つかまえた！','接住啦！','잡았다!']],
   };
   function petOffset(x) {
     return clamp((x-S.petCenterX)/(innerWidth*.14),-1,1);
@@ -218,12 +223,14 @@
     const locale=opts.language==='auto'||opts.language==='system'||!opts.language ? opts.systemLanguage||navigator.language : opts.language;
     return String(locale||'zh').toLowerCase();
   }
+  function localized(choices) {
+    const lang=petLanguage();
+    return choices[lang.startsWith('ja')?2:lang.startsWith('en')?1:lang.startsWith('ko')?4:/^zh-(tw|hk|hant)/.test(lang)?3:0];
+  }
   function photoName(){return CatProfiles.fileStem(cat.displayName(petLanguage()));}
   function speak(kind,duration=3) {
-    const lang=petLanguage();
-    const index=lang.startsWith('ja')?2:lang.startsWith('en')?1:0;
-    const choices=lines[kind];say(choices[S.chatterLine++%choices.length][index],duration);
-    bubble.reason=kind;
+    const choices=lines[kind];
+    say(localized(choices[S.chatterLine++%choices.length]),duration,kind);
   }
   function angry(t,reason='angry') {
     S.angerReason=reason;S.yawn=null;S.yawnAt=0;
@@ -267,7 +274,7 @@
   }
   K.requestCare=(id,consume=null)=>{
     if(K.shopItems.solo)K.shopItems.clearUse();
-    if(serving || atTable() || S.hidden || shot || S.nag || S.boardSlam || !cat.art.mesh ||
+    if(links.blocked() || serving || atTable() || S.hidden || shot || S.nag || S.boardSlam || !cat.art.mesh ||
        !['kibble','chickenKibble','mousse','water','teaser','yarn','tennisBall'].includes(id))return false;
     const t=now();
     serving={id,consume,expires:t+18};
@@ -292,7 +299,7 @@
     S.scene.tasted=true;
   }
   K.reactToItem=action=>{
-    if(typeof action!=='string')return;
+    if(links.blocked() || typeof action!=='string')return;
     const kind=action.split(':',1)[0];
     if(kind!=='food' && kind!=='play')return;
     const t=now();wake(t);
@@ -318,6 +325,7 @@
   const floorTime = {drink:4.8, snack:4.1, chew:5.2, resting:5.5, sidelying:7.2, stretch:3.2};
   function hasFloorPose(){return cat.art.hasFloorPose;}
   function startScene(kind, t, extra = {}) {
+    if(links.blocked())return;
     const floor=Object.hasOwn(floorTime,kind) && hasFloorPose();
     if(kind==='sidelying' && !cat.art.hasSidePose)return;
     if(kind==='snack' && cat.species!=='cat' || kind==='chew' && cat.species!=='dog')return;
@@ -345,9 +353,44 @@
   const encounters = K.createIdleEncounters({state:S,options:opts,springs:P,paws,held:heldByPaw,tail:tailTap,
     clock:now,startScene,hasFloorPose,floorTime,mousing,strike,tailPat,say,post});
 
+  const links=K.createCompanionLinks({state:S,options:opts,clock:now,paws,strike,effect,fxSprite,
+    clear(reason){if(bubble?.reason===reason)clearSpeech();},
+    notify(kind,duration,note){
+      const text={
+        secure:['我没看哦','No peeking!','見てないよ','我沒看喔','안 볼게요!'],
+        music:['♪ 正在听：','♪ Listening to ','♪ 再生中：','♪ 正在聽：','♪ 듣는 중 '],
+        waiting:['等你来看看！','Ready for review!','見てくれる？','等你來看看！','확인해 주세요!'],
+        done:['写完啦，快来看！','All done! Come look!','できたよ！','寫完啦，快來看！','완성했어요!'],
+        error:['遇到问题啦…','Something went wrong…','困ったな…','遇到問題啦…','문제가 생겼어요…']
+      };
+      if(kind==='music')say(localized(text.music)+note,duration,'music');
+      else if(kind==='secure')say(localized(text.secure),duration,'secure');
+      else say(note||localized(text[kind]),duration,'agent');
+    },
+    interrupt(ambient=false){
+      const t=now();
+      if(!ambient){
+        api.releaseInputs();discardHints();transient.reset();stopTurn();
+        Object.assign(S,{cursor:null,lastMouse:-100,mouseInterrupted:true,moves:[],strokes:[],backs:[],cross:false,annoy:0,
+          boardSlam:null,nag:null,yawn:null,yawnAt:0,act:null,rub:0,purr:0});
+        if(bubble)clearSpeech();
+        cancelServing();K.shopItems?.clearUse();endPlay();encounters.reset();
+        if(S.scene)endScene(t,true);
+        updateThrough();
+      }
+      if(!atTable() && !S.petting && !shot){
+        stopTurn();S.act=null;
+        if(S.scene && !S.scene.served)endScene(t,true);
+        if(S.lying)S.lying.resume=true;
+        S.asleep=false;S.yawn=null;S.yawnAt=0;
+      }
+      S.busyUntil=t+1;
+      if(!K.deskPreview && frozen===null)requestNextFrame();
+    }
+  });
   const rhythm = K.createCompanionRhythm(S,opts,{
-    springs:P, badge, mousing, poke, speak, say, heart, startScene, endScene, endNag,
-    working:()=>cat.art.id==='inkpaw' && (S.mouseDown || heldByPaw.L.size>0 || heldByPaw.R.size>0 || tailTap.down),
+    springs:P, badge, localized, blocked:links.blocked, mousing, poke, speak, say, heart, startScene, endScene, endNag,
+    working:()=>links.active() || cat.art.id==='inkpaw' && (S.mouseDown || heldByPaw.L.size>0 || heldByPaw.R.size>0 || tailTap.down),
     canSpeak:()=>!bubble, capturing:()=>!!shot
   });
   const advanceRest = K.createRestTransition(S,P,floorTime);
@@ -401,11 +444,11 @@
     updateTailTap(t, dt);
 
     const {level,busyness,curiousNow,curious,cross} = rhythm.mood(t,dt);
-    rhythm.breakReminder(t);
-    const night = rhythm.bedtime(t);
+    if(!links.blocked())rhythm.breakReminder(t);
+    const night = !links.active() && rhythm.bedtime(t);
     rhythm.clock(t);
     const quiet = S.pomo && S.pomo.phase === 'focus';
-    if(!K.deskPreview && !shot && !S.hidden && opts.persist && !quiet && !S.asleep && !atTable() &&
+    if(!links.active() && !K.deskPreview && !shot && !S.hidden && opts.persist && !quiet && !S.asleep && !atTable() &&
       !S.cross && !pet && !bubble && !S.nag && !S.scene && t>=S.nextChatter){
       speak(t-S.lastKey<4?'typing':'idle',3.2);
       S.nextChatter=t+48+Math.random()*38;
@@ -421,7 +464,7 @@
     const hs = screen(cat.head.getWorldPosition(tmp2),V());
     social.affection(t,dt,pet,level,hs,sulking);
 
-    const friendNear = encounters.step(t,{hs,idle,pet,curiousNow,quiet:quiet||demoActive||!!serving||!!K.shopItems?.playing,sulking,usingPad});
+    const friendNear = encounters.step(t,{hs,idle,pet,curiousNow,quiet:links.active()||quiet||demoActive||!!serving||!!K.shopItems?.playing,sulking,usingPad});
     sc=S.scene;
     const act=S.act, actU=act ? (t-act.t0)/act.dur : 0;
     const envelope=(activity,phase,attack,release)=>activity ? smooth(0,attack,phase)*(1-smooth(release,1,phase)) : 0;
@@ -432,6 +475,12 @@
     const {shake,tongueOut,blink,reach,landed} = gestureFace({t,dt,hs,st,melt,pet,
       friendNear,actEnv,actU,scEnv,push,curious,curiousNow,cross,sulking,night,hunt,yawnOpen,
       striking,winter,lie,shot,mousing:mousing(t),stopping:!!stopping(t)});
+    const link=links.advance(t,dt,!!(pet || S.petting || S.lying || S.scene || S.act || S.turnAt!=null || shot ||
+      S.nag || S.cross || usingPad || mousing(t) || atTable() || heldByPaw.L.size || heldByPaw.R.size ||
+      tailTap.key || t-Math.max(S.lastUserKey,S.lastMouse,S.lastKeyUp)<.52));
+    cat.head.rotation.z+=link.roll;
+    cat.headPivot.rotation.x+=link.pitch;
+    for(const ear of cat.ears)ear.group.rotation.z+=ear.s*.095*link.beat;
     const sleepingFoot=(index)=>{
       const phase=S.dream?.part===index+2 ? (t-S.dream.t0)/.8 : 1;
       const offset=phase>=1 ? 0 : .05*(1-phase)*Math.sin(phase*24);
@@ -459,13 +508,14 @@
     if(fullFigure){landKeys(t);keyboard.update(dt);}
     // The skinned figure solves its planted feet in the current turn's frame.
     const turn=S.turnAt==null ? null : turnAt(t,fullFigure);
-    if(cat.art.mesh)cat.art.animate({state:S,turn,eyes:cat.eyes,ears:cat.ears,paws,tailTip:cat.tailTip(tmp3),tailWeight:Math.max(reach,cross),space:reach,tailPhase:S.tailPhase,thump:smooth(0,.60,cross)*(1-reach)*(1-lie),lift:S.thumpLift,t,dt,breathe,headYaw:P.yaw.x+shake,
-      blink,cross,mouse:mousing(t)||S.rub>.02,acting:usingPad||lifting||S.lying||S.scene?.kind==='stretch'||S.purr>.6||t<S.friendTapUntil,
+    if(cat.art.mesh)cat.art.animate({state:S,link,turn,eyes:cat.eyes,ears:cat.ears,paws,tailTip:cat.tailTip(tmp3),tailWeight:Math.max(reach,cross),space:reach,tailPhase:S.tailPhase,thump:smooth(0,.60,cross)*(1-reach)*(1-lie),lift:S.thumpLift,t,dt,breathe,headYaw:P.yaw.x+shake,
+      blink:Math.max(link.blink,blink),cross,mouse:mousing(t)||S.rub>.02,acting:usingPad||lifting||S.lying||S.scene?.kind==='stretch'||S.purr>.6||t<S.friendTapUntil,
       cupPaw:pushing?paws.L.pos:null, actingLeft:pushing||(S.scene?.kind==='swat'&&S.scene.paw==='L'),
       actingRight:!!K.shopItems?.swat||S.act?.kind==='groom'||(S.scene?.kind==='swat'&&S.scene.paw==='R'),gaze:[P.gazeX.x,P.gazeY.x],open:Math.max(yawnOpen,hiss),lick:tongueOut,blush:cat.blushMat.opacity,sleep:S.sleep,lie:cat.lying.amount});
 
     if(!fullFigure){landKeys(t);keyboard.update(dt);}
     K.shopItems?.fitWear();
+    links.render(t);
     if(turn){
       const {age,yaw,lead}=turn;
       S.busyUntil=Math.max(S.busyUntil,S.turnAt+8.2);
@@ -595,7 +645,9 @@
     const rested=result==='rested';
     S.workStart=Date.now()-(rested ? 0 : 60000*Math.max(0,TUNING.breakAfter-10));
     if (rested) { life.add('breaks'); heart(t); }
-    else say(result==='snooze' ? '十分钟后再来找你。' : '想伸懒腰时叫我。',2.6);
+    else say(localized(result==='snooze' ?
+      ['十分钟后再来找你。','Back in ten minutes.','10分後にまたね。','十分鐘後再來找你。','10분 후에 올게요.'] :
+      ['想伸懒腰时叫我。','Let me know when you stretch.','伸びをするときに呼んでね。','想伸懶腰時叫我。','기지개 켤 때 불러 줘요.']),2.6);
   }
 
   function visibleHit(hit) {
@@ -625,7 +677,7 @@
   }
   let unlocked=false,hovering=false,nextHint=0,hintTimer,unlockHint,lastTap;
   function updateThrough(){
-    const over=!!(opts.through && !S.hidden && S.hit && S.hit!=='none' && !K.deskPreview);
+    const over=!!(!links.blocked() && opts.through && !S.hidden && S.hit && S.hit!=='none' && !K.deskPreview);
     const faded=over && !unlocked && TUNING.hoverFade;
     renderer.domElement.style.opacity=(Number(opts.opacity)||1)*(faded ? opts.hoverOpacity??.45 : 1);
     if(over===hovering)return;
@@ -637,17 +689,17 @@
     unlockHint??=document.createElement('div');
     unlockHint.id='through-hint';
     unlockHint.style.cssText='position:fixed;top:3%;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:20px;white-space:nowrap;background:#25232dee;color:white;font:500 clamp(10px,3.5vw,13px) system-ui;pointer-events:none';
-    const lang=petLanguage(),key=macKeyboard?'⌥':'Alt';
+    const key=macKeyboard?'⌥':'Alt';
     const labels=unlocked ?
-      [`已解锁 · 松开 ${key} 恢复穿透`,`Unlocked · Release ${key} to pass through`,`操作中 · ${key} を放すと透過`] :
-      [`按住 ${key} 暂时解锁`,`Hold ${key} to interact`,`${key} を押しながら操作`];
-    unlockHint.textContent=labels[lang.startsWith('ja')?2:lang.startsWith('en')?1:0];
+      [`已解锁 · 松开 ${key} 恢复穿透`,`Unlocked · Release ${key} to pass through`,`操作中 · ${key} を放すと透過`,`已解鎖 · 鬆開 ${key} 恢復穿透`,`${key} 키를 놓으면 클릭 통과`] :
+      [`按住 ${key} 暂时解锁`,`Hold ${key} to interact`,`${key} を押しながら操作`,`按住 ${key} 暫時解鎖`,`${key} 키를 눌러 잠시 잠금 해제`];
+    unlockHint.textContent=localized(labels);
     document.body.append(unlockHint);
     hintTimer=setTimeout(()=>unlockHint.remove(),1800);
   }
 
   function tap(region,count){
-    if(S.hidden || shot || opts.through&&!unlocked)return;
+    if(links.blocked() || S.hidden || shot || opts.through&&!unlocked)return;
     const t=now();
     if(region==='desk' && cat.art.id==='inkpaw' && S.cursor){
       const {x,y}=S.cursor;
@@ -704,7 +756,7 @@
     finally { for (const sprite of hidden) sprite.visible=true; }
   }
   const recorder = K.createSceneRecorder({state:S,clock:now,name:photoName,hideHints:withoutHints,
-    notify:post,saved:()=>say('动图拍好啦。',1.6)});
+    notify:post,saved:()=>say(localized(['动图拍好啦。','GIF ready!','GIFができたよ。','動圖拍好啦。','GIF 완성!']),1.6)});
   const {stamp} = recorder;
   function startPhoto() {
     if(shot||!pendingPhotos.length)return;
@@ -807,7 +859,9 @@
   };
 
   const api = {
+    setSecureInput:links.setSecureInput,setMusic:links.setMusic,setAgent:links.setAgent,
     gamepad(bits,lx,ly,rx,ry){
+      if(links.blocked())return;
       if(shot)return;
       if((!TUNING.gamepadOn && opts.deskKit?.controller!=='gamepad') || (S.hidden && !(performance.now()<S.obsUntil)))return;
       const t=now();K.gamepad.input(bits,lx,ly,rx,ry,t);if(K.gamepad.active(t)){noteInput('gamepad');wake(t);}
@@ -824,11 +878,14 @@
       else {restoreBacking();last=now();S.busyUntil=last+.5;requestNextFrame();}
     },
     key(code,down,capturedMs) {
+      if(links.blocked())return;
       if(S.hidden&&!(performance.now()<S.obsUntil))return;
       if(shot){if(down)noteInput('key');return;}
+      if(opts.inputMode==='rhythm' && code!=='KeyF' && code!=='KeyJ')code=keyboard.leftHand(code)?'KeyF':'KeyJ';
       key(code,down,capturedMs);
     },
     mouseMove(dx, dy) {
+      if(links.blocked())return;
       if(shot||(S.hidden&&!(performance.now()<S.obsUntil)))return;
       const t = now();
       if (Math.abs(dx) + Math.abs(dy) < 0.5) return;
@@ -848,6 +905,7 @@
       wake(t,true);
     },
     wheel(direction=1) {
+      if(links.blocked())return;
       if(shot || !direction || (S.hidden && !(performance.now()<S.obsUntil)))return;
       const t=now();
       if(cat.art.id==='inkpaw')K.shopItems.clearUse();
@@ -855,6 +913,7 @@
       noteInput('mouse');wake(t,true);
     },
     mouseButton(down, button=0) {
+      if(links.blocked())return;
       if(down && (shot || (S.hidden && !(performance.now()<S.obsUntil))))return;
       if(down===mouseButtons.has(button))return;
       if(down)mouseButtons.add(button);else mouseButtons.delete(button);
@@ -870,6 +929,7 @@
     },
     // Canvas CSS pixels; may lie outside the canvas so the eyes keep following the pointer.
     cursor(x,y) {
+      if(links.blocked())return;
       if (shot || !Number.isFinite(x) || !Number.isFinite(y)) return;
       const t=now(), prior=S.cursor;
       if (!prior || Math.abs(x-prior.x)+Math.abs(y-prior.y)>3) S.cursorSeen=t;
@@ -886,6 +946,7 @@
       updateThrough();
     },
     pet(pressed,x) {
+      if(links.blocked())return;
       if (shot || (!pressed && !S.petting)) return;
       const t=now(),start=!!pressed && !S.petting;
       S.petting=!!pressed;
@@ -922,13 +983,16 @@
     },
     options(o) {
       if(Object.keys(o).some(k=>k in cat.look && cat.look[k]!==o[k]))stopTurn();
+      const previousMode=opts.inputMode;
       const wasPomo = opts.pomodoro, oldWardrobe=opts.wardrobe, oldSpecies=cat.species;
       if ('role' in o && opts.role !== o.role) clearKeys();
       Object.assign(opts, o);
+      links.preferences(previousMode);
+      if('secureInput' in o)links.setSecureInput(o.secureInput);
       if('language' in o || 'systemLanguage' in o)mouseProp.setLanguage(petLanguage());
       K.updateGreeting?.(opts);
       if('shopDecor' in o)K.shopItems?.decor(o.shopDecor);
-      if(opts.privacy){forgetHints();discardHints();}
+      if(opts.privacy || opts.inputMode==='rhythm'){forgetHints();discardHints();}
       if('groupSize' in o||'powerSave' in o){const ratio=Math.min(opts.powerSave||opts.groupSize>4?1:opts.groupSize>2?1.25:1.5,window.devicePixelRatio||1);
         if(renderer.getPixelRatio()!==ratio){renderer.setPixelRatio(ratio);K.resize();}}
       // `tune` holds only the settings that differ from the defaults, so start from those.
@@ -965,7 +1029,7 @@
       life.setPersist(opts.persist);
       mouseProp.setVisible(opts.role!=='keys');
       if (!opts.pomodoro) S.pomo=null;
-      else if (!wasPomo) S.pomo={until:Date.now()+60000*TUNING.pomoFocus,phase:'focus'};
+      else if (!wasPomo) S.pomo={until:Date.now()+60000*TUNING.pomoFocus,phase:'focus',goal:opts.focusGoal};
       applyOutfit();
       if (oldWardrobe!==opts.wardrobe && opts.persist) api.wardrobe('refresh');
       S.busyUntil=Math.max(S.busyUntil,now()+1);
@@ -975,7 +1039,7 @@
       if (elapsedHours>48) {
         S.sulkPet=0;
         S.sulkUntil=now()+40;
-        setTimeout(()=>say('等你好久啦。',2),1200);
+        setTimeout(()=>say(localized(['等你好久啦。','I missed you!','待ってたよ。','等你好久啦。','보고 싶었어요!']),2),1200);
       } else if (elapsedHours>3) S.greetPending=true;
       applyOutfit();
     },
@@ -1044,6 +1108,7 @@
     friend(x,y) { S.friend=Number.isFinite(x) && Number.isFinite(y) ? {x,y} : null; },
     friendEvent:encounters.receive,
     test(name) {
+      if(links.blocked())return;
       const t=now();
       if(typeof name==='string' && name.startsWith('inkpaw') && cat.art.id==='inkpaw'){
         const duration=cat.art.gestureDuration(name);
@@ -1062,6 +1127,7 @@
       if(run){stopTurn();run(t);S.busyUntil=Math.max(S.busyUntil,t+3);}
     },
     sleepNow() {
+      if(links.blocked())return;
       cancelServing();K.shopItems?.clearUse();stopTurn();
       if(cat.art.gestureDuration?.(S.act?.kind))S.act=null;
       if(S.scene)endScene(now(),true);
@@ -1115,12 +1181,12 @@
     frozen = now();
     window.startDeskPreview({
       look(appearance) {
-        const sound = document.documentElement.hasAttribute('data-site-preview');
+        const sound = !!appearance.sound || document.documentElement.hasAttribute('data-site-preview');
         api.options({...appearance, persist:false, sound, keySound:'off', pomodoro:!!appearance.pomodoro, role:'both'});
       },
       key(code, down) {
         if(opts.deskKit?.controller==='gamepad')api.gamepad(down?({KeyF:16384,KeyJ:4096,Space:8192}[code]||0):0,0,0,0,0);
-        else key(code,down);
+        else api.key(code,down);
       },
       pet(down,x=innerWidth*.5) { api.pet(down,x); },
       petHit(x,y) { return ['pet','drag'].includes(hitTest(x,y,true)); },
@@ -1170,7 +1236,7 @@
 
   if (K.dev) {
     window.cat.inspect = () => ({
-      smash:S.boardSlam,speech:bubble?.text||null,angerMark:angerMark.visible,
+      links:links.status,smash:S.boardSlam,speech:bubble?.text||null,angerMark:angerMark.visible,
       paws:Object.fromEntries(Object.entries(paws).map(([name,p])=>[name,{key:p.key?.code,down:p.down,onMouse:!!p.onMouse,position:p.pos.toArray()}])),
       hints:popups.map(p=>({key:p.key.code,screen:screen(p.sprite.position,V()).toArray(),origin:screen(p.sprite.userData.base,V()).toArray(),width:p.sprite.scale.x})),
       tailKey:tailTap.key?.code,tailReach:tailTap.reach,ear:P.ears.x,thump:S.thumpLift,
@@ -1197,7 +1263,7 @@
       return 1;
     };
     for (const event of ['keydown','keyup']) addEventListener(event,e=>{
-      if (event==='keyup' || !e.repeat) key(e.code,event==='keydown');
+      if (event==='keyup' || !e.repeat) api.key(e.code,event==='keydown');
     });
   }
   if (K.devPointer) {

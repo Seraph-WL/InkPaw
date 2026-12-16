@@ -1529,8 +1529,12 @@ ${paintCheeks}
         c.haunchX=cupSeat*c.cupPhase*(1-planted)+(c.gripSeat||0)*planted;
       }
     }
-    function animate({state,eyes,ears,paws,tailTip,tailWeight,space,thump,lift,tailPhase,t,dt,headYaw,breathe=0,blink,cross,gaze,open,lick,blush,sleep,lie,mouse,acting,actingLeft,actingRight,cupPaw}){
+    function animate({state,link,eyes,ears,paws,tailTip,tailWeight,space,thump,lift,tailPhase,t,dt,headYaw,breathe=0,blink,cross,gaze,open,lick,blush,sleep,lie,mouse,acting,actingLeft,actingRight,cupPaw}){
       if(!current)return;
+      if(link){
+        acting=acting || link.cover>0;
+        actingRight=actingRight || link.think>.01 || link.ring>.01 || link.sway>0;
+      }
       const c=current,u=c.uniforms,dog=c.species==='dog',whale=c.species==='whale'||c.full;
       const lyingCat=c.full&&c.species==='cat'?smooth(.06,.89,lie):0;
       u.tuck.value=smooth(.04,.78,lyingCat);
@@ -1683,7 +1687,7 @@ ${paintCheeks}
               tx=diff.x-part.mesh.position.x;ty=diff.y-part.mesh.position.y;
             }
             const scale=1+((lookState.figureShape?.tail||1)-1)*(1-weight);
-            const sway=(1-sleep)*(1-lie)*(.13*Math.sin(tailPhase*1.37)+.053*Math.sin(tailPhase*.71)-.20*c.edgeTwist*(1-weight));
+            const sway=(1-sleep)*(1-lie)*(.08*(link?.beat||0)+.13*Math.sin(tailPhase*1.37)+.053*Math.sin(tailPhase*.71)-.20*c.edgeTwist*(1-weight));
             poseTail(part,tx,ty,weight,scale,rig.active && space<=thump?lift:0,sway,space>thump,fold*(1-weight));
             // Even between two poses sharing a tip, the middle of a curled tail moves.
             d.set(1,0);

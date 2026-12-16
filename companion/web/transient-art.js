@@ -7,7 +7,7 @@ K.createTransientArt = function createTransientArt({state, clock}) {
   const head = V();
   const clamp = n => Math.min(1, Math.max(0, n));
   const ease = n => { const u = clamp(n); return u * u * (3 - 2 * u); };
-  const allowed = new Set(['anger','bang','dust','heart','check','card','marks','sweat']);
+  const allowed = new Set(['anger','bang','dust','heart','check','card','marks','sweat','note','bell']);
 
   function makeSprite(map, layer) {
     const material = new THREE.SpriteMaterial({map, transparent:true, depthTest:false, depthWrite:false});

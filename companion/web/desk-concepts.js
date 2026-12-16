@@ -144,10 +144,18 @@ const DeskConcepts=(()=>{
       }
     }else if(id==='vinyl'){
       const x=board?-width*.34:-.057,z=board?edge+.048:-.068,r=board?.099:.069,y=board?.174:.097;
+      const turntable=new THREE.Group();
+      turntable.name='vinylRecord';turntable.position.set(x,y,z);group.add(turntable);
+      group.turntable=turntable;
+      const first=group.children.length;
       disc(x,y,z,r,r,.018,'#34323b');
       const ring=mesh(new THREE.TorusGeometry(r*.72,r*.022,5,36),'#ae9292',x,y+.012,z);ring.rotation.x=-Math.PI/2;
       disc(x,y+.016,z,r*.37,r*.37,.008,'#eaa2a1');
       disc(x,y+.024,z,r*.09,r*.09,.007,'#fff1d8');
+      box(x-r*.58,y+.012,z,.045,.004,.014,'#e9c0a0');
+      for(const part of group.children.slice(first)){
+        part.position.sub(turntable.position);turntable.add(part);
+      }
       line([[x+r*1.15,y+.018,z-r*.61],[x+r*.95,y+.032,z-r*.07],[x+r*.44,y+.035,z+r*.18]],r*.066,'#f8d69c');
     }else if(id==='sleeper'){
       if(board){

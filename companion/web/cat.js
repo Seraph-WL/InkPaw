@@ -842,6 +842,7 @@
   }
   const outlineParts = arms.flatMap(arm=>[arm.paw,arm.rim,...arm.limb.meshes,...arm.limb.rims]);
   K.cat = {
+    get hatVisible(){return Object.values(hats).some(node=>node.visible);},
     look,coat,art,proportions,outfit,swingScarf:swingEnd,displayName,exportCat,setLook,setOutfit,
     home:HOME,body,bend,lying,NECK_S:neckAnchor.y,headPivot,head,eyes,ears,whiskers,arms,hind,blushMat,
     attach,frameAt,lieAt,bendBody,placeCollar,placeHead,turnEar,setYawn,setLid,setLick,kickHind,
