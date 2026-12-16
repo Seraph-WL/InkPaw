@@ -66,20 +66,24 @@
     byId('page-name').textContent='搜索结果';byId('page-sub').textContent='';
     for(const page of pages){
       page.hidden=true;
-      for(const row of page.querySelectorAll('.care-row,.row,h2,.pet-grid button,.theme-choice,.bar button,[data-care],.tune-group summary,.partner-field,.desk-design')){
+      const segmentNames=new Map();
+      for(const row of page.querySelectorAll('[data-segment],.care-row,.row,h2,.pet-grid button,.theme-choice,.bar button,[data-care],.tune-group summary,.partner-field,.desk-design,#keyboard-access')){
         const hiddenAncestor=row.parentElement.closest('[hidden]:not([data-panel])');
         if(row.hidden || (hiddenAncestor && hiddenAncestor!==page) || row.querySelector('.row,.care-row'))continue;
         const name=(row.querySelector('label,.shop-name,strong')?.textContent||(row.matches('button')?row.textContent:row.firstChild?.textContent)||'').trim();
         if(!name || !name.toLowerCase().includes(q))continue;
+        const segment=row.dataset.segment || row.closest('[data-panel]')?.dataset.panel;
+        if(row.dataset.segment)segmentNames.set(segment,name);
+        else if(row.matches('h2') && segmentNames.get(segment)===name)continue;
         const b=document.createElement('button'),place=document.createElement('small');b.type='button';b.append(name);
         place.textContent=page.dataset.section;b.append(place);b.onclick=()=>{
           showTab(page.dataset.section);
-          const panel=row.closest('[data-panel]');
-          if(panel)selectSegment(page,panel.dataset.panel);
+          if(segment)selectSegment(page,segment);
           if(row.matches('.pet-filtered'))byId('pet-filters').querySelector('[data-pf=all]').click();
           window.revealShopResult?.(row);
           for(let group=row.closest('details');group;group=group.parentElement.closest('details'))group.open=true;
-          row.scrollIntoView({block:'center'});
+          if(row.dataset.segment)main.scrollTop=0;
+          else row.scrollIntoView({block:'center'});
           const target=row.matches('button')?row:row.querySelector('input,select,button,textarea');target?.focus({preventScroll:true});
         };results.append(b);
       }

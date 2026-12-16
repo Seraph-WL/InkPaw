@@ -79,6 +79,15 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await page.setViewportSize({width:836,height:590});
     await page.emulateMedia({colorScheme:'dark'});
     await page.evaluate(()=>InkLocale.set('zh'));
+    for(const segment of await page.locator('[data-segment]').all()){
+      const name=await segment.textContent(),key=await segment.getAttribute('data-segment');
+      await page.locator('#search').fill(name);
+      const matches=page.locator('#search-results button').filter({hasText:name});
+      assert.equal(await matches.count(),1,name);
+      await matches.click();
+      assert(await page.locator('[data-panel="'+key+'"]').isVisible(),name);
+      assert(await segment.evaluate(b=>b===document.activeElement && b.getAttribute('aria-pressed')==='true'),name);
+    }
     for(const [query,target] of [['键盘音量','sound'],['启用本机直播源','obs'],['杯子款式','objects'],['省电模式','general']]){
       await page.locator('#search').fill(query);
       await page.locator('#search-results button').first().click();
