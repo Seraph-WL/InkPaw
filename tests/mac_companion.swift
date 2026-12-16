@@ -27,6 +27,17 @@ final class Receiver:NSView {
     app.statusReports=false;app.cats=[CatPanel(app:app,index:0)]
     app.applyScale(1,keepOrigin:false)
     let main=app.main
+    for state in StatusPaw.allCases {
+        let icon = state.image
+        try check(icon.isTemplate && icon.size == NSSize(width:18,height:18), "menu mark is an 18pt template")
+    }
+    app.keyboardAllowed = false
+    try check(app.statusPaw == .waiting, "permission dot")
+    app.keyboardAllowed = true
+    app.manuallyHidden = true
+    try check(app.statusPaw == .resting, "outline while hidden")
+    app.manuallyHidden = false
+    try check(app.statusPaw == .online, "solid paw after wake and show")
     let area=NSScreen.main!.visibleFrame
     let rect=CGRect(x:area.midX-180,y:area.midY-184,width:360,height:368)
     main.panel.setFrame(rect,display:true)
@@ -118,6 +129,8 @@ final class Receiver:NSView {
         try await Task.sleep(nanoseconds:150_000_000)
     }
     try check(previewReady,"settings received the current custom cat portrait from the native overlay")
+    // Restore the desktop subject after testing the legacy custom portrait.
+    _=try await js(settings,"document.querySelector('button[data-coat=inkpaw]').click();1")
     let first=app.settings.window!
     _=try await js(settings,"showTab('系统');1")
     first.miniaturize(nil)
@@ -139,12 +152,15 @@ final class Receiver:NSView {
         if (result.1 as? HTTPURLResponse)?.statusCode==200{frame=result.0}
     }
     try check(frame.starts(with:[137,80,78,71,13,10,26,10]),"native web scene delivered a PNG through the OBS browser source")
+    try check(try await js(main.webView,"K.cat.art.mesh?.name === 'InkPawFullFigure'") as? Bool == true, "OBS test uses the skinned cat")
     app.manuallyHidden=true;app.updateVisibility()
     app.tick()
     try await Task.sleep(nanoseconds:230_000_000)
-    app.tick()
     app.handleKey(0,down:true)
     try await Task.sleep(nanoseconds:90_000_000)
+    // No poll timer in this host. Drive the OBS frame that advances the
+    // hidden scene to contact before checking both visibility and key state.
+    app.tick()
     let hiddenKey=try await js(main.webView,"cat.state.hidden && K.keyboard.resolve('KeyA').down") as? Bool
     try check(!main.panel.isVisible && hiddenKey==true,"the OBS scene keeps accepting keys with the desktop overlay hidden")
     app.handleKey(0,down:false)
@@ -152,6 +168,13 @@ final class Receiver:NSView {
     _=try await js(settings,"send({obsSwitch:false});1")
     try await Task.sleep(nanoseconds:200_000_000)
     try check(app.obs==nil,"settings disabled the local OBS listener")
+    _=try await js(main.webView,"cat.sleepNow();1")
+    try await Task.sleep(nanoseconds:250_000_000)
+    try check(app.statusPaw == .resting, "sleep event switches to an outline")
+    app.handleKey(0,down:true)
+    try await Task.sleep(nanoseconds:250_000_000)
+    try check(app.statusPaw == .online, "wake event restores the solid paw")
+    app.handleKey(0,down:false)
     app.settings.window?.orderOut(nil);main.panel.orderOut(nil)
 }
 

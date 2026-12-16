@@ -481,6 +481,7 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス
 回到右下角|Reset to bottom right|右下に戻す
 显示桌宠|Show pet|ペットを表示
 隐藏桌宠|Hide pet|ペットを隠す
+桌宠已隐藏|Pet hidden|ペットは非表示です
 启用键盘互动…（输入监控）|Enable keyboard input…|キーボード連携を有効にする…
 授权后重新启动|Restart after granting access|許可したら再起動
 退出墨爪键盘猫|Quit InkPaw|墨爪を終了

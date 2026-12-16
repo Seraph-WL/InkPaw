@@ -363,11 +363,16 @@
     return {age,yaw:Math.PI*(outward+back),
       lead:glance+.25*(Math.sin(Math.PI*outward)+Math.sin(Math.PI*back))};
   }
+  let reportedSleep=false;
   function update(t, dt, demoActive=false) {
     K.turnPose.restore();
     advanceCare(t);
     K.shopItems?.step(t,dt);
     const {idle,pet} = rhythm.sleepAndTouch(t,dt);
+    if (reportedSleep !== S.asleep) {
+      reportedSleep = S.asleep;
+      post({asleep:reportedSleep});
+    }
     // A wake-up move gets the same grip window as a seated move. Begin
     // that window once the cat's rising pose has released its planted paws.
     if(mouseAfterRise && !S.lying && !S.asleep){

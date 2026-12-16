@@ -249,6 +249,7 @@ extension AppDelegate {
     }
 
     func updateVisibility(loaded: CatPanel? = nil) {
+        updateStatusPaw()
         for pet in cats {
             let visible = !(manuallyHidden || fullscreenHiddenCats.contains(pet.index))
             if !visible { pet.webView.cancelPress() }

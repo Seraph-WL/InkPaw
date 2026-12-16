@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var main: CatPanel { cats[0] }
     var panel: NSPanel { main.panel }
     var statusItem: NSStatusItem?
+    private var mainAsleep = false
     var manuallyHidden = false
     var fullscreenHiddenCats: Set<Int> = []
     var altHeld = false {
@@ -222,7 +223,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func pageLoaded(_ pet: CatPanel) {
-        if pet.isMain { pet.js("cat.memory(" + memoryJSON + ")") }
+        if pet.isMain {
+            mainAsleep = false
+            pet.js("cat.memory(" + memoryJSON + ")")
+        }
         pet.lastFriend = nil
         pushOptions(to: pet)
         updateVisibility(loaded: pet)
@@ -290,10 +294,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func updateStatusTitle() {
-        let label = keyboardAllowed ? "键盘互动已连接" : "等待系统允许键盘互动"
-        statusItem?.button?.title = keyboardAllowed ? "🐈‍⬛" : "🐈‍⬛⚠️"
-        statusItem?.button?.setAccessibilityValue(InkLanguage.text(label, defaults: defaults))
+        updateStatusPaw()
         settings.refresh()
+    }
+
+    var statusPaw: StatusPaw {
+        if !keyboardAllowed { return .waiting }
+        if manuallyHidden || fullscreenHiddenCats.contains(0) || mainAsleep { return .resting }
+        return .online
+    }
+
+    func updateStatusPaw() {
+        guard let button = statusItem?.button else { return }
+        let state = statusPaw
+        let label: String
+        switch state {
+        case .online: label = "键盘互动已连接"
+        case .waiting: label = "等待系统允许键盘互动"
+        case .resting: label = manuallyHidden || fullscreenHiddenCats.contains(0) ? "桌宠已隐藏" : "打盹"
+        }
+        button.title = ""
+        button.image = state.image
+        button.setAccessibilityValue(InkLanguage.text(label, defaults: defaults))
     }
 
     func explainPermission() {
@@ -378,6 +400,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pet.hit = region
             pet.updateMouseTarget()
             refreshCursor(pet)
+        } else if pet.isMain, let asleep = event["asleep"] as? Bool {
+            mainAsleep = asleep
+            updateStatusPaw()
         } else if pet.isMain, let frame = event["obsFrame"] as? String {
             if obs?.hasRecentClient == true { _ = obs?.publish(dataURL: frame) }
         } else if pet.isMain, let preview = event["catPreview"] as? [String: Any] {
