@@ -3,6 +3,32 @@
   const byId=id=>document.getElementById(id);
   const main=byId('settings-main'),search=byId('search'),results=byId('search-results');
   const buttons=[...document.querySelectorAll('nav [data-tab]')], pages=[...document.querySelectorAll('[data-section]')];
+  const headings={
+    猫咪:['我的伙伴','挑选或微调桌边陪你打字的小伙伴'],
+    衣柜:['墨爪杂货铺','用敲键攒下的小鱼干，换点小零食与桌边小物'],
+    桌面:['桌面工坊','自由搭配键鼠套装、茶杯、窗口穿透与本地音效'],
+    习性:['脾气与专注','定个合拍的性格，开启番茄钟让它监督你休息'],
+    相册:['留影与手账','留下可爱瞬间、查看今日手账，或把伙伴打包带去新电脑'],
+    系统:['系统与连接','管理输入监控权限、OBS 透明直播源、好友联机与 AI 伙伴']
+  };
+  document.querySelector('.appbar').addEventListener('mousedown',event=>{
+    if(!care.isMac || event.button!==0 || event.target.closest('.bar-tools'))return;
+    event.preventDefault();
+    send({dragSettings:true});
+  });
+  function selectSegment(page,key){
+    for(const b of page.querySelectorAll('[data-segment]'))b.setAttribute('aria-pressed',b.dataset.segment===key);
+    for(const panel of page.querySelectorAll('[data-panel]'))panel.hidden=panel.dataset.panel!==key;
+    try{localStorage.setItem('care-segment.'+page.dataset.section,key);}catch{}
+  }
+  for(const page of pages){
+    const segments=[...page.querySelectorAll('[data-segment]')];
+    if(!segments.length)continue;
+    let saved;
+    try{saved=localStorage.getItem('care-segment.'+page.dataset.section);}catch{}
+    selectSegment(page,segments.some(b=>b.dataset.segment===saved)?saved:segments[0].dataset.segment);
+    for(const b of segments)b.onclick=()=>{selectSegment(page,b.dataset.segment);main.scrollTop=0;};
+  }
   let tab,positions={};
   try{positions=JSON.parse(localStorage.getItem('care-scroll')||'{}');}catch{}
   function remember(){if(tab && !search.value)positions[tab]=main.scrollTop;}
@@ -13,7 +39,7 @@
   let keepSession=false;
   function protectEditor(event){
     const control=event.target.closest?.('button,input,select,textarea,summary,a,[role="button"]');
-    if(!control || control.matches('nav [data-tab],#preview-toggle,#quick-scale'))return;
+    if(!control || control.matches('nav [data-tab],[data-segment],[data-pf],.backdrop-dots button,#preview-toggle,#quick-scale'))return;
     if(control.matches('#desk-concept-studio select,#desk-concept-studio button.desk-design,[data-field="style"] select'))return;
     if(control.closest('[data-field]') &&
        control.matches('button[data-coat],button.theme-choice,input[type="checkbox"],input[type="range"]'))return;
@@ -29,7 +55,7 @@
   window.careNavigation=next=>{
     if(tab==='衣柜' && tab!==next)document.dispatchEvent(new Event('inkpaw-shop-leave'));
     tab=next;document.body.dataset.page=next;search.value='';results.hidden=true;
-    byId('page-name').textContent=({猫咪:'猫咪',衣柜:'墨爪杂货铺',桌面:'桌面与声音',习性:'习性与提醒',相册:'相册与迁移',系统:'系统与直播'})[tab]||tab;
+    [byId('page-name').textContent,byId('page-sub').textContent]=headings[tab];
     main.scrollTop=positions[next]||0;
     try{localStorage.setItem('care-tab',next);}catch{}
   };
@@ -37,18 +63,24 @@
   function findSettings(){
     const q=search.value.trim().toLowerCase();results.replaceChildren();results.hidden=!q;
     if(!q){showTab(tab||'猫咪');return;}
-    byId('page-name').textContent='搜索结果';
+    byId('page-name').textContent='搜索结果';byId('page-sub').textContent='';
     for(const page of pages){
       page.hidden=true;
-      for(const row of page.querySelectorAll('.care-row,.row,h2,.pet-grid button,.theme-choice,.bar button,[data-care],.tune-group summary')){
-        const hiddenAncestor=row.parentElement.closest('[hidden]');
+      for(const row of page.querySelectorAll('.care-row,.row,h2,.pet-grid button,.theme-choice,.bar button,[data-care],.tune-group summary,.partner-field,.desk-design')){
+        const hiddenAncestor=row.parentElement.closest('[hidden]:not([data-panel])');
         if(row.hidden || (hiddenAncestor && hiddenAncestor!==page) || row.querySelector('.row,.care-row'))continue;
-        const name=(row.querySelector('label')?.textContent||(row.matches('button')?row.textContent:row.firstChild?.textContent)||'').trim();
+        const name=(row.querySelector('label,.shop-name,strong')?.textContent||(row.matches('button')?row.textContent:row.firstChild?.textContent)||'').trim();
         if(!name || !name.toLowerCase().includes(q))continue;
         const b=document.createElement('button'),place=document.createElement('small');b.type='button';b.append(name);
         place.textContent=page.dataset.section;b.append(place);b.onclick=()=>{
-          showTab(page.dataset.section);window.revealShopResult?.(row);const group=row.closest('details');if(group)group.open=true;row.scrollIntoView({block:'center'});
-          const target=row.matches('button')?row:row.querySelector('input,select,button');target?.focus({preventScroll:true});
+          showTab(page.dataset.section);
+          const panel=row.closest('[data-panel]');
+          if(panel)selectSegment(page,panel.dataset.panel);
+          if(row.matches('.pet-filtered'))byId('pet-filters').querySelector('[data-pf=all]').click();
+          window.revealShopResult?.(row);
+          for(let group=row.closest('details');group;group=group.parentElement.closest('details'))group.open=true;
+          row.scrollIntoView({block:'center'});
+          const target=row.matches('button')?row:row.querySelector('input,select,button,textarea');target?.focus({preventScroll:true});
         };results.append(b);
       }
     }
@@ -148,7 +180,9 @@
   scale.oninput=()=>byId('quick-size').value=Math.round(scale.value*100)+'%';
   scale.onchange=()=>applyPrefs({scale:Number(scale.value)});
   through.onchange=()=>applyPrefs({through:through.checked});
-  byId('access-link').onclick=()=>showTab('系统');
+  byId('access-link').onclick=()=>{
+    showTab('系统');selectSegment(byId('panel-general').closest('[data-section]'),'general');main.scrollTop=0;
+  };
   for(const button of document.querySelectorAll('[data-care]')){
     button.onclick=()=>send({careAction:button.dataset.care});
   }
@@ -159,6 +193,9 @@
     through.checked=!!care.through;
     byId('access-state').textContent=care.keyboardAccess===false?'键盘待授权':care.keyboardAccess===true?'键盘已连接':'键盘互动';
     byId('access-link').dataset.status=care.keyboardAccess===false?'waiting':'ok';
+    document.documentElement.classList.toggle('is-mac',!!care.isMac);
+    byId('stage-tag').textContent=CatProfiles.usesInkPaw(care)?'3D 骨骼':'绘本插画';
+    byId('active-name').translate=care.coat!=='custom';
     byId('search-key').textContent=care.isMac?'⌘ F':'Ctrl F';
     const timer=document.querySelector('[data-care="pomodoro"]');
     timer.textContent=care.pomodoro?'结束番茄钟':'开始番茄钟';timer.setAttribute('aria-pressed',!!care.pomodoro);

@@ -47,6 +47,7 @@ const output=process.argv[2];
       };
     });
     if(output)fs.mkdirSync(output,{recursive:true});
+    await page.locator('#more-actions').click();
     async function play(id,n,shot){
       await child.evaluate(()=>{window.auditAction=null;window.stats={steps:0,solves:0,draws:0,acts:new Set()};});
       await page.locator('#preview-motion').selectOption(id);

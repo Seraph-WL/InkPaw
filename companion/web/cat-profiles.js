@@ -19,11 +19,11 @@ const CatProfiles = (() => {
   let labels;
   function translatedName(id,language) {
     const base=Object.hasOwn(names,id) ? names[id] : names.inkpaw;
-    if(!language || language.startsWith('zh'))return base;
+    if(!language || language==='zh' || language==='zh-CN')return base;
     if(!labels)labels=new Map((globalThis.InkPawCatalog||'').trim().split('\n').map(row=>{
-      const [zh,en,ja]=row.split('|');return [zh,[en,ja]];
+      const [zh,en,ja,tw,ko]=row.split('|');return [zh,{en,ja,'zh-TW':tw,ko}];
     }));
-    return labels.get(base)?.[language.startsWith('ja')?1:0] || base;
+    return labels.get(base)?.[language] || base;
   }
   function fileStem(name) {
     const stem=String(name).replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g,'-').replace(/^[.\s]+|[.\s]+$/g,'') || 'InkPaw';
@@ -96,6 +96,8 @@ const CatProfiles = (() => {
       ink:'#16161b', nose:'#282126', mouth:'#876e66', eye:'olive', lid:'#b9ae59',
       inner:'#99838a', ears:0.77, rim:'#f8f4e9', arm:'#a69b90', whisker:'#ede9da'};
   function presetFit(look,id,c,baseLook) {
+    // The rig has its own coat. Keep hair and pattern overrides for the other pets.
+    if(id==='inkpaw' && look.coat!=='custom')return {matches:true,editedShape:false,shapeRatio:{}};
     const savedPreset=look.coat==='custom'&&baseLook;
     const alteredMarks=savedPreset&&['calico','points','tuxedo','van','spots','socks','tipping','ragdollV','inkPaw','striped'].some(k=>!!c[k]!==!!baseLook[k]);
     const editedPattern=look.pattern!=='auto' && (look.pattern==='tabby')!==!!baseLook?.striped;

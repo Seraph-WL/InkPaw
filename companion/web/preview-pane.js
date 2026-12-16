@@ -10,13 +10,13 @@
   }
   const send = (peer, kind, value) => peer.postMessage({channel,kind,value},targetOrigin);
   const fields = ['language','coat','style','custom','eye','hair','pattern','shine','gloves','whiskers','blush','collar',
-    'cable','board','deskKit','deskColors','pomodoro','cup','opacity','wardrobe','festival','wardrobeOwned','shopDecor','privacy'];
+    'sound','cable','board','deskKit','deskColors','pomodoro','cup','opacity','wardrobe','festival','wardrobeOwned','shopDecor','privacy'];
   function appearance(input = {}) {
     const out = {};
     for (const field of fields) if (Object.prototype.hasOwnProperty.call(input,field)) out[field] = input[field];
     const tune = input.tune || {};
     out.tune = {};
-    for (const key of ['clockSize','mouseGain','typeRate','mashKeys','crossAt','calmRate','wakeAnnoy']) if (Number.isFinite(tune[key])) out.tune[key] = tune[key];
+    for (const key of ['purrAfter','purrVolume','clockSize','mouseGain','typeRate','mashKeys','crossAt','calmRate','wakeAnnoy']) if (Number.isFinite(tune[key])) out.tune[key] = tune[key];
     for(const key of ['catMouse','annoyOn','slamOnlyFast','slamOn']) if(typeof tune[key]==='boolean') out.tune[key]=tune[key];
     return out;
   }
@@ -223,6 +223,41 @@
   const toggle = document.getElementById('preview-toggle');
   if (!mount || !pane || !toggle) return;
   const actions = [...pane.querySelectorAll('[data-preview-action]')];
+  const backdrop = pane.querySelector('.scene-stage');
+  const dots = [...pane.querySelectorAll('.backdrop-dots [data-bg]')];
+  function setBackground(key) {
+    if(!backdrop)return;
+    backdrop.dataset.bg=dots.some(dot=>dot.dataset.bg===key)?key:'paper';
+    for(const dot of dots)dot.setAttribute('aria-pressed',dot.dataset.bg===backdrop.dataset.bg);
+  }
+  for(const dot of dots)dot.onclick=()=>{
+    setBackground(dot.dataset.bg);
+    try{localStorage.setItem('inkpaw.preview.background',dot.dataset.bg);}catch{}
+  };
+  let background;
+  try{background=localStorage.getItem('inkpaw.preview.background');}catch{}
+  setBackground(background);
+
+  const more = document.getElementById('more-actions'),popover = document.getElementById('more-popover');
+  function showMore(visible){
+    if(!more || !popover)return;
+    more.setAttribute('aria-expanded',visible);
+    popover.hidden=!visible;
+  }
+  if(more) {
+    more.onclick=()=>showMore(popover.hidden);
+    document.addEventListener('pointerdown',event=>{
+      if(!event.target.closest('.more-wrap,#settings-options'))showMore(false);
+    });
+    document.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&!popover.hidden&&!event.target.closest('#settings-options')){
+        showMore(false);more.focus();
+      }
+    });
+    document.addEventListener('focusin',event=>{
+      if(!event.target.closest('.more-wrap,#settings-options'))showMore(false);
+    });
+  }
   const narrow = matchMedia('(max-width: 859px)');
   const remembered = {};
   for (const size of ['wide','narrow']) {
@@ -249,8 +284,9 @@
   }
   // The iframe stays click-through so looking around never steals the settings field's focus.
   mount.addEventListener('pointerdown',event=>{
-    if(!ready || !frame || strokePointer!==null || !event.isPrimary || event.button!==0)return;
+    if(!event.isPrimary || event.button!==0)return;
     event.preventDefault();
+    if(!ready || !frame || strokePointer!==null)return;
     resetPointer();
     mount.setPointerCapture(event.pointerId);
     strokePointer=event.pointerId;
@@ -307,6 +343,7 @@
     const label = toggle.querySelector('.toggle-label');
     if (label) label.textContent = text;
     if (!show || !open || document.hidden) {
+      showMore(false);
       releaseStroke();
       resetPointer();
       if (frame) frame.remove();
@@ -387,7 +424,7 @@
       if(species)option.dataset.forAnimal=species;
       picker.add(option);
     };
-    for(const button of actions)add(button.dataset.previewAction,button.textContent.replace(/^[☕◡↻]\s*/, '').trim(),
+    for(const button of actions)add(button.dataset.previewAction,button.textContent.trim(),
       button.dataset.previewAction==='turnaround'?'cat':null);
     for(const button of document.querySelectorAll('#habit-demos [data-test]'))
       add(button.dataset.test,button.textContent,button.dataset.animal);

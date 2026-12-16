@@ -7,11 +7,11 @@
   style.href = 'partners.css';
   document.head.append(style);
   const catalog = new Map((window.InkPartnerCatalog || '').trim().split('\n').map(s => {
-    const [zh, en, ja] = s.split('|'); return [zh, [zh, en, ja]];
+    const [zh, en, ja, tw, ko] = s.split('|'); return [zh, {zh, en, ja, 'zh-TW':tw, ko}];
   }));
   function tr(zh, en, variables = {}) {
-    const lang = document.documentElement.lang.slice(0, 2);
-    const value = catalog.get(zh)?.[{zh:0, en:1, ja:2}[lang]] || (lang === 'en' ? en : zh);
+    const lang = document.documentElement.lang;
+    const value = catalog.get(zh)?.[lang] || (lang === 'en' ? en : zh);
     return value.replace(/\{(\w+)\}/g, (_, k) => Array.isArray(variables[k]) ? tr(...variables[k]) : variables[k] ?? '');
   }
   const copy = new WeakMap();
@@ -31,9 +31,9 @@
   function section(id, zh, en) {
     const group = document.createElement('div');
     group.id = id; group.className = 'form-block ink-partners'; group.setAttribute('translate', 'no');
-    page.insertBefore(group, page.querySelector('.release-notes'));
+    page.querySelector(id==='peer-room'?'#panel-friends':'#panel-ai').append(group);
     text(element('h2', group), zh, en);
-    const body = element('div', group); body.className = 'form-list';
+    const body = element('div', group); body.className = 'form-list surface-card';
     return body;
   }
   function hint(parent, zh, en) { const p = element('p', parent); p.className = 'hint'; return text(p, zh, en); }

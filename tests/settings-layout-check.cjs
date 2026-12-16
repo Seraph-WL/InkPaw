@@ -10,6 +10,36 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     const page = await browser.newPage({locale:'zh-CN'});
     await page.goto(pathToFileURL(path.resolve(__dirname,'../companion/web/settings.html')).href);
     const toggle=page.locator('#preview-toggle'),main=page.locator('#settings-main');
+    await page.setViewportSize({width:1080,height:720});
+    await page.evaluate(()=>initCare({isMac:true,coat:'inkpaw',tune:{},hair:'long',pattern:'tabby'}));
+    for(const field of ['style','hair','shine','pattern'])
+      assert(await page.locator('[data-field='+field+']').isHidden(),field);
+    assert(await page.evaluate(()=>CatProfiles.usesInkPaw(care)));
+    assert.equal(await page.locator('#panel-theme .desk-clock-grid,.shop-looks,[data-coat=custom]').count(),0);
+    assert.equal(await page.locator('.preview-content > .preview-reactions button:visible').count(),4);
+    await page.locator('[data-coat=orange]').click();
+    for(const field of ['style','hair','shine','pattern'])
+      assert(await page.locator('[data-field='+field+']').isVisible(),field);
+    assert.deepEqual(await page.evaluate(()=>[care.hair,care.pattern]),['long','tabby']);
+    await page.locator('[data-coat=inkpaw]').click();
+    for(const lang of ['zh','ja','en','ko','zh-TW']){
+      await page.evaluate(lang=>InkLocale.set(lang),lang);
+      for(const id of ['quick-scale','quick-through']){
+        const control=page.locator('#'+id);
+        assert(await control.isVisible());
+        assert(await control.evaluate(e=>{
+          const r=e.getBoundingClientRect();
+          return r.bottom<=innerHeight&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e;
+        }),id+' clipped in '+lang);
+      }
+    }
+    await page.locator('[data-bg=night]').first().click();
+    await page.reload();
+    assert.equal(await page.locator('.scene-stage').getAttribute('data-bg'),'night');
+    await page.locator('#more-actions').click();
+    assert(await page.locator('#preview-motion').isVisible());
+    await page.keyboard.press('Escape');
+    assert(await page.locator('#preview-motion').isHidden());
     for(const [width,height] of [[1280,800],[1024,683],[860,620],[850,620],[640,520],[420,360],[375,600]]){
       await page.setViewportSize({width,height});
       await page.locator('[data-tab=衣柜]').click();
@@ -31,18 +61,29 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await toggle.click();
       assert(await page.locator('#desk-preview').isVisible());
       await toggle.click();
-      for(const locale of ['zh','en','ja']){
+      for(const locale of ['zh','en','ja','ko','zh-TW']){
         await page.evaluate(lang=>InkLocale.set(lang),locale);
         for(const tab of ['猫咪','衣柜','桌面','习性','相册','系统']){
           await page.locator('[data-tab="'+tab+'"]').click();
-          assert(await main.evaluate(el => el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth),
-            tab+' '+locale+' overflows at '+width);
+          const segments=page.locator('[data-section="'+tab+'"] [data-segment]');
+          const count=await segments.count();
+          if(tab==='系统'||tab==='桌面')assert.equal(count,4);
+          for(let i=0;i<Math.max(1,count);i++){
+            if(count)await segments.nth(i).click();
+            assert(await main.evaluate(el => el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth),
+              tab+' '+i+' '+locale+' overflows at '+width);
+          }
         }
       }
     }
     await page.setViewportSize({width:836,height:590});
     await page.emulateMedia({colorScheme:'dark'});
     await page.evaluate(()=>InkLocale.set('zh'));
+    for(const [query,target] of [['键盘音量','sound'],['启用本机直播源','obs'],['杯子款式','objects'],['省电模式','general']]){
+      await page.locator('#search').fill(query);
+      await page.locator('#search-results button').first().click();
+      assert(await page.locator('[data-panel='+target+'] :focus').isVisible(),query);
+    }
     await page.locator('[data-tab=相册]').click();
     const pose=page.locator('#pose'),popup=page.locator('#settings-options');
     await pose.click();
@@ -61,6 +102,6 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await page.reload();
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     await toggle.click();assert(await page.locator('#desk-preview').isVisible());
-    console.log('7 种窗口尺寸、3 种界面语言、所有页面、预览收放与恢复、深色下拉菜单及键盘操作通过');
+    console.log('7 种窗口尺寸、5 种界面语言、所有页面、预览收放与恢复、深色下拉菜单及键盘操作通过');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

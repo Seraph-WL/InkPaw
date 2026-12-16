@@ -36,6 +36,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
     await settings.locator('[data-tab="习性"]').click();
     const child=await (await settings.locator('#scene-mount iframe').elementHandle()).contentFrame();
     await child.waitForFunction(()=>K.cat.art.mesh?.getObjectByName('InkPawRig'));
+    await settings.locator('#more-actions').click();
     const picker=settings.locator('#preview-motion');
     const missing=await settings.evaluate(()=>{
       const choices=new Set(Array.from(document.getElementById('preview-motion').options,o=>o.value));

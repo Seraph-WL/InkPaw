@@ -1,5 +1,5 @@
 // Exercise the settings form and the same scene renderer used by both desktop hosts.
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {chromium} = require('./chromium-file-scene.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -31,6 +31,8 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     });
     const stage=settings.frameLocator('#scene-mount iframe');
     await stage.locator('canvas').waitFor();
+    const child=await (await settings.locator('#scene-mount iframe').elementHandle()).contentFrame();
+    await child.waitForFunction(()=>typeof K!=='undefined' && K.cat?.art?.mesh?.name==='InkPawFullFigure');
     if(process.env.SETTINGS_SCREENSHOT){
       await settings.waitForTimeout(1000);
       await settings.screenshot({path:process.env.SETTINGS_SCREENSHOT});
@@ -43,6 +45,7 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     await settings.locator('#quick-through').check();
     assert.deepEqual(await settings.evaluate(()=>[care.scale,care.through]),[1.35,true]);
     await settings.locator('[data-tab=桌面]').click();
+    await settings.locator('[data-segment=window]').click();
     assert.equal(await settings.locator('[data-field=scale] input').inputValue(),'1.35');
     assert(await settings.locator('[data-field=through] input').isChecked());
     await settings.locator('[data-care=resetPosition]').click();
@@ -90,21 +93,27 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     await settings.locator('#preview-toggle').click();
     await settings.emulateMedia({colorScheme:'light'});
     await settings.setViewportSize({width:1080,height:720});await settings.locator('[data-tab=猫咪]').click();
+    await settings.locator('[data-pf=special]').click();
+    assert(await settings.locator('[data-coat=ragdoll]').isHidden());
     await settings.locator('#search').fill('布偶');
     await settings.locator('#search-results button').click();
-    assert.equal(await settings.locator('.pet-grid button:focus').textContent(),'布偶猫');
+    assert.equal(await settings.locator('.pet-grid button:focus strong').textContent(),'布偶猫');
     await scene.evaluate(()=>{cat.freeze();cat.options({coat:'inkpaw'});cat.step(.15);cat.exportCat('墨爪');});
     const original=await scene.evaluate(()=>exported);
     assert.equal(original.cat.inkpawPattern,'inkpaw');
     assert.equal(original.cat.marks.tuxedo,true);
-    await settings.getByRole('button',{name:'相册与迁移'}).click();
+    await settings.getByRole('button',{name:'留影与手账'}).click();
     const upload=()=>settings.locator('#profileFile').setInputFiles({name:'墨爪.keycat.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
-    await upload();
+    await settings.evaluate(original=>{
+      const dataTransfer=new DataTransfer();
+      dataTransfer.items.add(new File([JSON.stringify(original)],'墨爪.keycat.json',{type:'application/json'}));
+      document.body.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+    },original);
     await settings.waitForFunction(()=>care.catShelf?.length===1);
     await upload();
     await settings.waitForFunction(()=>document.querySelector('#profileFile').value==='');
     assert.equal(await settings.evaluate(()=>care.catShelf.length),1);
-    await settings.getByRole('button',{name:'猫咪',exact:true}).click();
+    await settings.getByRole('button',{name:'我的伙伴',exact:true}).click();
     await settings.locator('#cat-name').fill('小墨');
     await settings.locator('#cat-name').press('Tab');
     await settings.locator('#body-girth').fill('1.16');
@@ -124,10 +133,10 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     assert.equal(copy.cat.colors.fur,'#654321');assert.equal(copy.cat.name,'小墨');
     assert.deepEqual(copy.cat.shape,custom.definition.shape);
     assert.equal(copy.cat.inkpawPattern,'inkpaw');
-    await settings.getByRole('button',{name:'桌面与声音'}).click();
+    await settings.getByRole('button',{name:'桌面工坊'}).click();
     await settings.evaluate(()=>applyPrefs({board:'custom',deskColors:{top:'#fedcba',cup:'#ab4581'},keySound:'bubble'}));
-    await settings.getByRole('button',{name:'系统与直播'}).click();
-    await settings.getByRole('button',{name:'习性与提醒'}).click();
+    await settings.getByRole('button',{name:'系统与连接'}).click();
+    await settings.getByRole('button',{name:'脾气与专注'}).click();
     const initial=await settings.evaluate(()=>({...values}));
     await settings.locator('#presets button').filter({hasText:'暴躁'}).click();
     assert.notDeepEqual(await settings.evaluate(()=>({...values})),initial);
@@ -140,9 +149,9 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     const sensitivity=settings.locator('.row').filter({has:settings.locator('#habit-mouseGain')});
     await sensitivity.getByRole('button',{name:'恢复默认'}).click();
     assert.equal(await settings.locator('#habit-mouseGain').inputValue(),'65');
-    await settings.getByRole('button',{name:'系统与直播'}).click();
+    await settings.getByRole('button',{name:'系统与连接'}).click();
     await settings.locator('#record-shortcut').click();await settings.keyboard.press('Control+Shift+J');
-    await settings.getByRole('button',{name:'相册与迁移'}).click();
+    await settings.getByRole('button',{name:'留影与手账'}).click();
     await settings.locator('#withLife').uncheck();
     await settings.locator('#export').click();
     const saved=await settings.evaluate(()=>window.exported);

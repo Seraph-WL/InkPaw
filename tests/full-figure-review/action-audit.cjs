@@ -100,6 +100,7 @@ async function main(){
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(clock);
     const url=pathToFileURL(path.join(web,'settings.html')).href;
+    await page.locator('#more-actions').click();
     const picker=page.locator('#preview-motion');
     await page.goto(url);
     const options=await picker.evaluate(s=>Array.from(s.options).filter(o=>!o.hidden).map(o=>[o.value,o.label]));

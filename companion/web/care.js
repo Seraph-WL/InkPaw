@@ -1,8 +1,14 @@
 // The same settings form and validated, portable profile run in both local WebViews.
 'use strict';
 const COAT_NAMES={...CatProfiles.names,custom:'自定义'};
-const presetCount=document.querySelector('[data-section="猫咪"] .block-heading span');
-if(presetCount)presetCount.textContent=(Object.keys(COAT_NAMES).length-1)+' 款预设';
+const petNotes={
+  inkpaw:'折耳燕尾服',orange:'暖橘虎斑',ragdoll:'双色蓝眼',calico:'奶油玳瑁',
+  black:'琥珀瞳',siamese:'海豹重点色',lihua:'中华田园',golden:'暖金英短',
+  silver:'银黑经典',maine:'蓬松长毛',spaniel:'卷耳小狗',deepseekChan:'特别伙伴',
+  tuxedo:'黑白花',grey:'蓝灰短毛',white:'雪白短毛',devon:'卷毛短毛',
+  shaded:'银白英短',linuBrown:'古画狸奴',linuGold:'古画狸奴'
+};
+document.getElementById('preset-count').textContent=Object.keys(CatProfiles.names).length;
 const PANELS={
   '猫咪':{
     coat:['选择猫咪',COAT_NAMES],custom:['自定义毛色','colors'],
@@ -15,7 +21,7 @@ const PANELS={
     collar:['项圈',{none:'无',red:'红色铃铛',blue:'蓝色铃铛',pink:'粉色铃铛',green:'绿色铃铛'}],
     style:['画风',{'2d':'平涂插画','3d':'柔光立体'}], catCount:['桌面上的猫',Object.fromEntries(Array.from({length:10},(_,i)=>[i+1,(i+1)+' 只']))],coat2:['第二只猫',COAT_NAMES],
     pairMode:['两只猫怎么玩',{play:'一起玩',split:'一只打字，一只管鼠标'}]},
-  '系统':{language:['语言',{auto:'跟随系统',zh:'简体中文',en:'English',ja:'日本語'}],powerSave:['省电模式','toggle']},
+  '系统':{language:['语言',{auto:'跟随系统',zh:'简体中文','zh-TW':'繁體中文',en:'English',ja:'日本語',ko:'한국어'}],powerSave:['省电模式','toggle']},
   '桌面':{
     scale:['桌宠大小',[.4,2,.05]],opacity:['不透明度',[.3,1,.05]],through:['鼠标穿透（按住 Alt / Option 临时解锁）','toggle'],
     alwaysOnTop:['窗口置顶','toggle'],hoverOpacity:['穿透时悬停不透明度',[0,1,.05]],hideFullscreen:['其他应用全屏时隐藏','toggle'],privacy:['隐藏按键提示','toggle'],board:['键盘配色',{cream:'海蓝瓷白',sage:'松墨瓷白',...Object.fromEntries(Object.entries(DeskConcepts.designs).map(([id,d])=>[id,d.name])),dark:'石墨夜色',pink:'樱花信笺',mint:'雨后薄荷',paw:'梅花肉垫',strawberry:'莓果糖纸',fish:'潮汐邮票',matcha:'茶园午后',custom:'自定义'}],
@@ -79,17 +85,23 @@ for(const fields of Object.values(PANELS)) {
       row.className='pet-grid';
       row.replaceChildren();
       const buttons=[];
-      for(const [id,name] of Object.entries(kind)){
-        const b=document.createElement('button');b.type='button';
-        b.dataset.coat=id;
-        if(id==='custom'){
-          const icon=document.createElement('span');icon.className='custom-mark';icon.setAttribute('aria-hidden','true');b.append(icon);
-        }else{
-          const img=document.createElement('img');img.src='portraits/'+id+'.png';img.alt='';img.draggable=false;b.append(img);
-        }
-        b.append(name);b.onclick=()=>{applyPrefs({coat:id});if(id==='custom')document.getElementById('custom-studio').scrollIntoView({block:'nearest'});};
+      for(const [id,description] of Object.entries(petNotes)){
+        const b=document.createElement('button');b.type='button';b.dataset.coat=id;
+        const img=document.createElement('img');img.src='portraits/'+id+'.png';img.alt='';img.draggable=false;
+        const title=document.createElement('strong'),note=document.createElement('small');
+        title.textContent=kind[id];note.textContent=description;note.setAttribute('aria-hidden','true');
+        b.append(img,title,note);b.onclick=()=>applyPrefs({coat:id});
         row.append(b);buttons.push([id,b]);
       }
+      const filters=document.querySelectorAll('[data-pf]');
+      for(const filter of filters)filter.onclick=()=>{
+        for(const option of filters)option.setAttribute('aria-pressed',option===filter);
+        for(const [id,button] of buttons){
+          const group=CatProfiles.speciesOf({coat:id})==='cat'?'cat':'special';
+          button.classList.toggle('pet-filtered',filter.dataset.pf!=='all'&&filter.dataset.pf!==group);
+        }
+      };
+      filters[0].click();
       controls[key]=v=>buttons.forEach(([id,b])=>b.setAttribute('aria-pressed',id===v));host.append(row);continue;
     }
     if(kind==='colors'||kind==='deskColors'){
@@ -122,6 +134,7 @@ for(const fields of Object.values(PANELS)) {
         }
         input.value=v??input.options[0]?.value;
         if(key==='coat2'||key==='pairMode')row.hidden=!(care.catCount>1);
+        if(['style','hair','shine'].includes(key))row.hidden=care.coat==='inkpaw';
         if(key==='pattern')row.hidden=!['orange','grey'].includes(care.coat);
       };
     }
@@ -169,10 +182,19 @@ function decodeProfile(data){
 }
 const file=document.getElementById('profileFile'), feedback=document.getElementById('feedback');
 document.getElementById('import').onclick=()=>file.click();
-file.onchange=async()=>{try{
-  if(!file.files[0])return;if(file.files[0].size>8*1024*1024)throw Error('请选取不超过 8 MB 的设置文件');
-  const profile=JSON.parse(await file.files[0].text());
-  if(profile.type==="keycat-cat" && file.files[0].size>65536)throw Error("单只形象文件不能超过 64 KB。");
+document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});
+document.addEventListener('drop',e=>{
+  if(!e.dataTransfer.types.includes('Files'))return;
+  const dropped=e.dataTransfer.files[0];
+  if(e.target.matches('input[type=file]')&&!dropped?.name.endsWith('.json'))return;
+  e.preventDefault();
+  if(dropped?.name.toLowerCase().endsWith('.json')){showTab('相册');readProfile(dropped);}
+});
+file.onchange=()=>readProfile(file.files[0]);
+async function readProfile(source){try{
+  if(!source)return;if(source.size>8*1024*1024)throw Error('请选取不超过 8 MB 的设置文件');
+  const profile=JSON.parse(await source.text());
+  if(profile.type==="keycat-cat" && source.size>65536)throw Error("单只形象文件不能超过 64 KB。");
   const prefs=decodeProfile(profile);applyPrefs(prefs);
   const shelfFull=profile.type==='keycat-cat' && window.rememberImportedCat?.(prefs.custom.definition)===false;
   const transfer=profile.type==='inkpaw-profile'&&profile.memory&&document.getElementById('withLife').checked;

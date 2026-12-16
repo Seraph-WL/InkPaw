@@ -29,10 +29,11 @@
     '再买一份':['Buy another','もう1食購入'],'还差':['Need','あと'],'小鱼干还不够。':['More fish treats needed.','おさかなが足りません。'],
   };
   const lang=()=>window.InkLocale?.language||'zh';
-  function tr(key){return lang()==='zh'?key:copy[key]?.[lang()==='ja'?1:0]||window.InkLocale?.text(key)||key;}
+  function tr(key){const local=lang()==='en'?0:lang()==='ja'?1:null;
+    return copy[key]?.[local]||window.InkLocale?.text(key)||key;}
   const token=()=>PetRewards.forPet(care);
   const price=n=>PetRewards.amount(token(),n);
-  const portion=n=>lang()==='ja'?'残り'+n+'食':lang()==='en'?n+(n===1?' portion':' portions'):'余 '+n+' 份';
+  const portion=n=>lang()==='ja'?'残り'+n+'食':lang()==='en'?n+(n===1?' portion':' portions'):lang()==='ko'?n+'인분':lang()==='zh-TW'?'餘 '+n+' 份':'余 '+n+' 份';
   function el(tag,cls,txt){const node=document.createElement(tag);if(cls)node.className=cls;if(txt)node.textContent=txt;return node;}
   const labels=[];
   function label(tag,key,cls){const node=el(tag,cls,tr(key));labels.push([node,key]);return node;}
@@ -40,8 +41,10 @@
   const page=el('div','shop-page'),wallet=el('div','shop-wallet'),walletMain=el('div','shop-wallet-main');
   const amount=el('strong','shop-balance','—'),earning=el('div','shop-earning'),progressTitle=el('div','shop-progress-title');
   const meter=el('progress'),progressCount=el('span'),remaining=el('span','shop-next');
-  const currencyName=el('span');
-  walletMain.append(currencyName,amount,label('small','所有桌宠共用余额'));progressTitle.append(label('span','按键进度'),progressCount);
+  const currency=el('span','shop-currency'),currencyName=el('span');
+  currency.innerHTML='<svg class="icon" aria-hidden="true"><use href="#i-fish"/></svg>';
+  currency.append(currencyName);
+  walletMain.append(currency,amount,label('small','所有桌宠共用余额'));progressTitle.append(label('span','按键进度'),progressCount);
   earning.append(progressTitle,meter,remaining);wallet.append(walletMain,earning);page.append(wallet);
   const rewards=el('details','shop-rewards'),rewardSummary=el('summary'),rewardCount=el('span','shop-reward-count');
   rewardSummary.append(label('span','今日奖励'),rewardCount);rewards.append(rewardSummary);
@@ -66,15 +69,7 @@
   water.onclick=()=>{if(state?.ready)send({shop:'water'});};
   page.append(bar,filters,notices,catalog,empty);
   const basicTitle=label('h2','常备装扮'),basic=el('div','bar shop-basics');
-  const lookTitle=label('h2','项圈与桌面主题'),looks=el('div','shop-looks');
-  page.append(basicTitle,basic,lookTitle,looks);section.append(page);
-  for(const [source,key,name,fallback] of [['猫咪','collar','项圈','none'],['桌面','board','桌面主题','cream']]){
-    const row=el('label','care-row'),select=el('select');
-    for(const [id,text] of Object.entries(PANELS[source][key][1]))select.add(new Option(text,id));
-    row.append(label('span',name),select);select.onchange=()=>applyPrefs({[key]:select.value});
-    const original=controls[key];controls[key]=value=>{original?.(value);select.value=value||fallback;};
-    select.value=care[key]||fallback;looks.append(row);
-  }
+  page.append(basicTitle,basic);section.append(page);
   function items(){return [...(state?.supplies||[]),...(state?.items||[]).filter(i=>i.cost).map(i=>({...i,category:'outfit'})),
     ...(state?.clocks||[]).map(i=>({...i,category:'clock'}))];}
   // Charge only via the main pet. An acknowledgement may arrive after the
@@ -133,26 +128,27 @@
       img.src=item.category==='outfit'&&!['apron','sailor'].includes(item.id)?'portraits/outfit-'+item.id+'.png':'shop-art/'+item.id+'.png';
       preview.append(img);
     }
-    const trial=button('shop-trial');
+    const trial=button('shop-trial'),badge=el('span','shop-owned');
     trial.onclick=()=>document.dispatchEvent(new CustomEvent('inkpaw-shop-try',{detail:{id:item.id,category:item.category}}));
-    preview.append(trial);
+    preview.append(trial,badge);
     const main=button('shop-action'),extra=button('shop-extra');actions.append(main,extra);
     card.append(name,preview,note,actions);catalog.append(card);
     for(const b of [main,extra])b.onclick=()=>{const latest=items().find(i=>i.id===item.id);if(latest)commit(b.dataset.verb,latest);};
-    const refs={card,name,note,main,extra,trial};cards.set(item.id,refs);return refs;
+    const refs={card,name,note,main,extra,trial,badge};cards.set(item.id,refs);return refs;
   }
   function setAction(b,verb,text,item,disabled=false){
     b.dataset.verb=verb;b.textContent=text;b.disabled=disabled||!state.ready||pending.has(verb+':'+item.id);
     b.setAttribute('aria-label',tr(item.name)+' · '+text);
   }
   function renderCard(item){
-    const {card,name,note,main,extra,trial}=cards.get(item.id)||createCard(item);
+    const {card,name,note,main,extra,trial,badge}=cards.get(item.id)||createCard(item);
     const category=item.category==='clock'?'decor':item.category;
     const species=CatProfiles.speciesOf(care);
     const featured=!item.audience || item.audience.includes(species);
     card.hidden=!featured&&!item.owned;
     const visible=(mine?item.owned:featured)&&(filter==='all'||category===filter);
     card.classList.toggle('shop-filtered',!visible);
+    badge.hidden=!item.owned;badge.textContent=tr('已拥有');
     name.textContent=tr(item.name);
     trial.textContent=tr(item.category==='outfit'?'试戴':'试用');trial.title=tr('在桌面预览中试用');
     trial.setAttribute('aria-label',tr(item.name)+' · '+trial.textContent);
@@ -184,7 +180,9 @@
     water.textContent=tr('添水');
     inventory.textContent=tr('我的物品');inventory.setAttribute('aria-pressed',String(mine));
     currencyName.textContent=tr(token().name);
+    currency.querySelector('svg').toggleAttribute('hidden',token().name!=='小鱼干');
     amount.textContent=state?.ready?Number(state.balance).toLocaleString():'—';
+    document.getElementById('nav-fish').textContent=amount.textContent;
     meter.max=state?.step||300;meter.value=state?.progress||0;meter.setAttribute('aria-label',tr('按键进度'));
     progressCount.textContent=state?.ready?state.progress+' / '+state.step:'';
     const n=meter.max-meter.value;

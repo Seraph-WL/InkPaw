@@ -97,12 +97,9 @@ window.cleanDeskKit=DeskStudio.clean;
 (() => {
   const parent=document.getElementById('desk-props');
   if(!parent)return;
-  const root=document.createElement('div');root.className='form-list';parent.after(root);
+  const root=document.createElement('div');root.className='form-list surface-card';parent.after(root);
   const title=document.createElement('h2');title.textContent='键盘、鼠标与时钟';root.before(title);
   const fields={},uploads={},thumbs={};let clockPreview,clockLoad;
-  const css=document.createElement('style');
-  css.textContent='.desk-look-thumb{width:78px;height:42px;object-fit:contain;flex:0 0 auto}.desk-clock-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:6px;padding:8px}.desk-clock-grid button{display:grid;justify-items:center;gap:4px;min-width:0;font-size:12px;padding:6px 3px}.desk-clock-grid canvas{width:82px;max-width:100%;height:auto}.desk-clock-grid button:disabled{opacity:.78}.desk-clock-grid button[aria-pressed=true]{outline:2px solid var(--accent)}@media(max-width:580px){.desk-look-thumb{width:49px;height:32px}}';
-  document.head.append(css);
   const kit=()=>care.deskKit||{};
   const save=changed=>applyPrefs({deskKit:{...kit(),...changed}});
   function row(label,input){
@@ -124,13 +121,14 @@ window.cleanDeskKit=DeskStudio.clean;
   // Layout and paired designs sit above the palette. Individual components below can still be mixed.
   const studio=document.getElementById('desk-concept-studio');
   const layoutLabel=document.createElement('label'),layoutName=document.createElement('span'),layoutField=document.createElement('select');
-  layoutLabel.className='care-row';layoutName.textContent='键盘布局';layoutField.setAttribute('aria-label','键盘布局');
+  layoutLabel.className='care-row surface-card';layoutName.textContent='键盘布局';layoutField.setAttribute('aria-label','键盘布局');
   const autoCount=DeskLayouts.build().rows.flat().filter(k=>k[0]).length;
   layoutField.add(new Option(DeskLayouts.names.auto,'auto'));
   for(const id of Object.keys(DeskLayouts.names).filter(id=>id!=='auto'))layoutField.add(new Option(DeskLayouts.names[id],id));
   const autoNote=document.createElement('output');autoNote.textContent=autoCount+' 键';
   layoutField.onchange=()=>save({layout:layoutField.value});
   layoutLabel.append(layoutName,layoutField,autoNote);studio.append(layoutLabel);fields.layout={field:layoutField,fallback:'auto'};
+  const heading=document.createElement('h2');heading.textContent='精选案头套装';studio.append(heading);
   const gallery=document.createElement('div');gallery.className='desk-designs';studio.append(gallery);
   const designButtons=new Map();
   for(const [id,d] of Object.entries(DeskConcepts.designs)){
@@ -140,7 +138,7 @@ window.cleanDeskKit=DeskStudio.clean;
     button.append(image,name,detail);gallery.append(button);designButtons.set(id,button);
     button.onclick=()=>applyPrefs({board:id,deskKit:{...kit(),keyboard:id,mouse:id,cupStyle:id,ornament:d.ornament||'none'}});
   }
-  const objects=document.createElement('div');objects.className='form-list desk-objects';studio.append(objects);
+  const objects=document.getElementById('desk-objects');
   const cupSwitch=parent.querySelector('[data-field="cup"]');if(cupSwitch)objects.append(cupSwitch);
   select('cupStyle','杯子款式',DeskObjects.cups,'classic',objects);
   select('ornament','桌面小物',DeskObjects.ornaments,'none',objects);
@@ -156,25 +154,6 @@ window.cleanDeskKit=DeskStudio.clean;
   size.oninput=()=>readout.value=size.value+'%';
   size.onchange=()=>{set({key:'clockSize'},+size.value);window.inkPreview?.sync(care);};
   let shop;
-  const shopButtons=new Map();
-  const store=document.querySelector('[data-section="衣柜"] .wardrobe-page');
-  function clockCards(parent){
-    const grid=document.createElement('div');grid.className='desk-clock-grid';
-    for(const item of DeskStudio.clocks){
-      const btn=document.createElement('button'), dial=document.createElement('canvas');
-      btn.type='button';dial.width=240;dial.height=140;dial.setAttribute('aria-hidden','true');
-      DeskStudio.paintClock(dial.getContext('2d'),'25','focus',item.id,null);
-      const text=document.createElement('span');btn.append(dial,text);grid.append(btn);
-      btn.onclick=()=>{if(shop?.clocks?.find(c=>c.id===item.id)?.owned){save({clock:item.id});}else send({shop:'buy:'+item.id});};
-      const list=shopButtons.get(item.id)||[];list.push({btn,text});shopButtons.set(item.id,list);
-    }
-    parent.append(grid);
-  }
-  clockCards(root);
-  if(store){
-    const block=document.createElement('div'),h=document.createElement('h2');block.className='wardrobe-group';
-    h.textContent='闹钟外观';block.append(h);clockCards(block);store.append(block);
-  }
   const message=document.createElement('p');message.className='hint';message.setAttribute('role','status');root.append(message);
   async function imageData(file){
     if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('请选择 PNG、JPEG 或 WebP 图片。');
@@ -223,11 +202,6 @@ window.cleanDeskKit=DeskStudio.clean;
     for(const item of DeskStudio.clocks){
       const owned=shop?.clocks?.find(c=>c.id===item.id)?.owned||care.wardrobeOwned?.includes(item.id);
       fields.clock.field.querySelector('option[value="'+item.id+'"]').disabled=!owned;
-      for(const {btn,text} of shopButtons.get(item.id)){
-        const selected=owned&&fields.clock.field.value===item.id,action=selected?InkLocale.text('使用中'):owned?InkLocale.text('使用'):PetRewards.amount(PetRewards.forPet(care),item.cost);
-        text.textContent=InkLocale.text(item.name)+' · '+action;btn.setAttribute('aria-label',text.textContent);
-        btn.setAttribute('aria-pressed',String(!!selected));btn.disabled=!shop?.ready||selected||(!owned&&shop.balance<item.cost);
-      }
     }
   }
   window.paintDeskShop=state=>{shop=state;sync();if(state.notice)message.textContent=InkLocale.text(state.notice);};
