@@ -13,6 +13,7 @@ const {chromium}=require('./chromium-file-scene.cjs');
     await page.addInitScript(()=>{Math.random=()=>.42;});
     await page.goto(pathToFileURL(path.resolve(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
     await page.waitForFunction(()=>window.cat?.step && K.cat.art?.mesh?.name==='InkPawFullFigure');
+    await page.evaluate(require('./full-figure-review/contact-probe.cjs'));
     const report=await page.evaluate(async()=>{
       cat.freeze();
       cat.options({coat:'inkpaw',role:'both',festival:false,sleepAfter:120,tune:{nightOn:false}});
@@ -78,6 +79,15 @@ const {chromium}=require('./chromium-file-scene.cjs');
           support=Math.max(support,point('ToeContact.R').distanceTo(expected));
           if(i>=5)strike=Math.max(strike,point('ToeContact.L').distanceTo(K.keyboard.keyTop(K.keyboard.resolve('KeyK'),K.V())));
         }
+        if(grip){
+          // The IK target can be exact even when the pad hangs off the shell.
+          K.scene.updateMatrixWorld(true);
+          const toe=point('ToeContact.R');
+          const pad=window.posedVertices('Foreleg.R').filter(v=>v.distanceTo(toe)<.16);
+          const center=pad.reduce((sum,v)=>sum.add(v),K.V()).divideScalar(pad.length);
+          const crown=K.mouseProp.group.localToWorld(K.V(0,.10,0));
+          result.padOffset=pixel(center).distanceTo(pixel(crown));
+        }
         const span=Math.abs(point('ToeContact.R').x-point('ToeContact.L').x);
         cat.key('KeyK',false);cat.step(.55);
         result[grip?'mouseK':'keyK']={support,strike,span,released:!cat.inspect().paws.L.onMouse};
@@ -88,7 +98,13 @@ const {chromium}=require('./chromium-file-scene.cjs');
           const arm=point('ForePaw.'+side).sub(point('ForeLower.'+side));
           return Math.atan2(Math.abs(arm.y),arm.z)*180/Math.PI;
         });
-        result[pose]={pelvis:point('Pelvis').y,spine:point('Spine').y,angles};
+        // Measure the projected coat too. Level forearms can still read as
+        // pillars when the paws point straight along the camera axis.
+        K.scene.updateMatrixWorld(true);
+        const high=name=>Math.max(...window.posedVertices(name).map(v=>pixel(v).y));
+        const hump=Math.max(...['Torso','Haunch.L','Haunch.R','Tail'].map(high))-high('Head Mesh');
+        const tuck=['L','R'].map(side=>(point('ForePaw.'+side).x-point('ToeContact.'+side).x)*(side==='L'?1:-1));
+        result[pose]={pelvis:point('Pelvis').y,spine:point('Spine').y,angles,hump,tuck};
       }
       return result;
     });
@@ -97,11 +113,14 @@ const {chromium}=require('./chromium-file-scene.cjs');
     assert(report.groom.min<15 && report.groom.high>10,'wash missed mouth or cheek');
     assert(report.strike.landed>=14 && report.strike.flare<.15,'F1 contact or elbow drift');
     assert(report.gripError<.005,'grip missed the moving shell');
+    assert(report.padOffset<2,'visible pad missed the mouse crown on K');
     for(const chord of [report.keyK,report.mouseK]){
       assert(chord.support<.005 && chord.strike<.002 && chord.released,'K displaced the supporting paw or missed contact');
     }
     assert(report.keyK.span<.55 && report.mouseK.span<1.84,'paws spread too far on K');
     for(const pose of [report.resting,report.board]){
+      assert(pose.hump<11,'back or haunches tower above the head in front view');
+      assert(pose.tuck.every(x=>x>.04),'wrists should frame the tucked paws');
       assert(pose.pelvis<.52 && pose.spine<.58,'hindquarters too high');
       assert(pose.angles.every(deg=>deg<11),'forearms should lie forward, nearly level');
     }

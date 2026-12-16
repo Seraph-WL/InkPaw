@@ -48,7 +48,7 @@ module.exports = function installContactProbe() {
       box.makeEmpty();
       for(const face of faces)box.union(face.box.setFromPoints(face.points));
     };
-    return {faces,box,update};
+    return {faces,box,vertices,update};
   }
   function pierces(edges,[a,b,c]){
     for(let i=0;i<3;i++){
@@ -80,6 +80,12 @@ module.exports = function installContactProbe() {
     }
     return false;
   }
+  // Snapshot in world space with the same skin and shape keys used for contacts.
+  window.posedVertices=name=>{
+    const snapshot=surface(part(name));
+    snapshot.update();
+    return snapshot.vertices;
+  };
   const parts={left:surface(part('Foreleg.L'),true),right:surface(part('Foreleg.R'),true),
     head:surface(part('Head Mesh')),mouth:surface(part('Mouth')),chest:surface(part('Torso')),
     tail:surface(part('Tail')),rearL:surface(part('HindPaw.L Mesh')),rearR:surface(part('HindPaw.R Mesh'))};

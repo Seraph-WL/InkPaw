@@ -492,6 +492,9 @@
   }
   const positionFilter = new K.Spring(V(),4,.88);
   const buttonFields = ['leftDown','rightDown','middleDown'];
+  // Shift the shell and its hit area together to keep the center within
+  // reach of the planted paw, including when the other paw is typing.
+  const mouseInset = () => K.cat?.art?.mesh?.name==='InkPawFullFigure' ? .065 : 0;
   K.mouseProp = {
     group:mouse, home:MOUSE_HOME, hitMeshes:[dome], target:V(), offset:V(),
     pressed:0, rippleAge:1, wheelGlow:0, leftDown:false, rightDown:false, middleDown:false, cable:true, flat:true,
@@ -503,16 +506,18 @@
       this.offset.setScalar(0); this.target.setScalar(0);
       positionFilter.set(this.offset);
       mouse.position.copy(this.home);
+      mouse.position.x+=mouseInset();
     },
     update(dt,down,sleeping) {
       if (sleeping) this.target.multiplyScalar(Math.exp(-3*dt));
       this.offset.copy(positionFilter.step(this.target,dt));
-      const room = Math.max(.001,MOUSE_ROOM);
+      const inset=mouseInset(), room = Math.max(.001,MOUSE_ROOM-inset*.45);
       // Keep the solid cat's grip inside the panel at its outward drag stop.
-      if(this.offset.x<-.04 && K.cat?.art?.mesh?.name==='InkPawFullFigure')
+      if(this.offset.x<-.04 && inset)
         this.offset.x=-.04+.004*Math.expm1((this.offset.x+.04)/.004);
       if (this.offset.x > 0) this.offset.x = room * -Math.expm1(-this.offset.x/room);
       mouse.position.addVectors(this.home,this.offset);
+      mouse.position.x+=inset;
       this.pressed = K.mix(this.pressed,Number(!!down),K.approach(33,dt));
       shape.scale.set(1+.045*this.pressed,1-.17*this.pressed,1+.025*this.pressed).multiply(mouseProfile);
       this.wheelGlow = Math.max(0,this.wheelGlow - 2.8*dt);
@@ -572,9 +577,9 @@
     },
     top(out) {
       const solid=K.cat?.art?.mesh?.name==='InkPawFullFigure';
-      // The GLB contact is at the toes. Land on the near, inside slope
-      // of the shell so the palm covers the crown during a two-paw chord.
-      const x=solid?.038:0, z=solid?.012:-.063;
+      // Aim the palm at the crown. Offset the toe anchor toward the
+      // buttons and compensate for the shell's yaw in the front view.
+      const x=solid?.013:0, z=solid?.056:-.063;
       shape.updateWorldMatrix(true,false);
       return shape.localToWorld(out.set(x,onTop(x,z)+(solid?.004:.045),z));
     },
