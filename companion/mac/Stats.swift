@@ -35,7 +35,7 @@ final class StatsWindow: NSObject {
     }
 
     private var title: String {
-        InkLanguage.text("墨爪键盘猫 今日小结", defaults: app?.defaults ?? .standard)
+        InkLanguage.text("今日陪伴手账", defaults: app?.defaults ?? .standard)
     }
 
     func refresh() {

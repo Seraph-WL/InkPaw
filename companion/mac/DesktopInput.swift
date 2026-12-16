@@ -22,12 +22,16 @@ final class DesktopInput {
         if let tap { CFMachPortInvalidate(tap) }
         tap = nil
         retryAt = nil
+        clearState()
+    }
+
+    func clearState() {
         pressedKeys.removeAll()
         mouseButtons.removeAll()
     }
 
     func watchMouse() {
-        guard observers.isEmpty else { return }
+        guard !host.links.paused, observers.isEmpty else { return }
         let mask: NSEvent.EventTypeMask = [.scrollWheel, .leftMouseDown, .leftMouseUp, .rightMouseDown,
                                           .rightMouseUp, .otherMouseDown, .otherMouseUp]
         let global = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in self?.mouse(event) }
@@ -39,6 +43,7 @@ final class DesktopInput {
     }
 
     private func mouse(_ event: NSEvent) {
+        guard !host.links.blocked else { return }
         let button: Int
         let down: Bool
         switch event.type {
@@ -72,6 +77,8 @@ final class DesktopInput {
     }
 
     func key(_ scan: Int, pressed: Bool, milliseconds: Int64? = nil) {
+        host.links.checkSecure()
+        guard !host.links.blocked else { return }
         let code = KeyMap.code(scan)
         if pressed, let code, hideShortcutMatches(code) {
             host.toggleVisible()
@@ -83,8 +90,20 @@ final class DesktopInput {
         if scan != kVK_CapsLock {
             pressedKeys[scan] = pressed ? ProcessInfo.processInfo.systemUptime : nil
         }
+        let output = host.links.mode == "exact" ? code : Self.region(code)
         let timestamp = milliseconds ?? Int64(Date().timeIntervalSince1970 * 1000)
-        host.js("cat.key('\(code)',\(pressed),\(timestamp))")
+        if host.links.mode == "exact" {
+            host.js("cat.key('\(output)',\(pressed),\(timestamp))")
+        } else if pressed {
+            // A beat is independent of key-up timing, including Caps Lock.
+            host.js("cat.key('\(output)',true,\(timestamp));cat.key('\(output)',false,\(timestamp))")
+        }
+    }
+
+    private static let left: Set<String> = Set("QWERTASDFGZXCVB".map { "Key" + String($0) } +
+        ["Digit1","Digit2","Digit3","Digit4","Digit5","Escape","Tab","CapsLock","Backquote","F1","F2","F3","F4","F5","F6"])
+    static func region(_ code: String) -> String {
+        left.contains(code) || code.hasSuffix("Left") ? "KeyF" : "KeyJ"
     }
 
     private func hideShortcutMatches(_ code: String) -> Bool {
@@ -106,6 +125,7 @@ final class DesktopInput {
     }
 
     func beginKeyboard() {
+        guard !host.links.paused else { return }
         let wasAllowed = host.keyboardAllowed
         host.keyboardAllowed = CGPreflightListenEventAccess() && attachKeyboard()
         retryAt = host.keyboardAllowed ? nil : ProcessInfo.processInfo.systemUptime + 2

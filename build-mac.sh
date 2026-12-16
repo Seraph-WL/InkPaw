@@ -19,6 +19,8 @@ lipo -create build/arch/InkPaw-arm64 build/arch/InkPaw-x86_64 -output "$app/Cont
 cp Info.plist "$app/Contents/"
 cp assets/InkPaw.icns companion/NOTICE.txt "$app/Contents/Resources/"
 cp -R companion/web/* "$app/Contents/Resources/web/"
+mkdir -p "$app/Contents/Resources/inkpaw-mcp"
+cp packages/inkpaw-mcp/cli.js packages/inkpaw-mcp/package.json "$app/Contents/Resources/inkpaw-mcp/"
 ./tools/sign-mac.sh "$app"
 if [ "$target_dir" = build/package ]; then
   mkdir -p "$(dirname "$package")"

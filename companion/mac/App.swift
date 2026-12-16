@@ -53,7 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let keys = DesktopPreferences()
     lazy var settings = SettingsWindow(app: self)
     lazy var stats = StatsWindow(app: self)
-    private lazy var input = DesktopInput(host: self)
+    lazy var links = CompanionLinks(self)
+    lazy var input = DesktopInput(host: self)
 
     var cats = [CatPanel]()
     var main: CatPanel { cats[0] }
@@ -67,14 +68,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if altHeld != oldValue { cats.forEach { $0.updateMouseTarget() } }
         }
     }
-    var passesClicks: Bool { clickThrough && !altHeld }
+    var passesClicks: Bool { links.blocked || (clickThrough && !altHeld) }
     var pomodoro = false
     var keyboardAllowed = true
     var statusReports = true
 
     private var ticks: Timer?
     private var reportTimer: Timer?
-    private var previousPointer: CGPoint?
+    var previousPointer: CGPoint?
     private var nextKeyCheck: TimeInterval = 0
     var lastVisibilityCheck = Date.distantPast
     private var nextCapture: TimeInterval = 0
@@ -155,8 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.action = #selector(openFromStatus(_:))
         item.button?.sendAction(on: [.rightMouseUp, .leftMouseUp])
         item.button?.toolTip = InkLanguage.text("墨爪 · 点开养猫设置，右键打开菜单", defaults: defaults)
-        installMouseMonitors()
-        startKeyboardTap()
+        links.start()
         updateStatusTitle()
 
         let poll = Timer(timeInterval: 1 / 30.0, repeats: true) { [weak self] _ in
@@ -169,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         ticks?.invalidate()
         reportTimer?.invalidate()
+        links.stop()
         input.stop()
         obs?.stop()
     }
@@ -299,6 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     var statusPaw: StatusPaw {
+        if links.paused { return .resting }
         if !keyboardAllowed { return .waiting }
         if manuallyHidden || fullscreenHiddenCats.contains(0) || mainAsleep { return .resting }
         return .online
@@ -377,6 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         values["role"] = self.secondCat && self.pairMode == "split" ? (pet.isMain ? "keys" : "mouse") : "both"
         values["groupSize"] = cats.count
         values["persist"] = pet.isMain
+        values.merge(links.preferences) { _,new in new }
         values["pomodoro"] = pet.isMain && pomodoro
         values["sleepAfter"] = self.sleepAfter > 0 ? self.sleepAfter : 1_000_000_000
         return values
@@ -393,6 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard pet.pageReady else { return }
         pet.webView.callAsyncJavaScript("cat.options(prefs)", arguments: ["prefs": options(for: pet)],
                                         in: nil, in: .page, completionHandler: nil)
+        links.sendMusic(to:pet)
     }
 
     func catMessage(_ pet: CatPanel, _ event: [String: Any]) {
@@ -454,12 +458,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func tick() {
         let now = ProcessInfo.processInfo.systemUptime
-        let pressed = NSEvent.pressedMouseButtons
+        links.poll(now)
+        let pressed = links.blocked ? 0 : NSEvent.pressedMouseButtons
         input.reconcileMouseButtons(pressed)
         for pet in cats where pet.webView.trackingPress {
             pet.webView.reconcilePress(leftDown: pressed & 1 != 0, at: now)
         }
-        if now >= nextKeyCheck {
+        if !links.blocked && now >= nextKeyCheck {
             nextKeyCheck = now + 0.5
             input.pollKeyboard(at: now)
         }
@@ -473,9 +478,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lastVisibilityCheck = Date()
             refreshFullscreenVisibility()
         }
-        altHeld = NSEvent.modifierFlags.contains(.option)
+        altHeld = !links.blocked && NSEvent.modifierFlags.contains(.option)
         let recipients = cats.filter { (!manuallyHidden && !fullscreenHiddenCats.contains($0.index)) || (streaming && $0.isMain) }
-        guard !recipients.isEmpty else { previousPointer = nil; return }
+        guard !links.blocked, !recipients.isEmpty else { previousPointer = nil; return }
         if deskControllerEnabled || self.tune["gamepadOn"] as? Bool == true { input.sampleController(at: now) }
         let pointer = NSEvent.mouseLocation
         let delta = previousPointer.map { CGPoint(x: pointer.x - $0.x, y: $0.y - pointer.y) } ?? .zero

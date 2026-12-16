@@ -103,14 +103,22 @@ private struct DesktopMenu {
             choice("它的毛色", \.coat2, coatOptions),
             choice("怎么相处", \.pairMode, [("一起玩（各有键盘鼠标，会互相打闹）","play"),("分工（一只打字，一只管鼠标）","split")])
         ])
-        var items: [NSMenuItem] = [
-            command("养猫设置…") { $0.settings.show() },
-            flag(host.pomodoro ? "结束番茄钟" : "开始番茄钟", \.pomodoro),
-            command("今日小结…") { $0.stats.show() },
+        let mode = host.links.paused ? "已暂停" : (host.links.mode == "exact" ? "精确键位" : "节奏反馈")
+        let summary = NSMenuItem()
+        summary.title = "InkPaw · " + text(mode)
+        summary.isEnabled = false
+        let quick = section("桌宠快捷设置", [
             command("拍一张动图（3 秒）") { $0.main.js("cat.record(3)") },
-            .separator(), appearance, desk, habits, companion, .separator(),
-            flag("隐私模式（不显示键名）", \.privacy), flag("鼠标穿透（按住 Option 临时解锁）", \.clickThrough),
-            command("回到右下角") { $0.resetPosition() },
+            appearance, desk, habits, companion, .separator(),
+            command("回到右下角") { $0.resetPosition() }
+        ])
+        var items: [NSMenuItem] = [
+            summary,
+            command(host.links.paused ? "恢复监听" : "暂停监听") { $0.links.togglePause() },
+            .separator(), command("养猫设置…") { $0.settings.show() },
+            command("今日陪伴手账…") { $0.stats.show() },
+            flag(host.pomodoro ? "结束番茄钟" : "开始番茄钟", \.pomodoro),
+            quick, .separator(), flag("穿透（按住 Option 临时解锁）", \.clickThrough),
             command(host.manuallyHidden ? "显示桌宠" : "隐藏桌宠") { $0.toggleVisible() }, .separator()
         ]
         if !host.keyboardAllowed {

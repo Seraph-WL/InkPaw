@@ -15,7 +15,7 @@ final class OBSServer {
     private let stopLock = NSLock()
     private var stopped = false
 
-    init(port preferredPort: UInt16 = 0, token savedToken: String? = nil) throws {
+    init(port preferredPort: UInt16 = 0, token savedToken: String? = nil, agent: (([String:String]) -> Void)? = nil) throws {
         let token = savedToken ?? UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         guard token.utf8.count == 32, token.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
             throw POSIXError(.EINVAL)
@@ -52,7 +52,7 @@ final class OBSServer {
                 guard state.add(client) else { Darwin.close(client); continue }
                 DispatchQueue.global(qos: .utility).async(group: workers) {
                     defer { state.remove(client) }
-                    OBSHTTP.serve(client, port: port, token: token, state: state)
+                    OBSHTTP.serve(client, port: port, token: token, state: state, agent: agent)
                 }
             }
         }
@@ -161,7 +161,7 @@ private enum OBSHTTP {
     </script></html>
     """.utf8)
 
-    static func serve(_ fd: Int32, port: UInt16, token: String, state: OBSFrames) {
+    static func serve(_ fd: Int32, port: UInt16, token: String, state: OBSFrames, agent: (([String:String]) -> Void)?) {
         var enabled: Int32 = 1
         var timeout = timeval(tv_sec: 2, tv_usec: 0)
         // Accepted sockets may inherit the listener's nonblocking flag on Darwin.
@@ -169,7 +169,8 @@ private enum OBSHTTP {
               setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout.size(ofValue: enabled))) == 0,
               setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout))) == 0,
               setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout))) == 0 else { return }
-        guard let request = readHeader(fd) else { return }
+        var pending = Data()
+        guard let request = readHeader(fd, rest: &pending) else { return }
         let lines = request.components(separatedBy: "\r\n")
         let first = lines[0].components(separatedBy: " ")
         guard first.count == 3, ["HTTP/1.0","HTTP/1.1"].contains(first[2]) else { reply(fd, "400 Bad Request"); return }
@@ -182,6 +183,46 @@ private enum OBSHTTP {
             }
         }
         guard hosts == ["127.0.0.1:\(port)"] else { reply(fd, "400 Bad Request"); return }
+        // Independent listener and token. Never accept commands on the OBS port.
+        if let agent {
+            guard first[0] == "POST", first[1] == "/agent/status" else { reply(fd,"404 Not Found"); return }
+            var headers = [String:String]()
+            for line in lines.dropFirst() {
+                guard let colon = line.firstIndex(of:":") else { return }
+                let key = line[..<colon].lowercased()
+                guard headers[key] == nil else { reply(fd,"400 Bad Request"); return }
+                headers[key] = line[line.index(after:colon)...].trimmingCharacters(in:.whitespaces)
+            }
+            guard headers["authorization"] == "Bearer \(token)", headers["origin"] == nil else {
+                reply(fd,"403 Forbidden"); return
+            }
+            guard headers["transfer-encoding"] == nil,
+                  headers["content-type"]?.lowercased().components(separatedBy:";").first == "application/json",
+                  let length = Int(headers["content-length"] ?? ""), (1...4096).contains(length) else {
+                reply(fd,"400 Bad Request"); return
+            }
+            let deadline = ProcessInfo.processInfo.systemUptime + 2
+            while pending.count < length {
+                var bytes = [UInt8](repeating:0,count:length-pending.count)
+                guard ProcessInfo.processInfo.systemUptime < deadline else { return }
+                let n = recv(fd,&bytes,bytes.count,0)
+                guard n > 0 else { return }
+                pending.append(contentsOf:bytes.prefix(n))
+            }
+            guard pending.count == length,
+                  let fields = try? JSONDecoder().decode([String:String].self,from:pending),
+                  let state = fields["state"],
+                  ["thinking","coding","waiting","done","error","idle","say","desk"].contains(state),
+                  (fields["tool"]?.unicodeScalars.count ?? 0) <= 64,
+                  (fields["note"]?.unicodeScalars.count ?? 0) <= 280,
+                  state != "say" || fields["note"]?.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty == false,
+                  state != "desk" || ["cream","sage","dark","pink","mint"].contains(fields["note"] ?? "") else {
+                reply(fd,"400 Bad Request"); return
+            }
+            agent(fields.filter { ["state","tool","note"].contains($0.key) })
+            reply(fd,"200 OK",type:"application/json",body:Data("{}".utf8))
+            return
+        }
         guard first[0] == "GET" else { reply(fd, "405 Method Not Allowed", extra: "Allow: GET\r\n"); return }
         switch first[1] {
         case "/\(token)/":
@@ -195,7 +236,7 @@ private enum OBSHTTP {
         }
     }
 
-    private static func readHeader(_ fd: Int32) -> String? {
+    private static func readHeader(_ fd: Int32, rest: inout Data) -> String? {
         let deadline = ProcessInfo.processInfo.systemUptime + 2
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 1024)
@@ -207,6 +248,7 @@ private enum OBSHTTP {
             data.append(contentsOf: buffer.prefix(n))
             if let end = data.range(of: terminator, in: start..<data.count) {
                 guard end.upperBound <= 8192 else { return nil }
+                rest = Data(data[end.upperBound...])
                 return String(data: data[..<end.lowerBound], encoding: .utf8)
             }
         }

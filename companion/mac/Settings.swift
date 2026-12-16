@@ -63,11 +63,13 @@ final class SettingsWindow: NSObject {
         let size = CGSize(width: 1080, height: 720)
         let rect = CGRect(origin: .zero, size: size)
         let browser = WKWebView(frame: rect, configuration: ModelResource.configuration())
-        let pane = NSWindow(contentRect: rect, styleMask: [.resizable, .closable, .titled, .miniaturizable],
+        let pane = NSWindow(contentRect: rect, styleMask: [.resizable, .closable, .titled, .miniaturizable, .fullSizeContentView],
                             backing: .buffered, defer: false)
         window = pane
         view = browser
         pane.delegate = self
+        pane.titlebarAppearsTransparent = true
+        pane.titleVisibility = .hidden
         pane.contentView = browser
         pane.title = InkLanguage.text("墨爪 · 养猫设置", defaults: app?.defaults ?? .standard)
         pane.animationBehavior = .none
@@ -124,7 +126,7 @@ final class SettingsWindow: NSObject {
     }
 
     func windowDidMiniaturize(_ notification: Notification) { setPreviewOpen(false) }
-    func windowDidDeminiaturize(_ notification: Notification) { setPreviewOpen(window?.isVisible == true) }
+    func windowDidDeminiaturize(_ notification: Notification) { setPreviewOpen(window?.isVisible == true); refresh() }
 
     func webView(_ webView:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ([URL]?)->Void) {
         guard let window else {completionHandler(nil);return}
@@ -142,6 +144,11 @@ final class SettingsWindow: NSObject {
         prefs["login"]=["on":login == .enabled || login == .requiresApproval,"approval":login == .requiresApproval,
                         "status":login == .requiresApproval ? "请在系统登录项中允许墨爪。" : loginMessage] as [String:Any]
         prefs["isMac"]=true;prefs["keyboardAccess"]=app.keyboardAllowed
+        if let server = app.links.server {
+            prefs["agentInfo"] = ["port":Int(server.port),"token":server.token] as [String:Any]
+        }
+        prefs["pauseShortcut"] = app.links.shortcut
+        if let cli = Bundle.main.url(forResource:"cli",withExtension:"js",subdirectory:"inkpaw-mcp") { prefs["agentPath"] = cli.path }
         prefs["obs"]=["url":app.obs?.url ?? "","error":app.obsError]
         prefs["catShelf"]=app.defaults.array(forKey:"catShelf") ?? []
         if let shortcut=app.defaults.dictionary(forKey:"hideShortcut"){prefs["hideShortcut"]=shortcut}
@@ -156,6 +163,7 @@ final class SettingsWindow: NSObject {
         view?.evaluateJavaScript("window."+callback+"?.("+json+")",completionHandler:nil)
     }
 
+    func clearPartnerTyping() { typedInInterval = false }
     func notePartnerTyping() { if shareTyping { typedInInterval = true } }
 
     func samplePartnerTyping() {
@@ -230,6 +238,16 @@ final class SettingsWindow: NSObject {
             if let value=values[key] {app.defaults.set(value,forKey:aliases[key] ?? key)}
         }
         // The collection is already updated in the settings page and only read by that page.
+        if let mode = values["inputMode"] as? String, ["rhythm","exact","paused"].contains(mode) {
+            app.defaults.set(mode, forKey:"inputMode")
+        }
+        if let goal = values["focusGoal"] as? String {
+            app.defaults.set(String(goal.prefix(while:{ !$0.isNewline }).prefix(120)), forKey:"focusGoal")
+        }
+        for key in ["musicEnabled","musicTitles","musicPhones","agentEnabled"] {
+            if let value = values[key] as? Bool { app.defaults.set(value,forKey:key) }
+        }
+        if !Set(values.keys).isDisjoint(with:["inputMode","musicEnabled","musicTitles","agentEnabled"]) { app.links.configure() }
         if values.count == 1, values["catShelf"] != nil { return }
         if let kit=values["deskKit"] as? [String:Any] {app.deskControllerEnabled=kit["controller"] as? String=="gamepad"}
         if values["alwaysOnTop"] != nil {
@@ -314,6 +332,12 @@ extension SettingsWindow: NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, 
     func userContentController(_ sender: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let host = app,
               let request = message.body as? [String: Any] else { return }
+        if request["dragSettings"] as? Bool == true {
+            if let window, let event = NSApp.currentEvent, event.window === window, event.type == .leftMouseDown {
+                window.performDrag(with: event)
+            }
+            return
+        }
         handle(request, app: host)
     }
 }

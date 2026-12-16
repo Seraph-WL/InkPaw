@@ -112,7 +112,7 @@ final class Receiver:NSView {
     _=try await js(settings,"applyPrefs({language:'ja',alwaysOnTop:false,deskKit:{keyboard:'wood',controller:'gamepad'}});1")
     try await Task.sleep(nanoseconds:450_000_000)
     let menu=NSMenu();app.buildMenu(menu)
-    try check(menu.items.first?.title=="飼育設定…" && app.settings.window?.title=="墨爪 · 設定","Japanese native menu and window title")
+    try check(menu.items.first?.title.hasPrefix("InkPaw · ") == true && menu.items[1].title == InkLanguage.text("暂停监听",defaults:app.defaults) && menu.items[3].title=="飼育設定…" && app.settings.window?.title=="墨爪 · 設定","Japanese native menu and window title")
     try check(app.cats.allSatisfy{$0.panel.level == .normal} && app.deskControllerEnabled,"pin and controller preferences reached every window")
     _=try await js(settings,"applyPrefs({language:'zh',alwaysOnTop:true,deskKit:{keyboard:'wood',controller:'auto'}});send({careAction:'lineup'});1")
     try await Task.sleep(nanoseconds:400_000_000)
