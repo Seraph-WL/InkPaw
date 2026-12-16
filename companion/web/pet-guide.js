@@ -29,6 +29,8 @@ const PetGuide = (() => {
     const lang=window.InkLocale?.language;
     const ruleText=rules.map(rule=>window.InkLocale?.text(rule)||rule).join('\n');
     const sample=JSON.stringify(template(species),null,2);
+    if(lang==='ko')return '아래 InkPaw 템플릿으로 데스크톱 펫을 만들어 주세요. 올바른 JSON만 반환하고 type, version과 필드 이름을 그대로 유지하세요. species는 '+species+'입니다. 기존 이름이 없으면 품종이나 털색을 사용하세요. 원하는 외모 [털색, 눈, 체형, 무늬, 액세서리].\n\n'+ruleText+'\n\n'+sample;
+    if(lang==='zh-TW')return '請使用下方的墨爪 JSON 範本設計桌寵，僅輸出有效的 JSON。保留 type、version 和欄位格式，物種使用 '+species+'。有名字請沿用原名，否則請填寫品種或毛色。外觀需求包含 [毛色或體色、眼睛、體型、花紋與配飾]。\n\n'+ruleText+'\n\n'+sample;
     if(lang==='en')return 'Design a desktop pet using this InkPaw JSON template. Return only valid JSON. Keep type, version and field names. Species: '+species+'. Use the existing pet name, or describe its breed or coat. Appearance: [coat, eyes, body shape, markings, accessories].\n\n'+ruleText+'\n\n'+sample;
     if(lang==='ja')return 'この墨爪テンプレートでデスクトップペットを作成してください。有効なJSONのみを返し、type・version・フィールド名を保持してください。species は '+species+'。名前があればその表記を使い、なければ品種や毛色を使ってください。外見の希望：[毛色・目・体型・模様・装飾]。\n\n'+ruleText+'\n\n'+sample;
     return '我想设计一只「'+names[species]+'」桌宠。请按照下面的墨爪 JSON 模板生成可直接导入的形象，只输出合法 JSON。保留 type、version 和字段格式，物种使用 '+species+'。有名字请沿用原名，没有名字请填写品种或毛色。我的外观要求：[填写毛色或体色、眼睛、体型、花纹与配饰]。\n\n'+rules.join('\n')+'\n\n'+JSON.stringify(template(species),null,2);

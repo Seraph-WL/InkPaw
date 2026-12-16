@@ -11,7 +11,8 @@ const PetRewards = (() => {
   function units(token,n){
     const lang=InkLocale.language;
     if(lang==='en')return token.en[n===1?0:1];
-    if(lang==='ja')return InkLocale.text(token.name);
+    if(lang==='ja'||lang==='ko')return InkLocale.text(token.name);
+    if(lang==='zh-TW')return (token===fish?'條':token===biscuit?'塊':'枚')+InkLocale.text(token.name);
     return token.unit+token.name;
   }
   function amount(token,n){
@@ -21,6 +22,8 @@ const PetRewards = (() => {
   function progress(token,n){
     const one=amount(token,1);
     if(InkLocale.language==='en')return n+(n===1?' more keystroke':' more keystrokes')+' for '+one;
+    if(InkLocale.language==='ko')return n+'번 더 입력하면 '+InkLocale.text(token.name)+' 1개를 받아요';
+    if(InkLocale.language==='zh-TW')return '再敲 '+n+' 次獲得 '+one;
     if(InkLocale.language==='ja')return 'あと'+n+'回で'+one;
     return '再敲 '+n+' 次获得 '+one;
   }

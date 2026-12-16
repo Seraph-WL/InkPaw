@@ -10,10 +10,10 @@ const file = name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)
     await p.goto(file('settings.html'));
     const prefs={language:'auto',systemLanguage:'ja',coat:'inkpaw',board:'cream',scale:1,tune:{},catCount:1};
     await p.evaluate(prefs=>initCare(prefs),prefs);
-    await p.getByRole('button',{name:'システムと配信',exact:true}).click();
+    await p.getByRole('button',{name:'システムと接続',exact:true}).click();
     const lang=p.locator('[data-field=language] select');
     await lang.selectOption('en');
-    await p.getByRole('button',{name:'Desk & sound',exact:true}).click();
+    await p.getByRole('button',{name:'Desk studio',exact:true}).click();
     assert.equal(await p.locator('html').getAttribute('lang'),'en');
     assert.equal(await p.getByLabel('Keyboard finish').inputValue(),'classic');
     const settings=await p.evaluate(()=>{
@@ -22,7 +22,7 @@ const file = name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)
       const image=c.toDataURL();return {keyboard:'custom',mouse:'custom',clock:'custom',boardImage:image,mouseImage:image,clockImage:image};
     });
     await p.evaluate(s=>applyPrefs({deskKit:s,laowuPair:true,alwaysOnTop:false}),settings);
-    await p.getByRole('button',{name:'Photos & backups',exact:true}).click();
+    await p.getByRole('button',{name:'Photos & journal',exact:true}).click();
     assert(await p.locator('#withLife').isChecked());
     await p.locator('#withLife').uncheck();
     await p.locator('#export').click();
@@ -34,16 +34,22 @@ const file = name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)
     await p.locator('#profileFile').setInputFiles({name:'desk.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
     await p.waitForFunction(()=>care.language==='en' && care.deskKit?.clock==='custom');
     assert.equal(await p.evaluate(()=>care.deskKit.boardImage),settings.boardImage);
-    await p.getByRole('button',{name:'System & streaming'}).click();
+    await p.getByRole('button',{name:'System & connections'}).click();
+    for (const [locale, title, chat] of [['zh-TW','系統與連線','AI 夥伴'],['ko','시스템과 연결','AI 친구']]) {
+      await lang.selectOption(locale);
+      assert.equal(await p.locator('html').getAttribute('lang'),locale);
+      assert.equal(await p.locator('#page-name').innerText(),title);
+      assert((await p.locator('[data-section=系统]').innerText()).includes(chat));
+    }
     await lang.selectOption('ja');
-    assert.equal(await p.locator('#page-name').innerText(),'システムと配信');
+    assert.equal(await p.locator('#page-name').innerText(),'システムと接続');
     await p.locator('#search').fill('ゲームパッド');assert(await p.locator('#search-results button').count()>0);
     await p.goto(file('stats.html')+'?demo');
     await p.evaluate(()=>initStats(data,'en','ja'));
-    assert.equal(await p.locator('h1').innerText(),'Daily recap');
+    assert.equal(await p.locator('h1').innerText(),'Daily journal');
     assert(await p.locator('#grid').innerText().then(x=>x.includes('Keystrokes')));
     await p.evaluate(()=>initStats(data,'ja','en'));
-    assert.equal(await p.locator('h1').innerText(),'今日のまとめ');
+    assert.equal(await p.locator('h1').innerText(),'今日の手帳');
     await p.evaluate(()=>initStats(data,'en','en',{coat:'spaniel'}));
     const unit=await p.locator('#reward-unit').innerText();
     assert.match(unit,/^bone biscuits?$/);
@@ -55,7 +61,13 @@ const file = name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)
     assert(cardText.includes(unit));
     await p.evaluate(()=>initStats(data,'ja','en',{coat:'deepseekChan'}));
     assert.equal(await p.locator('#reward-unit').innerText(),'貝がら');
+    for (const [system, lang, title, unit] of [['zh-Hant-HK','zh-TW','今日陪伴手帳','條小魚乾'],['ko-KR','ko','오늘의 동행 일지','말린 생선']]) {
+      await p.evaluate(system=>initStats(data,'auto',system),system);
+      assert.equal(await p.locator('html').getAttribute('lang'),lang);
+      assert.equal(await p.locator('h1').innerText(),title);
+      assert.equal(await p.locator('#reward-unit').innerText(),unit);
+    }
     assert.deepEqual(errors,[]);
-    console.log('跟随系统日语、在线切换英/日/中文、日文搜索、统计页与超过 64 KB 的键鼠时钟双向备份通过。');
+    console.log('跟随系统日语、五语切换、繁中及韩文系统识别、日文搜索、统计页与超过 64 KB 的键鼠时钟双向备份通过。');
   } finally {await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

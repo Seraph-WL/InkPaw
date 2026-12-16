@@ -73,14 +73,14 @@ async function checkRecap(browser) {
   await page.evaluate(() => {
     const date = dayKey(new Date());
     initStats({firstMet:date, bond:36, wardrobe:{totalKeys:602}, days:{
-      [date]:{keys:4,pets:2,napSec:89,pushes:0,breaks:1,focus:1,blinks:1,fishFlags:7}
+      [date]:{keys:4,pets:2,napSec:89,pushes:0,breaks:1,focus:1,goals:['修完登录页样式'],blinks:1,fishFlags:7}
     }}, 'en','en',{coat:'spaniel'});
   });
   assert.equal(await page.locator('#reward-count').innerText(),'5');
   assert.equal(await page.locator('#reward-unit').innerText(),'bone biscuits');
   assert.equal(await page.locator('#level').innerText(),'Friends');
   assert.equal(await page.locator('#chart li').count(),7);
-  assert.equal(await page.locator('#grid div').count(),7);
+  assert.equal(await page.locator('#grid div').count(),6);
   assert.match(await page.locator('#grid').innerText(),/Keystrokes/);
   assert.equal(await page.locator('#meter').evaluate(p => p.value),.6);
   await page.locator('#chart li').last().focus();
@@ -90,10 +90,23 @@ async function checkRecap(browser) {
     summary({firstMet:'2025-03-08',days:{}},new Date(2025,2,10,0,2)).together);
   assert.equal(dst,3);
   await page.evaluate(() => initStats(data,'ja','en',{coat:'deepseekChan'}));
-  assert.equal(await page.locator('h1').innerText(),'今日のまとめ');
+  assert.equal(await page.locator('h1').innerText(),'今日の手帳');
   assert.equal(await page.locator('#reward-unit').innerText(),'貝がら');
   await page.evaluate(() => initStats(data,'zh','en'));
-  assert.equal(await page.locator('h1').innerText(),'今日小结');
+  assert.equal(await page.locator('h1').innerText(),'今日陪伴手账');
+  assert.equal(await page.locator('#sessions').innerText(),'1');
+  const expanded = await page.evaluate(() => {
+    const day = data.days[dayKey(new Date())], height = drawCard().height;
+    day.goals.push('A long private goal '.repeat(6),'<strong>literal</strong>');
+    initStats(data,'ko','ko');
+    const before = drawCard(), literal = document.querySelector('#goals li:last-child span').textContent;
+    day.goals.splice(1);
+    initStats(data,'zh','zh');
+    return before.height > height && literal === '<strong>literal</strong>';
+  });
+  assert(expanded);
+  assert.equal(await page.locator('#goals span').innerText(),'修完登录页样式');
+  assert.equal(await page.locator('#fish svg').count(),5);
   const saved = await page.evaluate(async () => {
     const dot = document.createElement('canvas'); dot.width = dot.height = 4;
     const g = dot.getContext('2d'); g.fillStyle = '#ff00ff'; g.fillRect(0,0,4,4);
@@ -104,13 +117,16 @@ async function checkRecap(browser) {
     const img = new Image(); img.src = 'data:image/png;base64,' + blob.base64; await img.decode();
     const probe = document.createElement('canvas'); probe.width = img.width; probe.height = img.height;
     const ctx = probe.getContext('2d'); ctx.drawImage(img,0,0);
-    return {name:blob.name, dimensions:[img.width,img.height], pixel:[...ctx.getImageData(640,80,1,1).data],
+    const card=document.getElementById('journal').getBoundingClientRect();
+    const portrait=document.getElementById('portrait').getBoundingClientRect();
+    const x=2*(portrait.x+portrait.width/2-card.x),y=2*(portrait.y+portrait.height/2-card.y);
+    return {name:blob.name, expected:[720,Math.ceil(card.height*2)], dimensions:[img.width,img.height], pixel:[...ctx.getImageData(x,y,1,1).data],
       refresh: requests.some(m => m.refresh)};
   });
   assert.match(saved.name,/墨爪键盘猫-小结-\d{4}-\d{2}-\d{2}\.png$/);
-  assert.deepEqual(saved.dimensions,[720,1040]); assert.deepEqual(saved.pixel,[255,0,255,255]);
+  assert.deepEqual(saved.dimensions,saved.expected); assert.deepEqual(saved.pixel,[255,0,255,255]);
   assert(saved.refresh); assert.deepEqual(errors,[]);
-  console.log('Daily recap metrics, DST, three languages, portrait PNG and native refresh/save verified', saved.dimensions.join('×'));
+  console.log('Daily recap metrics, DST, multiline goals, translations, portrait PNG and native refresh/save verified', saved.dimensions.join('×'));
   await page.close();
 }
 
