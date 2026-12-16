@@ -14,7 +14,7 @@ pub fn block() {
 }
 
 pub fn active() -> bool {
-    !BLOCKED.load(Ordering::Acquire)
+    !BLOCKED.load(Ordering::Acquire) && !PAUSE.load(Ordering::Acquire)
 }
 
 pub fn current(epoch: u64) -> bool {
@@ -191,7 +191,7 @@ mod device {
     }
 
     /// Called during Tauri setup on the HWND's owning thread.
-    pub fn start(window: Option<WebviewWindow>, sink: SyncSender<Event>) -> Result<(), String> {
+    pub fn start(window: Option<WebviewWindow>, sink: SyncSender<Event>) -> Result<bool, String> {
         let target = window
             .ok_or("desktop pet window unavailable")?
             .hwnd()
@@ -200,7 +200,7 @@ mod device {
         if !unsafe { SetWindowSubclass(hwnd, Some(observe), 1, 0) }.as_bool() {
             return Err("could not attach the pet input listener".into());
         }
-        if unsafe {
+        let shortcut = unsafe {
             RegisterHotKey(
                 Some(hwnd),
                 PAUSE_ID,
@@ -208,12 +208,12 @@ mod device {
                 VK_P.0.into(),
             )
         }
-        .is_err()
-        {
+        .is_ok();
+        if !shortcut {
             crate::log("Ctrl+Alt+P unavailable, use tray pause");
         }
         SINK.set(Some(sink));
-        Ok(())
+        Ok(shortcut)
     }
 }
 
@@ -234,7 +234,7 @@ pub fn configure(
 pub fn start(
     _: Option<tauri::WebviewWindow>,
     _: std::sync::mpsc::SyncSender<Event>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     Err("Windows Raw Input is unavailable on this platform".into())
 }
 

@@ -18,6 +18,10 @@
     "targets": [
       "nsis"
     ],
+    "resources": {
+      "../../packages/inkpaw-mcp/cli.js": "inkpaw-mcp/cli.js",
+      "../../packages/inkpaw-mcp/package.json": "inkpaw-mcp/package.json"
+    },
     "icon": [
       "icons/icon.ico",
       "icons/icon.png"

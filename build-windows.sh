@@ -16,6 +16,8 @@ trap 'rm -rf "$stage"' EXIT
 archive="$stage/windows.zip"
 cp "build/cargo/$target/release/inkpaw.exe" "$stage/InkPaw.exe"
 cp "$loader" "$stage/WebView2Loader.dll"
-(cd "$stage" && zip -q -X -j "$archive" InkPaw.exe WebView2Loader.dll)
+mkdir -p "$stage/inkpaw-mcp"
+cp packages/inkpaw-mcp/cli.js packages/inkpaw-mcp/package.json "$stage/inkpaw-mcp/"
+(cd "$stage" && zip -q -X "$archive" InkPaw.exe WebView2Loader.dll inkpaw-mcp/cli.js inkpaw-mcp/package.json)
 zip -q -X -j "$archive" companion/NOTICE.txt companion/web/THREE_LICENSE
 mv "$archive" "$package-Windows-x64.zip"

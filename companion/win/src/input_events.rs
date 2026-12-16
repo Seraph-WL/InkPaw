@@ -9,7 +9,6 @@ pub enum Button {
 pub enum Input {
     Rhythm {
         left: bool,
-        down: bool,
         captured_ms: u128,
     },
     ToggleVisibility,
@@ -27,7 +26,7 @@ pub enum Input {
     Wheel(f64),
 }
 
-// In rhythm mode only the keyboard half and transition leave the Raw Input callback.
+// In rhythm mode only the keyboard half and beat time leave the Raw Input callback.
 // Track currently depressed switches just long enough to discard auto-repeat.
 #[derive(Default)]
 pub struct Rhythm {
@@ -62,7 +61,8 @@ impl Rhythm {
             if self.shortcut == Some((id, modifiers)) {
                 return Some(Input::ToggleVisibility);
             }
-        } else if !self.pressed.remove(&id) {
+        } else {
+            self.pressed.remove(&id);
             return None;
         }
         let left = if extended {
@@ -70,11 +70,7 @@ impl Rhythm {
         } else {
             matches!(scan,1..=6|15..=20|29..=34|41..=42|44..=48|56|58..=63|86)
         };
-        Some(Input::Rhythm {
-            left,
-            down,
-            captured_ms,
-        })
+        Some(Input::Rhythm { left, captured_ms })
     }
 }
 
@@ -157,13 +153,9 @@ mod tests {
             (50, false),
             (79, false),
         ] {
-            assert!(
-                matches!(rhythm.event(scan,0,0), Some(Input::Rhythm{left:l,down:true,..}) if l == left)
-            );
+            assert!(matches!(rhythm.event(scan,0,0), Some(Input::Rhythm{left:l,..}) if l == left));
             assert!(rhythm.event(scan, 0, 1).is_none());
-            assert!(
-                matches!(rhythm.event(scan,1,2), Some(Input::Rhythm{left:l,down:false,..}) if l == left)
-            );
+            assert!(rhythm.event(scan, 1, 2).is_none());
         }
         rhythm.event(29, 0, 3);
         rhythm.event(56, 0, 4);
@@ -171,6 +163,19 @@ mod tests {
             rhythm.event(88, 0, 5),
             Some(Input::ToggleVisibility)
         ));
+    }
+    #[test]
+    fn overlapping_same_side_keys_produce_independent_beats() {
+        let mut rhythm = Rhythm::default();
+        for (scan, at) in [(30, 1), (31, 2)] {
+            assert!(matches!(
+                rhythm.event(scan, 0, at),
+                Some(Input::Rhythm { left: true, captured_ms }) if captured_ms == at
+            ));
+        }
+        assert!(rhythm.event(30, 1, 3).is_none());
+        assert!(rhythm.event(31, 0, 4).is_none());
+        assert!(rhythm.event(30, 0, 5).is_some());
     }
     #[test]
     fn modifiers_and_overrun_reports() {

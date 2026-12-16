@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent;
+mod focus_gate;
 #[cfg(windows)]
 mod secure_input;
 #[cfg(windows)]
@@ -121,7 +122,8 @@ struct Host {
     obs_error:String,
     last_obs:Instant,
     hook_ready: bool,
-    secure_input: bool,
+    focus: focus_gate::FocusGate,
+    pause_shortcut: bool,
     input_mode: &'static str,
     resume_input_mode: &'static str,
     music: Option<String>,
@@ -291,6 +293,7 @@ fn options(app: &AppHandle, label: &str) -> Value {
     out["language"] = json!(language);
     out["systemLanguage"] = json!(language::system());
     out["persist"] = json!(primary);
+    out["secureInput"] = json!(state.focus.secure());
     out["groupSize"] = json!(group);
     out["role"] = json!(if s.second_cat && s.pair_mode == "split" { if primary {"keys"} else {"mouse"} } else {"both"});
     out["pomodoro"] = json!(primary && state.pomodoro);
@@ -340,8 +343,8 @@ fn on_page_ready(app: &AppHandle, label: &'static str) {
         if fresh { host(app).status_sample = Some((Instant::now()+Duration::from_secs(2),false)); }
     }
     push_options_to(app,label);
-    let (secure,music) = { let h=host(app); (h.secure_input,music_payload(&h.music)) };
-    js_to(app,label,&format!("cat.setSecureInput({secure});cat.setMusic({music})"));
+    let music = music_payload(&host(app).music);
+    js_to(app,label,&format!("cat.setMusic({music})"));
     update_click_targets(app);
     apply_visibility(app,Some(label));
 }
@@ -630,13 +633,19 @@ fn configure_input(app: &AppHandle) {
         h.drag = None;
         h.petting = None;
         h.last_pointer = None;
+        for pet in h.cats.values_mut() { pet.last_cursor = None; }
         h.last_pad = None;
         h.alt_held = false;
         if let Some((_,dirty)) = &mut h.partner_typing { *dirty = false; }
-        (h.secure_input || h.input_mode == "paused", h.input_mode == "exact", h.store.get("hideShortcut").cloned())
+        (h.focus.blocked() || h.input_mode == "paused", h.input_mode == "exact", h.store.get("hideShortcut").cloned())
     };
     let ready = hook::configure(panel(app),blocked,exact,shortcut.as_ref());
-    host(app).hook_ready = ready;
+    {
+        let mut h = host(app);
+        h.hook_ready = ready;
+        // The worker may have detected a password while Raw Input was registering.
+        if !blocked && h.focus.blocked() { hook::block(); }
+    }
     update_click_targets(app);
 }
 
@@ -652,10 +661,15 @@ fn toggle_pause(app: &AppHandle) {
 }
 
 #[cfg(windows)]
-fn set_secure_input(app: &AppHandle, secure: bool) {
-    host(app).secure_input = secure;
+fn set_secure_input(app: &AppHandle, sample: focus_gate::FocusGate) {
+    if host(app).focus != sample { return; }
+    let was_ready = host(app).hook_ready;
     configure_input(app);
-    js(app,&format!("cat.setSecureInput({secure})"));
+    js(app,&format!("cat.setSecureInput({})",sample.secure()));
+    if host(app).hook_ready != was_ready {
+        refresh_settings(app);
+        refresh_menu(app);
+    }
 }
 
 fn music_payload(title: &Option<String>) -> Value {
@@ -900,7 +914,10 @@ fn start_pump(app: &AppHandle) {
     const FRAME: Duration = Duration::from_millis(32);
     let (sender, receiver) = mpsc::sync_channel(256);
     match hook::start(panel(app), sender.clone()) {
-        Ok(()) => configure_input(app),
+        Ok(shortcut) => {
+            host(app).pause_shortcut = shortcut;
+            configure_input(app);
+        }
         Err(reason) => log(&format!("desktop input unavailable: {reason}")),
     }
 
@@ -948,20 +965,21 @@ fn on_input(app: &AppHandle, input: Input) {
         Input::ToggleVisibility => {
             let mut h=host(app); h.manually_hidden=!h.manually_hidden; drop(h); sync_visibility(app);
         }
-        Input::Rhythm { left, down, captured_ms } => {
+        Input::Rhythm { left, captured_ms } => {
             let code = if left { "KeyF" } else { "KeyJ" };
             {
                 let mut h = host(app);
-                if h.secure_input || h.input_mode != "rhythm" { return; }
+                if h.focus.blocked() || h.input_mode != "rhythm" { return; }
                 h.key_events += 1;
-                if down { if let Some((_, dirty)) = &mut h.partner_typing { *dirty = true; } }
+                if let Some((_, dirty)) = &mut h.partner_typing { *dirty = true; }
             }
-            js(app,&format!("cat.key('{code}',{down},{captured_ms})"));
+            // A shared cap cannot represent two simultaneous keys on the same side.
+            js(app,&format!("cat.key('{code}',true,{captured_ms});cat.key('{code}',false,{captured_ms})"));
         }
         Input::Key { id, vk, code, down, captured_ms } => {
             {
                 let mut h = host(app);
-                if h.secure_input || h.input_mode != "exact" { return; }
+                if h.focus.blocked() || h.input_mode != "exact" { return; }
                 // Autorepeat: one paw press per physical press.
                 if down {
                     if h.held.contains_key(&id) { return; }
@@ -1186,6 +1204,12 @@ fn settings_visible(window: &WebviewWindow) -> bool {
     window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true)
 }
 
+// Tauri canonicalizes the executable path, which adds the Windows verbatim
+// prefix. Copied hook commands expect a drive-qualified path.
+fn cli_path(path: &str) -> &str {
+    path.strip_prefix(r"\\?\").unwrap_or(path)
+}
+
 fn refresh_settings(app:&AppHandle) {
     let Some(window)=app.get_webview_window(SETTINGS) else {return};
     if !settings_visible(&window) { return; }
@@ -1197,11 +1221,18 @@ fn refresh_settings(app:&AppHandle) {
     prefs["scale"]=json!(s.scale); prefs["secondCat"]=json!(s.second_cat);
     prefs["catCount"]=json!(cat_count(app));prefs["coat2"]=json!(s.coat2); prefs["pairMode"]=json!(s.pair_mode);
     prefs["sleepAfter"]=json!(s.sleep_after);
+    if let Ok(resources) = app.path().resource_dir() {
+        let cli = resources.join("inkpaw-mcp").join("cli.js");
+        if cli.is_file() && cli.with_file_name("package.json").is_file() {
+            if let Some(path) = cli.to_str() { prefs["agentPath"] = json!(cli_path(path)); }
+        }
+    }
     {
         let h=host(app);
         prefs["obs"]=json!({"url":h.obs.as_ref().map(|s|s.url()),"error":h.obs_error});
         prefs["agentInfo"] = h.agent.as_ref().map(|a| json!({"port":a.port,"token":a.token})).unwrap_or(Value::Null);
         prefs["keyboardAccess"]=json!(h.hook_ready);
+        prefs["pauseShortcut"]=json!(h.pause_shortcut);
         if !DEV {prefs["login"]=json!({"on":h.autostart!=Mode::Off});}
         for key in ["catShelf","hideShortcut"]{if let Some(v)=h.store.get(key){prefs[key]=v.clone();}}
     }
@@ -1222,6 +1253,7 @@ fn set_preferences(app:&AppHandle, values:&serde_json::Map<String,Value>) {
                         hook::block();
                         reconfigure = true;
                         // A failed file save must never undo a live privacy decision.
+                        if old == "paused" || v == "paused" { h.focus.reset(); }
                         h.input_mode = input_mode(Some(v));
                         if v == "paused" {
                             h.resume_input_mode = old;
@@ -1651,7 +1683,10 @@ fn show_settings(app: &AppHandle) {
                 tauri::WindowEvent::Resized(size) => {
                     let small = size.width == 0 || size.height == 0 || pane.is_minimized().unwrap_or(false);
                     let visible = pane.is_visible().unwrap_or(false);
-                    if minimized.swap(small, Ordering::Relaxed) != small { set_preview_open(&pane, visible && !small); }
+                    if minimized.swap(small, Ordering::Relaxed) != small {
+                        if visible && !small { refresh_settings(pane.app_handle()); }
+                        set_preview_open(&pane, visible && !small);
+                    }
                     if visible && !small && !pane.is_maximized().unwrap_or(false) {
                         if let Ok(dpi) = pane.scale_factor() {
                             host(pane.app_handle()).pending_settings_size = Some((Instant::now(), size.to_logical(dpi)));
@@ -1779,8 +1814,13 @@ fn sample_status(app: &AppHandle) {
 }
 
 fn write_status(app: &AppHandle, fps: f64) {
-    let (active,total)={let h=host(app);(h.hook_ready,h.key_events)};
-    let state=if active {"active"}else{"missing"};
+    let (state,total) = {
+        let h=host(app);
+        let status = if h.input_mode == "paused" { "paused" }
+            else if !h.hook_ready { "missing" }
+            else if hook::active() { "active" } else { "inactive" };
+        (status,h.key_events)
+    };
     let row=format!("{} keyboard={state} keyEvents={total} fps={:.0}\n",timestamp(),fps);
     if let Some(folder)=DATA_DIR.get() { let _=fs::write(folder.join("status.txt"),row); }
 }
@@ -1812,7 +1852,7 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
         store:prefs, partner_typing: None, partner_room: None, pending_settings_size: None, pending_settings_close: None,
         obs:None,obs_error:String::new(),last_obs:Instant::now(),
         hook_ready: false, status_sample:None,
-        secure_input: false, music: None, agent: None,
+        focus: Default::default(), pause_shortcut: false, music: None, agent: None,
         cats: HashMap::new(),
         petting: None,
         drag: None,
@@ -1872,6 +1912,13 @@ fn main() {
 #[cfg(test)]
 mod privacy_tests {
     use super::*;
+    #[test]
+    fn bundled_cli_uses_a_drive_path_in_copied_config() {
+        let expected = r"C:\Program Files\InkPaw\inkpaw-mcp\cli.js";
+        assert_eq!(cli_path(r"\\?\C:\Program Files\InkPaw\inkpaw-mcp\cli.js"), expected);
+        assert_eq!(cli_path(expected), expected);
+    }
+
     #[test]
     fn exact_mapping_requires_an_explicit_choice() {
         assert_eq!(input_mode(None), "rhythm");
