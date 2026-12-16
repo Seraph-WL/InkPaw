@@ -1,0 +1,10 @@
+{
+  "name": "inkpaw-mcp",
+  "version": "0.1.0",
+  "description": "Local stdio tools and status hooks for InkPaw",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "bin": { "inkpaw-mcp": "./cli.js" },
+  "files": ["cli.js"],
+  "engines": { "node": ">=14.15" },
+  "scripts": { "test": "node test.cjs" }
+}
