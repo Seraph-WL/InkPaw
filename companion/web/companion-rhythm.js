@@ -17,7 +17,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
     const timeAway = clamp((wall-state.lastWall) / 1000, 0, 5);
     state.lastWall = wall;
     const free = !K.shopItems?.playing && !state.petting && !state.nag && !state.scene?.floor && state.scene?.kind !== 'push';
-    if (free && !state.asleep && options.sleepAfter > 0 && idle > options.sleepAfter) {
+    if (free && !hooks.keepAwake() && !state.asleep && options.sleepAfter > 0 && idle > options.sleepAfter) {
       state.sleepPose = normalPoses[Math.floor(Math.random()*normalPoses.length)];
       state.asleep = true;
     }

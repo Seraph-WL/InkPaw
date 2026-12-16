@@ -390,7 +390,8 @@
   });
   const rhythm = K.createCompanionRhythm(S,opts,{
     springs:P, badge, localized, blocked:links.blocked, mousing, poke, speak, say, heart, startScene, endScene, endNag,
-    working:()=>links.active() || cat.art.id==='inkpaw' && (S.mouseDown || heldByPaw.L.size>0 || heldByPaw.R.size>0 || tailTap.down),
+    keepAwake:links.active,
+    working:()=>cat.art.id==='inkpaw' && (S.mouseDown || heldByPaw.L.size>0 || heldByPaw.R.size>0 || tailTap.down),
     canSpeak:()=>!bubble, capturing:()=>!!shot
   });
   const advanceRest = K.createRestTransition(S,P,floorTime);
@@ -881,7 +882,8 @@
       if(links.blocked())return;
       if(S.hidden&&!(performance.now()<S.obsUntil))return;
       if(shot){if(down)noteInput('key');return;}
-      if(opts.inputMode==='rhythm' && code!=='KeyF' && code!=='KeyJ')code=keyboard.leftHand(code)?'KeyF':'KeyJ';
+      // The desk faces the pet, so the typist's left is on screen right.
+      if(opts.inputMode==='rhythm')code=keyboard.rhythmKey(keyboard.leftHand(code)?'R':'L').code;
       key(code,down,capturedMs);
     },
     mouseMove(dx, dy) {

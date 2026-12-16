@@ -28,18 +28,21 @@ const {chromium}=require('./chromium-file-scene.cjs');
     const locked=await page.evaluate(()=>{
       cat.key('KeyD',true);cat.step(.1);
       const before=cat.inspect().hints.length;
+      const cap=K.keyboard.resolve('KeyD'),lit=cap.glow;
       for(const code of ['KeyZ','KeyX','KeyC','Space'])cat.key(code,true);
       const count=totals();
       cat.setSecureInput(true);
       const immediate=cat.inspect().hints.length;
+      const remaining=[cap.glow,cap.depth,cap.glowHold];
       cat.key('KeyA',true);cat.mouseButton(true);cat.pet(true,20);
       cat.setAgent({state:'coding'});cat.setMusic({playing:true,title:'private'});
       cat.step(.55);
       const eye=point('Mark.Eyes').project(K.camera);
       const pads=['L','R'].map(side=>point('ToeContact.'+side).project(K.camera).sub(eye).toArray());
-      return {before,immediate,count,after:totals(),pads,view:cat.inspect()};
+      return {before,immediate,lit,remaining,count,after:totals(),pads,view:cat.inspect()};
     });
     assert(locked.before>0);assert.equal(locked.immediate,0);assert.deepEqual(locked.count,locked.after);
+    assert(locked.lit>.5);assert.deepEqual(locked.remaining,[0,0,0]);
     assert.equal(locked.view.speech,'我没看哦');assert.equal(locked.view.links.phones,false);
     assert.equal(locked.view.hints.length,0);
     assert(locked.pads[0][0]>.05 && locked.pads[1][0]<-.05 && locked.pads.every(p=>Math.abs(p[1])<.10),JSON.stringify(locked.pads));
@@ -57,13 +60,14 @@ const {chromium}=require('./chromium-file-scene.cjs');
       const title=cat.inspect().speech;
       const vinyl=K.scene.getObjectByName('vinylRecord'),angle=vinyl.rotation.y;
       cat.step(3.7);
-      const hand=point('ToeContact.L').y;
-      cat.step(.21);
-      return {view:cat.inspect(),title,spin:vinyl.rotation.y-angle,delta:point('ToeContact.L').y-hand};
+      const heights=[];
+      for(let i=0;i<7;i++){cat.step(.1);heights.push(point('ToeContact.L').y);}
+      return {view:cat.inspect(),title,spin:vinyl.rotation.y-angle,delta:Math.max(...heights)-Math.min(...heights)};
     });
     assert.equal(music.title,'♪ 正在听：稻香');assert.equal(music.view.speech,null);
     assert(music.view.links.sway>.8 && music.view.links.phones && !music.view.asleep);
     assert(Math.abs(music.spin)>1);
+    assert(music.delta>.06,'idle music should raise and lower a paw');
     await sample('music');
     const typing=await page.evaluate(()=>{
       cat.key('KeyJ',true);cat.step(.06);
@@ -85,18 +89,19 @@ const {chromium}=require('./chromium-file-scene.cjs');
     assert(!pause.view.paws.L.down && !pause.view.paws.R.down && !pause.view.paws.L.onMouse);
     const coding=await page.evaluate(()=>{
       cat.options({inputMode:'exact',musicEnabled:false});cat.setAgent({state:'coding',tool:'example'});
-      const before=totals(),keys=new Set();
+      const before=totals(),keys=new Set(),sides=new Set();
       for(let i=0;i<40;i++){
         cat.step(.05);
-        for(const p of Object.values(cat.inspect().paws))if(p.down)keys.add(p.key);
+        for(const [side,p] of Object.entries(cat.inspect().paws))if(p.down){keys.add(p.key);sides.add(side);}
       }
       const after=totals(),hints=cat.inspect().hints;
       cat.key('KeyG',true);cat.step(.06);
       const typed=K.keyboard.resolve('KeyG').down;
       cat.key('KeyG',false);cat.step(.75);cat.setAgent({state:'idle'});
-      return {before,after,keys:[...keys],hints,typed,actual:totals()};
+      return {before,after,keys:[...keys],sides:[...sides].sort(),hints,typed,actual:totals()};
     });
     assert.deepEqual(coding.before,coding.after);assert(coding.keys.length>=2);assert.equal(coding.hints.length,0);
+    assert.deepEqual(coding.sides,['L','R']);
     assert(coding.typed);assert.equal(coding.actual[0],coding.after[0]+1);
     for(const state of ['thinking','waiting','done','error']){
       const status=await page.evaluate(state=>{
@@ -110,6 +115,34 @@ const {chromium}=require('./chromium-file-scene.cjs');
       await sample(state);
     }
     assert.equal(await page.evaluate(()=>{cat.setAgent({state:'say',note:'OK'});return cat.inspect().speech;}),'OK');
+    const zones=await page.evaluate(()=>{
+      cat.setAgent({state:'idle'});cat.reset();
+      const results={};
+      for(const layout of Object.keys(DeskLayouts.names)){
+        cat.options({inputMode:'rhythm',deskKit:{layout}});
+        results[layout]=['KeyF','KeyJ','KeyA','KeyP'].map(code=>{
+          cat.key(code,true);cat.step(.1);
+          const view=cat.inspect(),hit=Object.entries(view.paws).find(([,p])=>p.down);
+          cat.key(code,false);cat.step(.25);
+          return [hit?.[0],hit?.[1].key,view.hints.length];
+        });
+      }
+      return results;
+    });
+    for(const [layout,hits] of Object.entries(zones)){
+      assert.deepEqual(hits.map(h=>h[0]),['R','L','R','L'],layout);
+      assert.deepEqual(hits.slice(0,2),hits.slice(2),layout);
+      assert(hits.every(h=>h[2]===0),layout);
+    }
+    const reminder=await page.evaluate(()=>{
+      cat.reset();cat.options({inputMode:'exact',musicEnabled:true,tune:{nightOn:false,breakAfter:1}});
+      cat.setMusic({playing:true});cat.key('KeyJ',true);
+      cat.state.workStart=Date.now()-120000;cat.step(2);
+      const held=!!cat.state.nag;
+      cat.key('KeyJ',false);cat.step(2);
+      return {held,released:!!cat.state.nag};
+    });
+    assert.deepEqual(reminder,{held:false,released:true});
     assert.deepEqual(errors,[]);
     console.log('Secure input, rhythm, pause, music, real-key priority and assistant gestures passed');
   }finally{await browser.close();}

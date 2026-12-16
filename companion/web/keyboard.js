@@ -117,7 +117,7 @@
   const ink = atlas.getContext('2d');
   const atlasMap = new THREE.CanvasTexture(atlas);
   atlasMap.anisotropy = K.renderer.capabilities.getMaxAnisotropy();
-  let basePositions, letterKeys;
+  let basePositions, letterKeys, rhythmKeys;
   function capGeometry() {
     keys.clear();
     const positions = [], uv = [], skin = [], triangles = [];
@@ -155,6 +155,14 @@
       }
     });
     letterKeys = [...keys.values()].filter(k => /^Key[A-Z]$/.test(k.code));
+    // On a full-size board the number pad shifts F and J under the same paw.
+    // Pick fixed, neutral targets around the centre for each physical layout.
+    const plain=[...keys.values()].filter(k=>k.kind==='base' && !/^F\d+$/.test(k.code));
+    function near(x){
+      const distance=k=>(k.x-x)**2+(k.z+ROW*.5)**2;
+      return plain.sort((a,b)=>distance(a)-distance(b)).slice(0,2);
+    }
+    rhythmKeys={L:near(-3.5*U),R:near(3.5*U)};
     const mesh = new THREE.BufferGeometry();
     basePositions = new Float32Array(positions);
     mesh.setAttribute('position',new THREE.Float32BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));
@@ -237,8 +245,15 @@
     get width() { return W; },
     get layout() { return layout.id; },
     get count() { return keys.size; },
+    rhythmKey(side,index=0) { return rhythmKeys[side][index]; },
     releaseAll() {
-      keys.forEach(key => { key.weight = 0; key.down = false; key.glowHold = 0; });
+      keys.forEach(key => {
+        key.weight = 0; key.down = false; key.glowHold = 0;
+        if(key.glow || key.depth){
+          key.glow=key.depth=0;
+          paintKey(key);
+        }
+      });
     },
     weigh(cx, half, points = []) {
       keys.forEach(key => {

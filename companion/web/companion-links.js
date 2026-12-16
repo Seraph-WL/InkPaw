@@ -84,11 +84,10 @@ K.createCompanionLinks = function({state:S,options,clock,paws,strike,notify,clea
     f.phones=listening && options.musicPhones!==false && !cat.hatVisible && !S.lying;
     f.listening=listening;
     if(free && agent==='coding' && t>=nextTap && keyboard.group.visible){
-      const key=keyboard.resolve(['KeyJ','KeyF','KeyK','KeyD'][step++%4]);
-      if(key){
-        const side=keyboard.keyTop(key,center).x<keyboard.group.position.x?'L':'R';
-        if(!paws[side].stroke)strike(key,side,t,{held:false,label:null,assistant:true});
-      }
+      const side=step%2?'R':'L';
+      const key=keyboard.rhythmKey(side,Math.floor(step/2));
+      if(!paws[side].stroke)strike(key,side,t,{held:false,label:null,assistant:true});
+      step=(step+1)%4;
       nextTap=t+.135;
     }
     if(listening)keyboard.spinVinyl(dt);
