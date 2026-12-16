@@ -100,7 +100,6 @@ async function main(){
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(clock);
     const url=pathToFileURL(path.join(web,'settings.html')).href;
-    await page.locator('#more-actions').click();
     const picker=page.locator('#preview-motion');
     await page.goto(url);
     const options=await picker.evaluate(s=>Array.from(s.options).filter(o=>!o.hidden).map(o=>[o.value,o.label]));
@@ -113,6 +112,7 @@ async function main(){
       await frame.waitForFunction(()=>typeof K!=='undefined' && K.cat?.art?.mesh?.name==='InkPawFullFigure',null,{polling:50});
       await frame.evaluate(()=>{for(let i=0;i<8;i++)advancePreview();});
       if(process.env.INKPAW_CONTACTS==='1')await frame.evaluate(require('./contact-probe.cjs'));
+      await page.locator('#more-actions').click();
       await picker.selectOption(id);
       await frame.waitForFunction(id=>window.auditAction===id,id,{polling:10});
       const {images,...series}=await frame.evaluate(record,durations[id]);

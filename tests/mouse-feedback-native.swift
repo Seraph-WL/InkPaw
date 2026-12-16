@@ -13,11 +13,14 @@ struct Failure:Error {var message:String}
         let prefs=UserDefaults(suiteName:suite)!
         defer {prefs.removePersistentDomain(forName:suite)}
         prefs.set("zh",forKey:"language")
+        // The wake-up check requests a specific G cap and its floating label.
+        // Use the opt-in exact mode before constructing the host.
+        prefs.set("exact",forKey:"inputMode")
         let app=AppDelegate(defaults:prefs)
         defer {withExtendedLifetime(app) {}}
         let gesturesOnly=CommandLine.arguments.contains("--gestures-only")
         if gesturesOnly {
-            guard !app.privacy else {throw Failure(message:"InkPaw should show key labels by default")}
+            guard !app.privacy else {throw Failure(message:"InkPaw should show key labels in exact mode")}
             app.coat="orange"
             guard !app.privacy else {throw Failure(message:"other coats should keep their labels")}
             app.coat="inkpaw"
