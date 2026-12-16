@@ -92,10 +92,12 @@ const url=file=>pathToFileURL(path.resolve(__dirname,'../companion/web',file)).h
     await ui.waitForFunction(()=>[...document.querySelectorAll('.desk-design img')].every(i=>i.complete&&i.naturalWidth>0));
     const portable=await ui.evaluate(()=>decodeProfile({type:'inkpaw-profile',version:1,settings:care}));
     assert.deepEqual(portable.deskKit,{keyboard:'reef',mouse:'reef',layout:'68',cupStyle:'reef',ornament:'jelly'});assert.equal(portable.board,'reef');
+    await ui.locator('[data-segment=objects]').click();
     for(const [field,name] of [['杯子款式','蜜柚冰汽水'],['桌面小物','站台信号灯']]){
       await ui.getByRole('combobox',{name:field}).click();
       await ui.locator('#settings-options').getByRole('option',{name,exact:true}).click();
     }
+    await ui.locator('[data-segment=theme]').click();
     assert.equal(await ui.locator('[data-design=reef]').getAttribute('aria-pressed'),'false');
     const mixed=await ui.evaluate(()=>decodeProfile({type:'inkpaw-profile',version:1,settings:care}).deskKit);
     assert.deepEqual(mixed,{keyboard:'reef',mouse:'reef',layout:'68',cupStyle:'soda',ornament:'signal'});
