@@ -10,6 +10,10 @@ const file = name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)
     await p.goto(file('settings.html'));
     const prefs={language:'auto',systemLanguage:'ja',coat:'inkpaw',board:'cream',scale:1,tune:{},catCount:1};
     await p.evaluate(prefs=>initCare(prefs),prefs);
+    for(const [tag,locale] of [['en-US','en'],['ja_JP','ja'],['ko-KR','ko'],['zh-tw','zh-TW'],['zh-Hant-HK','zh-TW']]){
+      const names=await p.evaluate(([tag,locale])=>[tag,locale].map(lang=>CatProfiles.translatedName('ragdoll',lang)),[tag,locale]);
+      assert.notEqual(names[1],'布偶猫');assert.equal(names[0],names[1],tag);
+    }
     await p.getByRole('button',{name:'システムと接続',exact:true}).click();
     const lang=p.locator('[data-field=language] select');
     await lang.selectOption('en');

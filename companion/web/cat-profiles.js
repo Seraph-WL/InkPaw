@@ -19,11 +19,13 @@ const CatProfiles = (() => {
   let labels;
   function translatedName(id,language) {
     const base=Object.hasOwn(names,id) ? names[id] : names.inkpaw;
-    if(!language || language==='zh' || language==='zh-CN')return base;
+    const tag=String(language||'zh').replaceAll('_','-').toLowerCase();
+    const locale=/^zh-(hant|tw|hk|mo)(-|$)/.test(tag)?'zh-TW':tag.split('-')[0];
+    if(locale==='zh')return base;
     if(!labels)labels=new Map((globalThis.InkPawCatalog||'').trim().split('\n').map(row=>{
       const [zh,en,ja,tw,ko]=row.split('|');return [zh,{en,ja,'zh-TW':tw,ko}];
     }));
-    return labels.get(base)?.[language] || base;
+    return labels.get(base)?.[locale] || base;
   }
   function fileStem(name) {
     const stem=String(name).replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g,'-').replace(/^[.\s]+|[.\s]+$/g,'') || 'InkPaw';
