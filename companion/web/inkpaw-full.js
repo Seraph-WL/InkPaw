@@ -523,7 +523,7 @@
     // independent of the moving wrist, so the chest can lead a mouse pickup.
     const seatedInset=.052;
     const bladeOrigin=V(), restingShoulder=V();
-    function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0,unseat=1,frontRest=0){
+    function solveLeg(limb,goal,yawAngle=0,atDesk=false,tuck=0,unseat=1,frontRest=0,boardNap=0){
       const fold=frontRest*smooth(.3,.97,tuck);
       const {upper,lower,paw}=limb;
       orientPad(yawAngle,mix(limb.padPitch,mealShift<0?-.65:-1+.376*fold,tuck));
@@ -590,16 +590,20 @@
         distance=Math.max(.0001,dir.length());
         dir.divideScalar(distance);
       }else distance-=glide;
+      // The keyboard lifts the wrists, but the elbows stay behind its
+      // rear edge. Support them just below the wrists to avoid a steep bend.
+      const foldedSupport=fold>0 ? K.keyboard.surfaceAt(wrist.x,wrist.z-.42)+.11+boardNap*.091 : 0;
       if(fold>0){
         // Plan a low elbow just outside and behind the socket. Solve the
         // required shoulder height and depth from the two bone lengths.
         // Without this glide a fixed wrist forces the elbow out to the side.
-        const outside=.043, setback=.13;
-        const elbowY=K.keyboard.surfaceAt(wrist.x,wrist.z-.42)+.11;
+        const nap=mealShift<0 ? 0 : fold;
+        const outside=.043, setback=.13-.054*nap;
+        const elbowY=foldedSupport;
         const foreDepth=Math.sqrt(Math.max(0,b*b-(elbowY-wrist.y)**2-outside**2));
         const upperHeight=Math.sqrt(Math.max(0,a*a-outside**2-setback**2));
         p1.set(wrist.x,elbowY+upperHeight,wrist.z-foreDepth+setback).sub(shoulder);
-        shoulder.addScaledVector(p1.clampLength(0,.37-glide),fold);
+        shoulder.addScaledVector(p1.clampLength(0,.37+.145*nap-glide),fold);
         dir.subVectors(wrist,shoulder);
         distance=Math.max(.0001,dir.length());
         dir.divideScalar(distance);
@@ -629,7 +633,7 @@
         // can flip the elbow across the whole shoulder–wrist axis.
         const sideways=p2.crossVectors(up,dir);
         const underElbow=K.keyboard.surfaceAt(elbowCenter.x,elbowCenter.z);
-        const support=mix(underElbow,K.keyboard.surfaceAt(wrist.x,wrist.z-.42),fold)+.11;
+        const support=mix(underElbow+.11,foldedSupport,fold);
         const height=clamp((support-elbowCenter.y)/(radius*up.y),-1,1);
         const lateral=limb.sign*Math.sqrt(1-height*height);
         pole.lerp(up.multiplyScalar(height).addScaledVector(sideways,lateral),tuck).normalize();
@@ -766,7 +770,7 @@
         mode==='key'?clamp((f.t-p.t0)/Math.max(.001,p.dur),0,1):1;
       const rollIn=smooth(.06,.29,flight);
       const release=mode==='fold'?smooth(0,limb.foldSpan,limb.age):0;
-      const yawGoal=(mode==='mouse'?-.51:keyYaw)*rollIn;
+      const yawGoal=(mode==='mouse'?-.72:keyYaw)*rollIn;
       const curl=flight<1?(mode==='mouse'?.65:.42)*Math.sin(Math.PI*flight):0;
       // World orientation of the pad, including the rotation of the entire
       // lifted forelimb. The wrist inherits the forearm rotation in solveLeg.
@@ -974,11 +978,15 @@
       const frontRest=chestDown ? 1-sideRoll : 0;
       const onBoard=f.state.lieAt==='board';
       const boardRest=onBoard?frontRest:0;
+      // Keep both hocks on the desk. Only the forepaws bear the step up
+      // to the keycaps. Preserve the feeding, stretching and side-roll poses.
+      const nap=frontRest*lie;
+      const shoulderDrop=nap*(onBoard?.014:.035);
       // Move the seat and planted pads together. A side sleeper needs more
       // clearance for the near forearm than a cat tucked behind both paws.
       const setback=onBoard ? .30 : .13*frontRest+.30*sideRoll;
       const restDepth=(onBoard ? mix(.58,-.103,frontRest) : mix(-.54,-1.235,frontRest)+mealShift)-setback;
-      const pitch=(.96+.038*frontRest-.052*boardRest)*lie+.10*standing+.28*stretching+.08*gather+.075*bat;
+      const pitch=shoulderDrop+(.96+.038*frontRest-.052*boardRest)*lie+.10*standing+.28*stretching+.08*gather+.075*bat;
       const atBowl=mealShift<0;
       const restYaw=-.48-.35*sideRoll+.275*frontRest+(atBowl?.20:0);
       rotation.setFromEuler(angles.set(pitch,yaw+restYaw*lie,-.10*lean+(.065+.11*smooth(.10,.17,forward))*transfer+.43*sideRoll*lie,'YXZ'));
@@ -990,8 +998,8 @@
       base.x+=(.11+.17*edge+.08*mouseLoad)*lean+(.63-.34*frontRest-(atBowl?.27:0))*lie+.025*transfer;
       // Crouch on the hindquarters before the bat, then transfer weight
       // forward as the playing paw clears the supporting paw.
-      base.y+=.065*standing+.235*stretching-.115*gather-.025*bat-.055*reach+(.095+.04*sideRoll-.009*frontRest+.128*boardRest)*lie-.015*carried+f.breathe*.34;
-      base.z+=.035*bat-.06*gather+.17*forward+.39*extension+.025*carried+restDepth*lie;
+      base.y+=.065*standing+.235*stretching-.115*gather-.025*bat-.055*reach+(.095+.04*sideRoll-.039*frontRest+.044*boardRest)*lie-.015*carried+f.breathe*.34;
+      base.z+=.035*bat-.06*gather+.17*forward+.39*extension+.025*carried+restDepth*lie+nap*(onBoard?.008:.07);
       base.sub(p1.copy(pivot).applyQuaternion(rotation));
       matrix.compose(base,rotation,scale);
       body.updateWorldMatrix(true,false);
@@ -1008,7 +1016,7 @@
       const chestShare=.55*(1-mouseLoad);
       rotateBone(spine,(1-chestShare)*reachPitch-(.085+.018*frontRest)*lie,(1-chestShare)*reachYaw,-lean*.18*(1-mouseLoad)-.10*transfer);
       rotateBone(chest,chestShare*reachPitch+(.015*frontRest+.046*boardRest)*lie,chestShare*reachYaw+(.18-.12*frontRest)*lie+.14*lead,-lean*.11*(1-mouseLoad));
-      const neckDip=mix(-.30+.30*f.sleep,.34+.255*f.sleep,frontRest)+.13*boardRest;
+      const neckDip=mix(-.30+.30*f.sleep,.16+.025*f.sleep,frontRest)-.23*boardRest;
       rotateBone(neck,.58*dip-.04*standing-.23*forward+neckDip*lie-.18*carried,
         (.31-.15*frontRest)*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
       if(advance)tracking+=((toy?1:0)-tracking)*K.approach(8,f.dt);
@@ -1027,7 +1035,7 @@
         // Keep the resting face directed toward the desk viewer as the torso
         // settles obliquely behind it. Blend from the animated head rotation.
         head.parent.getWorldQuaternion(qa).invert();
-        const nod=mix(-.12+.27*f.sleep,-.19+.17*f.sleep,frontRest);
+        const nod=mix(-.12+.27*f.sleep,-.15+.12*f.sleep,frontRest);
         qb.setFromEuler(angles.set(nod+.64*dip+.03*f.open,yaw-.06*(1-frontRest),
           -.045+.035*frontRest-.095*sideRoll,'YXZ'));
         qa.multiply(qb).multiply(original.get(head).world);
@@ -1109,8 +1117,8 @@
           const width=leg.sign*(.43-.20*sideRoll+.10*stretching)-.12;
           // Put the paws on the chosen surface, behind the raised keys
           // for a desk nap and alongside one another for a keyboard nap.
-          const padDepth=leg.home.z+(onBoard ? .699 : -.394)-setback+leg.sign*.016;
-          p2.x+=mix(width*Math.cos(restYaw)-back*Math.sin(restYaw),leg.sign*.175-.024,frontRest);
+          const padDepth=leg.home.z+(onBoard ? .744 : -.186)-setback+leg.sign*.016;
+          p2.x+=mix(width*Math.cos(restYaw)-back*Math.sin(restYaw),leg.sign*.214-.024,frontRest);
           p2.z=mix(p2.z-width*Math.sin(restYaw)-back*Math.cos(restYaw),padDepth,frontRest);
           p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.024+(i===0?.018:0)*(1-frontRest);
           if(atBowl){
@@ -1140,7 +1148,7 @@
           const support=K.keyboard.group.visible?K.keyboard.surfaceAt(goal.x,goal.z):.005;
           goal.y=mix(leg.home.y,support,smooth(0,.32,Math.min(yaw,2*Math.PI-yaw)))+.12*Math.sin(Math.PI*u);
         }
-        solveLeg(leg,goal,footYaw,!turning && lie<.001,lie,unseat,atBowl?1:frontRest);
+        solveLeg(leg,goal,footYaw,!turning && lie<.001,lie,unseat,atBowl?1:frontRest,boardRest*smooth(.38,.95,lie));
         if(advance)leg.toe.getWorldPosition(leg.last);
       }
       if(f.space>.0001){

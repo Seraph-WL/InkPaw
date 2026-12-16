@@ -64,6 +64,32 @@ const {chromium}=require('./chromium-file-scene.cjs');
         worst=Math.max(worst,point('ToeContact.R').distanceTo(K.mouseProp.top(K.V())));
       }
       result.gripError=worst;
+      // Screen left corresponds to the cat's anatomical right. A plain
+      // mouse move (no held button) should survive a free-paw keystroke.
+      for(const grip of [false,true]){
+        reset();
+        const home=point('ToeContact.R');
+        if(grip){cat.cursor(30,300);cat.mouseMove(-60,15);cat.step(.25);}
+        cat.key('KeyK',true);
+        let support=0,strike=0;
+        for(let i=1;i<=12;i++){
+          cat.step(.01);
+          const expected=grip ? K.mouseProp.top(K.V()) : home;
+          support=Math.max(support,point('ToeContact.R').distanceTo(expected));
+          if(i>=5)strike=Math.max(strike,point('ToeContact.L').distanceTo(K.keyboard.keyTop(K.keyboard.resolve('KeyK'),K.V())));
+        }
+        const span=Math.abs(point('ToeContact.R').x-point('ToeContact.L').x);
+        cat.key('KeyK',false);cat.step(.55);
+        result[grip?'mouseK':'keyK']={support,strike,span,released:!cat.inspect().paws.L.onMouse};
+      }
+      for(const pose of ['resting','board']){
+        reset();cat.test(pose);cat.step(pose==='resting'?1.8:2.6);
+        const angles=['L','R'].map(side=>{
+          const arm=point('ForePaw.'+side).sub(point('ForeLower.'+side));
+          return Math.atan2(Math.abs(arm.y),arm.z)*180/Math.PI;
+        });
+        result[pose]={pelvis:point('Pelvis').y,spine:point('Spine').y,angles};
+      }
       return result;
     });
     console.log(JSON.stringify(report));
@@ -71,5 +97,13 @@ const {chromium}=require('./chromium-file-scene.cjs');
     assert(report.groom.min<15 && report.groom.high>10,'wash missed mouth or cheek');
     assert(report.strike.landed>=14 && report.strike.flare<.15,'F1 contact or elbow drift');
     assert(report.gripError<.005,'grip missed the moving shell');
+    for(const chord of [report.keyK,report.mouseK]){
+      assert(chord.support<.005 && chord.strike<.002 && chord.released,'K displaced the supporting paw or missed contact');
+    }
+    assert(report.keyK.span<.55 && report.mouseK.span<1.84,'paws spread too far on K');
+    for(const pose of [report.resting,report.board]){
+      assert(pose.pelvis<.52 && pose.spine<.58,'hindquarters too high');
+      assert(pose.angles.every(deg=>deg<11),'forearms should lie forward, nearly level');
+    }
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

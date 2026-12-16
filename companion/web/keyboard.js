@@ -572,9 +572,11 @@
     },
     top(out) {
       const solid=K.cat?.art?.mesh?.name==='InkPawFullFigure';
-      const z=solid?-.042:-.063;
+      // The GLB contact is at the toes. Land on the near, inside slope
+      // of the shell so the palm covers the crown during a two-paw chord.
+      const x=solid?.038:0, z=solid?.012:-.063;
       shape.updateWorldMatrix(true,false);
-      return shape.localToWorld(out.set(0,onTop(0,z)+(solid?.004:.045),z));
+      return shape.localToWorld(out.set(x,onTop(x,z)+(solid?.004:.045),z));
     },
   };
 

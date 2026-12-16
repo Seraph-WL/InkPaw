@@ -363,7 +363,10 @@ K.createKeyPerformance = function (ctx) {
     if (cap.code === 'Space') { enqueue(stroke,'tail'); return; }
     const side = workingSide(cap,t);
     stroke.side = side;
-    if (side === 'L' || (!state.mouseDown && mousing(t))) state.mouseInterrupted = true;
+    // A real grip can coexist with a strike by the free paw. A release
+    // or a tap which needs the mouse paw still hands control to the keys.
+    const keepGrip = cat.art?.id==='inkpaw' && paws.L.onMouse && !state.mouseReleased;
+    if (side === 'L' || (!keepGrip && !state.mouseDown && mousing(t))) state.mouseInterrupted = true;
     if(stroke.held)held[side].add(cap);
     enqueue(stroke,side);
     tickKeys(t);
