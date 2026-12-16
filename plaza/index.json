@@ -1,0 +1,78 @@
+[
+  {
+    "kind": "desk",
+    "image": "desk-set-radio.png",
+    "code": "IP-FM01",
+    "title": {
+      "zh-CN": "海雾电台 · 复古绿",
+      "zh-TW": "海霧電台 · 復古綠",
+      "en": "Sea Mist Radio",
+      "ja": "海霧ラジオ",
+      "ko": "바다 안개 라디오"
+    },
+    "description": {
+      "zh-CN": "黄铜调谐盘与热茶",
+      "zh-TW": "黃銅調諧盤與熱茶",
+      "en": "Brass dial and hot tea",
+      "ja": "真鍮のダイヤルと温かいお茶",
+      "ko": "황동 다이얼과 따뜻한 차"
+    }
+  },
+  {
+    "kind": "desk",
+    "image": "desk-set-vinyl.png",
+    "code": "IP-LP03",
+    "title": {
+      "zh-CN": "樱桃黑胶 · 唱片桌",
+      "zh-TW": "櫻桃黑膠 · 唱片桌",
+      "en": "Cherry Vinyl",
+      "ja": "チェリーレコード",
+      "ko": "체리 레코드"
+    },
+    "description": {
+      "zh-CN": "唱盘和樱桃红鼠标",
+      "zh-TW": "唱盤和櫻桃紅滑鼠",
+      "en": "Turntable and cherry mouse",
+      "ja": "ターンテーブルと赤いマウス",
+      "ko": "턴테이블과 체리색 마우스"
+    }
+  },
+  {
+    "kind": "skin",
+    "image": "calico.png",
+    "code": "IP-CAT9",
+    "title": {
+      "zh-CN": "焦糖奶油三花 · 立耳",
+      "zh-TW": "焦糖奶油三花 · 立耳",
+      "en": "Caramel Calico",
+      "ja": "キャラメル三毛",
+      "ko": "캐러멜 삼색이"
+    },
+    "description": {
+      "zh-CN": "三花涂装概念稿",
+      "zh-TW": "三花塗裝概念稿",
+      "en": "Calico coat concept",
+      "ja": "三毛のカラー案",
+      "ko": "삼색 털 무늬 시안"
+    }
+  },
+  {
+    "kind": "desk",
+    "image": "desk-set-reef.png",
+    "code": "IP-SEA8",
+    "title": {
+      "zh-CN": "潮汐潜航 · 小水母桌",
+      "zh-TW": "潮汐潛航 · 小水母桌",
+      "en": "Tidal Dive",
+      "ja": "潮騒の潜水艇",
+      "ko": "조수 잠수정"
+    },
+    "description": {
+      "zh-CN": "深夜码字的蓝绿色",
+      "zh-TW": "深夜打字的藍綠色",
+      "en": "Deep teal for late nights",
+      "ja": "夜更けの青緑",
+      "ko": "늦은 밤의 청록색"
+    }
+  }
+]

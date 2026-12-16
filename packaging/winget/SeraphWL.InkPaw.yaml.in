@@ -1,0 +1,20 @@
+PackageIdentifier: SeraphWL.InkPaw
+PackageVersion: REPLACE_VERSION
+PackageLocale: en-US
+Publisher: Seraph-WL
+PackageName: InkPaw
+License: PolyForm Noncommercial 1.0.0
+LicenseUrl: https://github.com/Seraph-WL/InkPaw/blob/vREPLACE_VERSION/LICENSE
+ShortDescription: A desktop cat that plays along as you type.
+PackageUrl: https://github.com/Seraph-WL/InkPaw
+Installers:
+  - Architecture: x64
+    InstallerType: zip
+    NestedInstallerType: portable
+    NestedInstallerFiles:
+      - RelativeFilePath: InkPaw.exe
+        PortableCommandAlias: inkpaw
+    InstallerUrl: https://github.com/Seraph-WL/InkPaw/releases/download/vREPLACE_VERSION/InkPaw-REPLACE_VERSION-Windows-x64.zip
+    InstallerSha256: REPLACE_SHA256
+ManifestType: singleton
+ManifestVersion: 1.6.0

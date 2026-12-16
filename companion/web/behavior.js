@@ -1109,7 +1109,10 @@
     // actions, periodic wardrobe checks or desktop animation loop are installed here.
     frozen = now();
     window.startDeskPreview({
-      look(appearance) { api.options({...appearance, persist:false, sound:false, keySound:'off', pomodoro:!!appearance.pomodoro, role:'both'}); },
+      look(appearance) {
+        const sound = document.documentElement.hasAttribute('data-site-preview');
+        api.options({...appearance, persist:false, sound, keySound:'off', pomodoro:!!appearance.pomodoro, role:'both'});
+      },
       key(code, down) {
         if(opts.deskKit?.controller==='gamepad')api.gamepad(down?({KeyF:16384,KeyJ:4096,Space:8192}[code]||0):0,0,0,0,0);
         else key(code,down);

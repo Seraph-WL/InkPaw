@@ -25,10 +25,12 @@
     window.startDeskPreview = hooks => {
       delete window.startDeskPreview;
       const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+      const website = document.documentElement.hasAttribute('data-site-preview');
+      let suspended=false, presented=false;
       let scriptedPose=false,previousRigAction=false,petting=false;
       let idleTimer=0,handle = 0, last = 0, left = 0, elapsed = 0, step = 0, sequence = [];
       function schedule() {
-        if (!handle&&!document.hidden) handle = requestAnimationFrame(paint);
+        if (!suspended && !handle && !document.hidden) handle = requestAnimationFrame(paint);
       }
       function paint(stamp) {
         handle = 0;
@@ -47,6 +49,10 @@
           hooks.advance(dt,scriptedPose||petting);
         }
         hooks.render();
+        if (website && !presented && K.cat.art.mesh?.name==='InkPawFullFigure') {
+          presented=true;
+          send(window.parent,'presented');
+        }
         left = Math.max(0,left-duration);
         if (left > 0 || petting) schedule();
         else {
@@ -136,8 +142,34 @@
       window.addEventListener('message',event => {
         if (!from(event,window.parent)) return;
         const {kind,value} = event.data;
+        // Website visitors can play the same keyboard as the desktop demo.
+        // Only accept physical key codes, never typed text or native events.
+        if (website && kind==='visible') {
+          suspended=value!==true;
+          if (suspended) {
+            hooks.release();
+            K.sound.purr(0,0);
+            clearTimeout(idleTimer);
+            cancelAnimationFrame(handle);
+            handle=0;
+          } else run(.35);
+        }
+        if (website && !suspended && kind==='key' && typeof value?.down==='boolean' &&
+            typeof value.code==='string' && /^[A-Za-z][A-Za-z0-9]{0,23}$/.test(value.code)) {
+          if (scriptedPose || sequence.length) {
+            hooks.clearDemo();
+            sequence=[]; scriptedPose=previousRigAction=false;
+          }
+          hooks.key(value.code,value.down);
+          run(.9);
+        }
         if (kind === 'look' && value && typeof value === 'object') {
-          hooks.look(appearance(value));
+          const look = appearance(value);
+          if (website) {
+            look.tune.purrAfter = .5;
+            look.tune.purrVolume = 35;
+          }
+          hooks.look(look);
           run(.35);
         }
         if (kind === 'pointer' && Array.isArray(value) && value.length === 4 && value.every(Number.isFinite)) {
@@ -166,7 +198,7 @@
         }
       });
       document.addEventListener('visibilitychange',()=>{
-        if(document.hidden)endStroke();
+        if(document.hidden){endStroke(); if(website) K.sound.purr(0,0);}
         clearTimeout(idleTimer);idleTimer=0;cancelAnimationFrame(handle);handle=0;
         if(!document.hidden)run(.25);
       });

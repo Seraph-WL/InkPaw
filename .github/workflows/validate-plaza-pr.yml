@@ -1,0 +1,24 @@
+name: Validate plaza submissions
+on:
+  pull_request:
+    paths:
+      - 'plaza/**'
+      - 'companion/web/portraits/**'
+      - 'tools/validate-plaza.cjs'
+      - '.github/workflows/validate-plaza-pr.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check local previews and localized metadata
+        run: |
+          test "$(git ls-files plaza)" = 'plaza/index.json'
+          node tools/validate-plaza.cjs

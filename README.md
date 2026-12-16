@@ -51,3 +51,7 @@
 ## 许可与来源
 
 Seraph-WL 自有的项目代码采用 PolyForm Noncommercial 1.0.0。第三方依赖、社区捏猫参数和角色参考形象的来源另列于随包说明。[代码许可](LICENSE) · [素材与依赖来源](companion/NOTICE.txt)
+
+## 官网与在线试玩
+
+在仓库根目录运行 `node tools/build-site.cjs` 生成静态站点。参见[本地预览、验收、集市投稿与双端发布](docs/website.md)。
