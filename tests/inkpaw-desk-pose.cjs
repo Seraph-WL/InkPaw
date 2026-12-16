@@ -29,6 +29,9 @@ const {chromium}=require('./chromium-file-scene.cjs');
       reset();
       K.renderer.render=()=>{};
       const result={};
+      const head=figure.getObjectByName('Head');
+      const neutral=head.quaternion.clone(),lipHeight=point('Mark.Mouth').y;
+      let tilt=0,lift=0,closure=1;
       for(const action of ['yawn','groom']){
         reset();cat.test(action);
         let high=-Infinity,min=Infinity,open=0;
@@ -38,12 +41,19 @@ const {chromium}=require('./chromium-file-scene.cjs');
           if(action==='yawn'){
             const mouth=figure.getObjectByName('Mouth');
             if(mouth.morphTargetInfluences[mouth.morphTargetDictionary.Open]<.6)continue;
+            tilt=Math.max(tilt,neutral.angleTo(head.quaternion));
+            lift=Math.max(lift,point('Mark.Mouth').y-lipHeight);
+            for(const side of ['L','R']){
+              const eye=figure.getObjectByName('Eye.'+side);
+              closure=Math.min(closure,eye.morphTargetInfluences[eye.morphTargetDictionary.Blink]);
+            }
             open++;
           }
           high=Math.max(high,toe.y-lip.y);min=Math.min(min,toe.distanceTo(lip));
         }
         result[action]={high,min,open};
       }
+      Object.assign(result.yawn,{tilt,lift,closure});
       reset();cat.key('F1',true);
       let flare=0,landed=0;
       for(let i=0;i<20;i++){
@@ -111,6 +121,8 @@ const {chromium}=require('./chromium-file-scene.cjs');
     });
     console.log(JSON.stringify(report));
     assert(report.yawn.open>=8 && report.yawn.high<0 && report.yawn.min>28,'paw masks open mouth');
+    assert(report.yawn.tilt>=.24 && report.yawn.tilt<=.32 && report.yawn.lift>.1 && report.yawn.closure>.95,
+      'yawn should lift the muzzle and squeeze both eyes shut');
     assert(report.groom.min<15 && report.groom.high>10,'wash missed mouth or cheek');
     assert(report.strike.landed>=14 && report.strike.flare<.15,'F1 contact or elbow drift');
     assert(report.gripError<.005,'grip missed the moving shell');

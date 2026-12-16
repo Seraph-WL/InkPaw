@@ -87,13 +87,18 @@ async function main(){
         check(request('refresh').balance===purchase.balance,'double purchase');
         report[id]={frames:portions.length,changes,washed};cat.reset();cat.step(.6);
       }
+      cat.options({cup:true});cat.step(.45);
+      check(K.cup.group.visible,'missing mug before drink');
       const balance=request('refresh').balance;
       check(request('water').outcome?.id==='water','water command');
       cat.step(1.6);
       let laps=0,contact=false;
       for(let i=0;i<200;i++){
         cat.step(1/60);
-        if(dish().visible)onDesk(dish());
+        if(dish().visible){
+          onDesk(dish());
+          check(!K.cup.group.visible,'duplicate water containers');
+        }
         const tongue=dish().children[1];
         const touches=tongue.visible && tongue.material.opacity>.5;
         if(!contact && touches)laps++;
@@ -102,7 +107,17 @@ async function main(){
       check(laps>=4 && request('refresh').balance===balance,'free water laps');
       report.laps=laps;report.minClearance=minClearance;
       key();cat.step(1.6);
-      check(!dish().visible,'water did not clear');
+      check(!dish().visible && K.cup.group.visible,'interrupted drink did not restore mug');
+      for(const cup of [true,false]){
+        cat.reset();cat.options({cup});cat.step(.6);cat.test('drink');
+        let served=false;
+        for(let i=0;i<144;i++){
+          cat.step(1/18);
+          if(dish().visible)served=true;
+          check(!K.cup.group.visible || (cup && !dish().visible),'cup setting or handoff');
+        }
+        check(served && !dish().visible && K.cup.group.visible===cup,'cup restore after drink');
+      }
       for(const id of ['teaser','yarn']){
         request('buy:'+id);
         for(let trial=0;trial<2;trial++){

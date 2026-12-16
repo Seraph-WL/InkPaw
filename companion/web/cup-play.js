@@ -101,7 +101,11 @@ K.createCupPlay = function createCupPlay({state, options, paw, rest, splash, can
     }
   }
 
-  function updateCup(time, step) {
+  let cupFade = 1;
+  function updateCup(time, step, waterBowl) {
+    // Clear the mug during the approach. Fade it back even if a key
+    // interrupts the sip, respecting hidden, spilled and respawning cups.
+    cupFade = unit(cupFade + (waterBowl ? -1 : 1)*step/.28);
     const scene = state.scene, obj = cup.group, p = obj.position;
     if (!options.cup && !scene?.showCup) {
       if (scene?.kind === 'push') cancel(time);
@@ -161,7 +165,7 @@ K.createCupPlay = function createCupPlay({state, options, paw, rest, splash, can
       life.add('pushes');
       if (scene?.kind === 'push') score(scene, time, [['watch', 1.08], ['innocent', 1.16]]);
     }
-    cup.setOpacity(state.cupIn ? ease((time - state.cupIn) / .85) : 1);
+    cup.setOpacity(ease(cupFade)*(state.cupIn ? ease((time - state.cupIn) / .85) : 1));
     cup.update(time, 1 - unit(Math.abs(speed) * 3.8));
   }
 

@@ -1252,8 +1252,13 @@ def mouth_mesh():
     x0,y0,x1,y1=325,306,386,325
     tile('Mouth',x1-x0,y1-y0,lambda u,v:sample(x0+(x1-x0)*u,y0+(y1-y0)*v)[:,:,:3])
     def interior(u,v):
-        tongue=smooth(.62,.96,v)*(1-smooth(.15,.48,np.abs(u-.5)))
-        return mix(np.array([46,29,33]),np.array([163,100,104]),tongue)
+        # Rose lining and a rounded tongue share the lip's Open deformation.
+        rim = smooth(.32,.44,np.abs(u-.5)) + 1-smooth(.02,.14,v)
+        lining = mix(np.array([205,86,106]),np.array([154,56,78]),np.minimum(rim,1))
+        tip = np.hypot((u-.5)/.30,(v-.90)/.39)
+        tongue = mix(np.array([255,168,172]),np.array([241,125,141]),
+                     (1-smooth(.01,.04,np.abs(u-.5)))*(1-smooth(.60,.86,v)))
+        return mix(lining,tongue,1-smooth(.92,1.05,tip))
     tile('Oral cavity',32,24,interior)
     # Trace the illustrated lip seam. Its two edges share vertices with the
     # inner mouth, so a half-open expression cannot expose the white muzzle.

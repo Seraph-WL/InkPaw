@@ -33,7 +33,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
       postMessage:message=>{if(message.test)window.sendToPanel(message.test);}
     }}});
     // Simulate a busy renderer on replay. A stalled first frame must still
-    // show the paw returning to the desk before the next rise.
+    // show the jaw closing before the next breath.
     await settings.addInitScript(()=>{
       if(window===parent)return;
       const raf=window.requestAnimationFrame.bind(window);
@@ -58,16 +58,15 @@ const {chromium} = require('./chromium-file-scene.cjs');
     });
     assert.deepEqual(missing,[]);
     await picker.selectOption('yawn');
-    const pawAtMuzzle=()=>{const figure=K.cat.art.mesh;
-      const point=name=>figure.getObjectByName(name).getWorldPosition(K.V());
-      return point('ToeContact.L').distanceTo(point('Mark.Mouth'))<.4;
+    const mouthAtPhase=phase=>{
+      const mouth=K.cat.art.mesh.getObjectByName('Mouth');
+      const opening=mouth.morphTargetInfluences[mouth.morphTargetDictionary.Open];
+      return phase==='open' ? opening>.9 : opening<.15;
     };
-    await child.waitForFunction(pawAtMuzzle);
+    await child.waitForFunction(mouthAtPhase,'open');
     await settings.locator('#replay-motion').click();
-    await child.waitForFunction(()=>{const figure=K.cat.art.mesh;
-      return figure.getObjectByName('ToeContact.L').getWorldPosition(K.V()).y<.35;
-    });
-    await child.waitForFunction(pawAtMuzzle);
+    await child.waitForFunction(mouthAtPhase,'closed');
+    await child.waitForFunction(mouthAtPhase,'open');
     await child.evaluate(()=>addEventListener('message',event=>{
       if(event.data?.kind!=='demo')return;
       window.lastDemo=event.data.value;
@@ -168,14 +167,17 @@ const {chromium} = require('./chromium-file-scene.cjs');
       cat.reset();cat.step(.6);
       const point=name=>K.cat.art.mesh.getObjectByName(name).getWorldPosition(K.V());
       cat.test('yawn');
-      const supporting=point('ToeContact.R');
+      const support=['ToeContact.L','ToeContact.R'].map(point);
       let previous=point('ForeLower.L'),maxStep=0,supportDrift=0,closest=Infinity;
       for(let i=0;i<96;i++){
         cat.step(1/30);
         const elbow=point('ForeLower.L');
         maxStep=Math.max(maxStep,elbow.distanceTo(previous));previous=elbow;
-        supportDrift=Math.max(supportDrift,point('ToeContact.R').distanceTo(supporting));
-        closest=Math.min(closest,point('ToeContact.L').distanceTo(point('Mark.Mouth')));
+        for(const [j,name] of ['ToeContact.L','ToeContact.R'].entries()){
+          const toe=point(name);
+          supportDrift=Math.max(supportDrift,toe.distanceTo(support[j]));
+          closest=Math.min(closest,toe.distanceTo(point('Mark.Mouth')));
+        }
       }
       cat.test('resting');cat.step(2);
       const angles=['L','R'].map(side=>{
@@ -184,7 +186,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
       });
       return {maxStep,supportDrift,closest,angles};
     });
-    assert(motion.maxStep<.15 && motion.supportDrift<.025 && motion.closest<.4,JSON.stringify(motion));
+    assert(motion.maxStep<.15 && motion.supportDrift<.025 && motion.closest>1.2,JSON.stringify(motion));
     assert(motion.angles.every(angle=>angle>30 && angle<100) &&
       Math.abs(motion.angles[0]-motion.angles[1])<20,JSON.stringify(motion));
     const definition=await desktop.evaluate(()=>K.cat.exportCat().cat);

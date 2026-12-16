@@ -19,7 +19,10 @@ K.createSocialMotion = function (state, springs, options, callbacks) {
     if (state.yawn) {
       const phase = (t-state.yawn.t0)/state.yawn.dur;
       if (phase >= 1) state.yawn = null;
-      else mouth = smooth(0,.25,phase)*(1-smooth(.75,1,phase))*(1+.04*Math.sin(22*t)*Math.sin(Math.PI*phase)**4);
+      else if(cat.art.id==='inkpaw'){
+        // Open on the inhale, hold briefly, then relax the lower jaw.
+        mouth = smooth(0,.38,phase)*(1-smooth(.52,1,phase));
+      }else mouth = smooth(0,.25,phase)*(1-smooth(.75,1,phase))*(1+.04*Math.sin(22*t)*Math.sin(Math.PI*phase)**4);
       state.busyUntil = Math.max(state.busyUntil,t+.5);
     }
     if (state.turnAt != null) {

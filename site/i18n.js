@@ -59,7 +59,7 @@ const DICT = {
     "s2p": "在桌宠脑门轻轻一划，它会眯起眼睛泛起红晕、发出轻呼噜；想安静做事时一键穿透，按住修饰键随时能把它拎去新角落。",
     "s3h": "困了，打个哈欠",
     "s3tag": "犯困时刻",
-    "s3p": "墨爪眯起眼睛，抬起一只爪子，仰头打了个长长的哈欠。",
+    "s3p": "墨爪双爪撑着桌面，眯紧眼睛，仰头打了个长长的哈欠。",
     "stories": [
       [
         "你敲键，它跟着伸爪拍下",
@@ -74,7 +74,7 @@ const DICT = {
         "眼睛、耳朵与红晕同步回应"
       ],
       [
-        "抬起小爪，打个大哈欠",
+        "仰起头，打个大哈欠",
         "眯眼、仰头，爪子停在嘴边"
       ]
     ],
@@ -221,7 +221,7 @@ const DICT = {
     "s2p": "在桌寵額頭輕輕一滑，牠會瞇起眼睛泛起紅暈、發出輕呼嚕；想專心做事時一鍵穿透，按住修飾鍵隨時能把牠拎去新角落。",
     "s3h": "睏了，打個哈欠",
     "s3tag": "想睡了",
-    "s3p": "墨爪瞇起眼睛，抬起一隻爪子，仰頭打了個長長的哈欠。",
+    "s3p": "墨爪用兩隻前腳撐著桌面，瞇起眼睛，仰頭打了個長長的哈欠。",
     "stories": [
       [
         "你敲鍵，牠跟著伸爪拍下",
@@ -236,7 +236,7 @@ const DICT = {
         "眼睛、耳朵與紅暈同步回應"
       ],
       [
-        "抬起小爪，打個大哈欠",
+        "仰起頭，打個大哈欠",
         "瞇眼、仰頭，爪子停在嘴邊"
       ]
     ],
@@ -383,7 +383,7 @@ const DICT = {
     "s2p": "Stroke its forehead to see squinting eyes and rosy cheeks. Toggle click-through anytime, or hold Option/Alt to move it to a new corner.",
     "s3h": "One big yawn",
     "s3tag": "Getting sleepy",
-    "s3p": "InkPaw squints, lifts a paw and tips its head back for a long, slow yawn.",
+    "s3p": "InkPaw plants both paws on the desk, squeezes its eyes shut and tips its head back for a long, slow yawn.",
     "stories": [
       [
         "Every keystroke gets a lively paw tap",
@@ -398,7 +398,7 @@ const DICT = {
         "Eyes, ears, and blush react together"
       ],
       [
-        "A little paw, a big yawn",
+        "A slow stretch and a big yawn",
         "Eyes shut, chin up, paw by the mouth"
       ]
     ],
@@ -545,7 +545,7 @@ const DICT = {
     "s2p": "おでこをなでると目を細めてほっぺが赤くなります。透過モード中でも修飾キーを押しながら好きな隅へ移動できます。",
     "s3h": "ふわっと大あくび",
     "s3tag": "うとうと",
-    "s3p": "目を細めて片方の前足を上げ、上を向いて大きなあくびをします。",
+    "s3p": "両前足を机につき、目をぎゅっと閉じて、上を向いて大きなあくびをします。",
     "stories": [
       [
         "キーに合わせて前足が軽やかに反応",
@@ -560,7 +560,7 @@ const DICT = {
         "目・耳・ほっぺが連動"
       ],
       [
-        "小さな前足を上げて、大あくび",
+        "上を向いて、大あくび",
         "目を閉じて、前足を口元に"
       ]
     ],
@@ -707,7 +707,7 @@ const DICT = {
     "s2p": "이마를 살짝 쓸어주면 눈을 가늘게 뜨고 볼이 발그레해집니다. 클릭 투과 상태에서도 보조 키를 누른 채 원하는 구석으로 옮길 수 있어요.",
     "s3h": "하품이 나와요",
     "s3tag": "졸린 순간",
-    "s3p": "눈을 가늘게 뜨고 앞발 하나를 올리더니 고개를 젖혀 길게 하품해요.",
+    "s3p": "두 앞발로 책상을 짚고 눈을 꼭 감은 채 고개를 뒤로 젖혀 길게 하품해요.",
     "stories": [
       [
         "키를 누를 때마다 앞발이 경쾌하게 반응해요",
@@ -722,7 +722,7 @@ const DICT = {
         "눈·귀·볼터치가 함께 반응"
       ],
       [
-        "작은 앞발을 들고 크게 하품해요",
+        "고개를 젖혀 크게 하품해요",
         "눈을 감고 입가에 앞발을 살짝 올려요"
       ]
     ],
