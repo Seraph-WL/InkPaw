@@ -92,8 +92,9 @@ const {chromium}=require('./chromium-file-scene.cjs');
         cat.key('KeyK',false);cat.step(.55);
         result[grip?'mouseK':'keyK']={support,strike,span,released:!cat.inspect().paws.L.onMouse};
       }
-      for(const pose of ['resting','board']){
-        reset();cat.test(pose);cat.step(pose==='resting'?1.8:2.6);
+      for(const pose of ['resting','sleeping','board']){
+        reset();cat.test(pose);cat.step({resting:1.8,sleeping:5,board:2.6}[pose]);
+        const eyeHeight=pixel(point('Mark.Eyes')).y;
         const angles=['L','R'].map(side=>{
           const arm=point('ForePaw.'+side).sub(point('ForeLower.'+side));
           return Math.atan2(Math.abs(arm.y),arm.z)*180/Math.PI;
@@ -104,7 +105,7 @@ const {chromium}=require('./chromium-file-scene.cjs');
         const high=name=>Math.max(...window.posedVertices(name).map(v=>pixel(v).y));
         const hump=Math.max(...['Torso','Haunch.L','Haunch.R','Tail'].map(high))-high('Head Mesh');
         const tuck=['L','R'].map(side=>(point('ForePaw.'+side).x-point('ToeContact.'+side).x)*(side==='L'?1:-1));
-        result[pose]={pelvis:point('Pelvis').y,spine:point('Spine').y,angles,hump,tuck};
+        result[pose]={eyeHeight,pelvis:point('Pelvis').y,spine:point('Spine').y,angles,hump,tuck};
       }
       return result;
     });
@@ -118,7 +119,8 @@ const {chromium}=require('./chromium-file-scene.cjs');
       assert(chord.support<.005 && chord.strike<.002 && chord.released,'K displaced the supporting paw or missed contact');
     }
     assert(report.keyK.span<.55 && report.mouseK.span<1.84,'paws spread too far on K');
-    for(const pose of [report.resting,report.board]){
+    assert(report.resting.eyeHeight-report.sleeping.eyeHeight>6,'alert chin did not settle into the desk nap');
+    for(const pose of [report.resting,report.sleeping,report.board]){
       assert(pose.hump<11,'back or haunches tower above the head in front view');
       assert(pose.tuck.every(x=>x>.04),'wrists should frame the tucked paws');
       assert(pose.pelvis<.52 && pose.spine<.58,'hindquarters too high');

@@ -1018,11 +1018,13 @@
         mealShift=meal?Math.min(0,K.keyboard.rearLip(0,p1).z-1.285):0;
       }
       const frontRest=chestDown ? 1-sideRoll : 0;
-      // Spread the elbow descent across the full settle instead of
-      // concentrating both the turn and the drop in the middle frames.
-      lie=mix(lie,f.lie,.40*frontRest);
       const onBoard=f.state.lieAt==='board';
       const boardRest=onBoard?frontRest:0;
+      // The board pose travels farther forward. Spread its turn over the
+      // spring's slower upright end so the first keystroke can still wake
+      // the cat promptly without snapping the silhouette back mid-rise.
+      const settleLie=onBoard ? f.lie*(1+.8*(1-f.lie)**2) : mix(lie,f.lie,.40);
+      lie=mix(lie,settleLie,frontRest);
       // Keep both hocks on the desk. Only the forepaws bear the step up
       // to the keycaps. Preserve the feeding, stretching and side-roll poses.
       const nap=frontRest*lie;
@@ -1074,7 +1076,10 @@
           joint.quaternion.multiply(qb);
         }
       }
-      const neckDip=mix(-.30+.30*f.sleep,.175+.010*f.sleep,frontRest)-.17*boardRest;
+      // Keep the chin clear of the bib while watching from the desk.
+      // Relax the neck into the original low pose as the eyes close.
+      const chinLift=onBoard ? .17 : .28*(1-f.sleep);
+      const neckDip=mix(-.30+.30*f.sleep,.175+.010*f.sleep-chinLift,frontRest);
       rotateBone(neck,.58*dip-.04*standing-.23*forward+neckDip*lie-.18*carried,
         (.31-.15*frontRest)*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
       if(advance)tracking+=((toy?1:0)-tracking)*K.approach(8,f.dt);
@@ -1442,7 +1447,7 @@
     function activate(){
       // The working foreleg crosses the back-left desk corner during a grip.
       // Seat the cup just inside that reach, behind the keyboard's left edge.
-      setCupHome(cupX+.11);
+      setCupHome(cupX+.19);
       K.keyboard.group.position.z=deskZ-.36;
       // A desk-scale near plane resolves the small separation between the
       // eyelid, iris and socket, including in 16-bit depth capture buffers.
