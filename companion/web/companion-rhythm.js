@@ -7,7 +7,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
   const projected = V();
   const timeOfDay = new Date();
   const frame = {idle:0, wall:0, pet:false, busyness:0, curiousNow:false, curious:0, cross:0, level:1};
-  const {springs, badge} = hooks;
+  const {springs, badge, localized} = hooks;
 
   function sleepAndTouch(t, dt) {
     // Repeats are filtered by the host. Count idle time from release,
@@ -81,7 +81,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
   function startBreak(t) {
     state.nag = {t0:t,lastSay:t};
     if (state.scene) hooks.endScene(t,true);
-    hooks.say('陪我起来走两步吧。',4);
+    hooks.say(localized(['陪我起来走两步吧。','Take a walk with me?','一緒に少し歩こうよ。','陪我起來走兩步吧。','같이 조금 걸을까요?']),4);
   }
   function breakReminder(t) {
     const {wall,idle} = frame;
@@ -94,7 +94,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
     }
     if (!state.nag) return;
     if (t-state.nag.lastSay > 40 && t-state.lastUserKey < 5) {
-      hooks.say('手腕也该歇一歇啦。',3);
+      hooks.say(localized(['手腕也该歇一歇啦。','Rest your wrists, too.','手首も休めてね。','手腕也該歇一歇啦。','손목도 쉬어 주세요.']),3);
       state.nag.lastSay = t;
     }
     if (idle > 45 || t-state.nag.t0 > 180) hooks.endNag(idle > 45 ? 'rested' : 'gaveup',t);
@@ -118,20 +118,60 @@ K.createCompanionRhythm = function (state, options, hooks) {
     }
     return true;
   }
+  // Anchor private text to the badge in screen space, outside the WebGL
+  // canvas used for OBS, recordings, photos and journal portraits.
+  let label, session, goal, left, top;
+  function showGoal(pomo, x, y) {
+    if (session !== pomo) {
+      session = pomo;
+      goal = life.focusGoal(pomo?.goal);
+    }
+    if (!goal || hooks.blocked() || hooks.capturing() || K.deskPreview || !options.persist) {
+      if (label && !label.hidden) {
+        label.hidden = true;
+        label.textContent = '';
+      }
+      return;
+    }
+    if (!label) {
+      label = document.createElement('span');
+      label.id = 'focus-goal';
+      label.translate = false;
+      label.style.cssText = `
+        position:fixed; width:max-content; transform:translateY(-50%); pointer-events:none; user-select:none;
+        box-sizing:border-box; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+        padding:3px 8px; border:1px solid #ad936e85; border-radius:12px;
+        color:#513e2d; background:#fff8eaf5; box-shadow:0 1px 3px #543e2726;
+        font:600 clamp(10px, 3.7vw, 16px)/1.35 system-ui, sans-serif;`;
+      document.body.append(label);
+    }
+    if (label.textContent !== goal) label.textContent = goal;
+    if (label.hidden) label.hidden = false;
+    if (x !== left || y !== top) {
+      left = x;
+      top = y;
+      label.style.left = x+'px';
+      label.style.top = y+'px';
+      label.style.maxWidth = 'calc(97.5vw - '+x+'px)';
+    }
+  }
   function clock(t) {
     const {wall} = frame;
     badge.visible = !!state.pomo;
-    if (!badge.visible) return;
+    if (!badge.visible) return showGoal(null);
     if (state.pomo.until <= wall) {
-      const finishedWork = state.pomo.phase === 'focus';
+      const {phase, goal} = state.pomo;
+      const finishedWork = phase === 'focus';
       const period = finishedWork ? preferences.pomoBreak : preferences.pomoFocus;
-      state.pomo = {phase:finishedWork ? 'break' : 'focus', until:wall+period*minute};
+      const until = wall+period*minute;
+      state.pomo = finishedWork ? {phase:'break', until} : {phase:'focus', until, goal:options.focusGoal};
       if (finishedWork) {
-        life.add('focus');
+        life.add('focus', 1, goal);
         hooks.heart(t);
-        hooks.say('专注结束，歇 '+period+' 分钟吧。',4);
+        hooks.say(localized([`专注结束，歇 ${period} 分钟吧。`,`Time for a ${period}-minute break!`,
+          `おつかれさま、${period}分休もう。`,`專注結束，歇 ${period} 分鐘吧。`,`집중 끝! ${period}분 쉬어요.`]),4);
         if (!state.scene) hooks.startScene('stretch',t);
-      } else hooks.say('新一轮专注开始啦。',3);
+      } else hooks.say(localized(['新一轮专注开始啦。','Time to focus again!','また集中しよう！','新一輪專注開始啦。','다시 집중할 시간이에요!']),3);
     }
     const value = Math.max(1,Math.ceil((state.pomo.until-wall)/minute));
     const clockSkin = life.resolveClock(options.deskKit?.clock,options.wardrobeOwned);
@@ -142,11 +182,16 @@ K.createCompanionRhythm = function (state, options, hooks) {
     }
     const width = .0095*clamp(preferences.clockSize,60,210);
     badge.scale.set(width,width/art.aspect,1);
+    // The host may start the timer before the first WebGL render.
+    if (session !== state.pomo) camera.updateMatrixWorld();
     projected.set(-.85,2.45,.3).applyMatrix4(camera.matrixWorldInverse);
     const depth = -projected.z, lens = camera.projectionMatrix.elements;
     projected.applyMatrix4(camera.projectionMatrix);
     projected.x = -.95 + width*lens[0]/(2*depth);
     projected.y = .95 - badge.scale.y*lens[5]/(2*depth);
+    const right = .025 + width*lens[0]/(2*depth);
+    const center = Math.max(13, innerHeight * Math.min(.105, (1-projected.y)/2));
+    showGoal(state.pomo, Math.round(innerWidth*right)+3, Math.round(center));
     badge.position.copy(projected.unproject(camera));
   }
   return {sleepAndTouch,mood,startBreak,breakReminder,bedtime,clock};

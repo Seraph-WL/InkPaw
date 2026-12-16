@@ -1,4 +1,4 @@
-// Per-device memories and purchases. Saves only activity totals and inventory.
+// Per-device memories and purchases. Includes explicitly entered focus goals, never typed keystrokes.
 'use strict';
 (() => {
   const DAY_FIELDS = Object.keys({keys:0, pets:0, petSec:0, napSec:0, pushes:0, breaks:0, focus:0, blinks:0});
@@ -63,11 +63,29 @@
   const earnedFish = wardrobe => Math.floor(wardrobe.totalKeys / KEYS_PER_FISH) + wardrobe.activityFish;
   const datePattern = /^\d{4}-\d{2}-\d{2}$/;
   const validDate = key => datePattern.test(key) && key <= dayKey();
+  function focusGoal(value) {
+    if (typeof value !== 'string') return '';
+    const line = value.split(/[\r\n\u2028\u2029]/, 1)[0].replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+    return Array.from(line).slice(0, 120).join('');
+  }
+  // The counter tracks every session. The journal lists a goal once per day,
+  // even when multiple sessions or repeated backup imports share the text.
+  function appendGoals(day, values) {
+    if (!Array.isArray(values)) return;
+    const unique = new Set(day.goals);
+    for (const value of values) {
+      const goal = focusGoal(value);
+      if (goal) unique.add(goal);
+    }
+    // Bound the 35-day history for the native profile import limit (2 MiB).
+    if (unique.size) day.goals = [...unique].slice(-64);
+  }
   function readDays(source, skipFuture = false) {
     const days = {};
     for (const [key, day] of Object.entries(source || {})) {
       if (!datePattern.test(key) || (skipFuture && key > dayKey()) || !day || typeof day !== 'object') continue;
       days[key] = Object.fromEntries(DAY_FIELDS.map(f => [f, f === 'keys' ? count(day[f]) : num(day[f])]));
+      appendGoals(days[key], day.goals);
       if (Number.isInteger(day.fishFlags) && day.fishFlags > 0 && day.fishFlags < 8) days[key].fishFlags = day.fishFlags;
     }
     return days;
@@ -138,6 +156,7 @@
       const current = mem.days[date] ||= emptyDay();
       const paid = fishIn(current);
       for (const metric of DAY_FIELDS) current[metric] += early[metric];
+      appendGoals(current, early.goals);
       if (early.keys) K.keyCounts?.add(mem, date, early.keys);
       if (early.fishFlags) {
         current.fishFlags |= early.fishFlags;
@@ -149,7 +168,7 @@
   }
   K.life = {
     get mem() { return mem; },
-    dayKey, today,
+    dayKey, today, focusGoal,
     load(saved) {
       const early = loaded ? null : mem;
       mem = fresh();
@@ -180,6 +199,8 @@
       for (const [key, d] of Object.entries(incoming)) {
         const last = mem.days[key] || {};
         mem.days[key] = Object.fromEntries(DAY_FIELDS.map(f => [f, Math.max(num(last[f]), num(d[f]))]));
+        appendGoals(mem.days[key], last.goals);
+        appendGoals(mem.days[key], d.goals);
         const flags = last.fishFlags | d.fishFlags;
         if (flags) mem.days[key].fishFlags = flags;
       }
@@ -201,7 +222,7 @@
     },
     // Off for a second cat, so only one cat writes the memory.
     setPersist(on) { persist = !K.deskPreview && on; },
-    add(field, n = 1) {
+    add(field, n = 1, goal) {
       if (K.deskPreview || !DAY_FIELDS.includes(field) || !num(n)) return;
       const reward = ACTIVITIES[field];
       if (field === 'keys' || reward) {
@@ -210,6 +231,8 @@
       }
       const day = today();
       day[field] += n;
+      // Save the goal with this same calendar day before flushing a reward.
+      if (field === 'focus' && n) appendGoals(day, [goal]);
       dirty = true;
       if (field === 'keys') {
         K.keyCounts?.add(mem,dayKey(),n);
@@ -221,7 +244,7 @@
         day.fishFlags |= reward.bit;
         mem.wardrobe.activityFish += reward.fish;
         flushKeys();
-      }
+      } else if (field === 'focus' && n) this.tick(true);
     },
     resolveClock(id, sharedOwned) {
       if(id==='custom')return id;
