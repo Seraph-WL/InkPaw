@@ -5,6 +5,7 @@ K.createBodyPerformance = function ({state,options,paws,springs,tail,restMotion,
   const {V,smooth,clamp,mix,cat,life,keyboard} = K;
   const v = V(), contacts = [], support = [V(),V(),V()];
   const result = {};
+  let breathPhase = 0;
   const reachingCup = new Set(['reach','hover','tap','check','shove','caught','watch']);
   const watchingCup = new Set(['notice','reach','hover','tap','shove']);
   function keyboardGame(t) {
@@ -118,7 +119,10 @@ K.createBodyPerformance = function ({state,options,paws,springs,tail,restMotion,
       cat.lying.kS[side] *= 1+.4*flank;
     }
     const upright = 1-clamp(lie,0,1);
-    const breathe = mix(.012,.02,sleep)*Math.sin(t*mix(2.1,1.1,sleep));
+    // Integrate the rate. Multiplying uptime by a changing frequency
+    // made the chest skip entire breaths during long-running sessions.
+    breathPhase = (breathPhase + dt*mix(2.1,1.1,sleep)) % (2*Math.PI);
+    const breathe = mix(.012,.02,sleep)*Math.sin(breathPhase);
     const width = cat.proportions.girth*(1+.4*upright*breathe);
     cat.body.rotation.set(.05*sleep*upright,0,-.06*side*upright);
     cat.body.scale.set(width,(1+upright*breathe)*cat.coat.stature,width);
