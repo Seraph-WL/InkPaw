@@ -181,9 +181,19 @@
         if(!foreleg || y>.66){
           const coat=foreleg ? smooth(.66,.84,y) : follow;
           const rear=1-smooth(-.55,.55,forward);
-          p2.addScaledVector(forwardAxis,.278*rear*coat);
-          const arch=smooth(-.47,-.06,forward)*(1-smooth(.30,.74,forward));
-          p2.addScaledVector(localUp,.066*smooth(.06,.43,height)*arch*coat);
+          p2.addScaledVector(forwardAxis,.155*rear*coat);
+          const flank=smooth(.13,.33,Math.abs(p1.x))*(1-smooth(.54,1.02,forward));
+          p2.x+=.076*flank*Math.sign(p1.x)*coat;
+          const waist=smooth(-.30,.18,height)*(1-smooth(.19,.36,height))*(1-smooth(.27,.72,forward));
+          p2.addScaledVector(localUp,-.012*waist*coat);
+          p2.addScaledVector(localUp,-.035*flank*coat);
+          const bib=smooth(.24,.47,pos.getZ(i))*smooth(.98,1.25,y)*(1-smooth(1.34,1.65,y));
+          p2.y-=.14*bib;
+          p2.z+=.016*bib;
+          const rump=(1-smooth(-.23,.26,forward))*smooth(-.18,.22,height);
+          p2.addScaledVector(forwardAxis,.05*rump*coat);
+          const arch=smooth(-.39,.09,forward)*(1-smooth(.55,1.08,forward));
+          p2.addScaledVector(localUp,.151*smooth(.06,.43,height)*arch*coat);
         }else{
           // The bent forearm rolls onto its side. Compress the soft fur
           // on top of the wrist where the cheek rests, keeping the sole flat.
@@ -193,7 +203,12 @@
           // Both wrists turn +X up. Keep a fuller cushion on the right.
           const top=right ? smooth(-.31,-.11,x) : smooth(.10,.31,x);
           p2.x-=(right ? .026 : .053)*wrist*top;
+          const cuff=smooth(.075,.192,y)*(1-smooth(.38,.58,y));
+          // The fur spreads inwards over the tucked wrist.
+          const inside=right ? .23-z : z-.23;
+          p2.z+=(right?-1:1)*cuff*(.108*smooth(0,.075,inside)-.028*smooth(0,.085,-inside));
           p2.y+=palm*(.033-.053*smooth(.24,.54,z));
+          p2.x+=(x-(right?-.195:.164))*.18*palm*smooth(-.005,.083,right?-.195-x:x-.164);
         }
         offset.setXYZ(i,p2.x,p2.y,p2.z);
       }
@@ -263,7 +278,7 @@
       return out.applyMatrix4(this.bindMatrixInverse);
     };
     const restTwist=[[spine,.095],[chest,.175]];
-    const tailCurl=[-.395,-.20,.06,.09,.16];
+    const tailCurl=[-.57,-.015,-.03,.17,.06];
     const seat=V(.23-bindC.x,.022-bindC.y,.18-bindC.z);
     // The feet brace on the lip of the enclosure behind the nearest key row.
     const homePad=(limb,out)=>{
@@ -293,6 +308,7 @@
     const fullBell = bell.clone();
     fullBell.visible=true;
     neckWear.add(fullStrap,fullBell);
+    const dozeInk=new THREE.Color(0x806261);
     const earBones=['R','L'].map(s=>req('Ear.'+s));
     const eyes=['R','L'].map(s=>req('Eye.'+s)), jaw=req('Mouth'), skull=req('Head Mesh');
     // Apply blush in bind coordinates so it follows the cheeks through every pose.
@@ -335,6 +351,20 @@
       const curve=new THREE.CatmullRomCurve3(points);
       const material=new THREE.MeshBasicMaterial({color:0x584448,transparent:true,depthWrite:false});
       const stroke=new THREE.Mesh(new THREE.TubeGeometry(curve,16,.007,6,false),material);
+      // A blink arches up. In sleep, trace a shallow downward arc instead.
+      const relaxed=points.map((p,i)=>{
+        const v=head.localToWorld(p.clone());
+        const u=i/(points.length-1);
+        v.y=box.min.y+.032-.023*Math.sin(Math.PI*u);
+        v.z+=.011;
+        return head.worldToLocal(v);
+      });
+      const sleepy=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(relaxed),16,.009,6,false);
+      const folded=sleepy.attributes.position;
+      folded.name='Doze';
+      stroke.geometry.morphAttributes.position=[folded];
+      stroke.updateMorphTargets();
+      material.morphTargets=true;
       head.add(stroke);stroke.visible=false;return stroke;
     });
     // The forelegs share the coat atlas. Weight the tint by the paw bone so
@@ -1098,32 +1128,34 @@
       // Keep the same support plane on the way up even after an interrupted
       // meal or stretch has cleared the scene. A nap can roll onto one side.
       if(advance && !f.state.lying?.up){
-        chestDown=!routine?.floor || routine.kind==='resting';
+        chestDown=!routine?.floor || routine.kind==='resting' || routine.kind==='sidelying';
         // Leave room for the whole saucer behind the keyboard. Keep the
         // same support plane during an interrupted rise, even after cleanup.
         mealShift=meal?Math.min(0,K.keyboard.rearLip(0,p1).z-1.285):0;
       }
-      const frontRest=chestDown ? 1-sideRoll : 0;
+      const frontRest=chestDown ? 1 : 0;
       const onBoard=f.state.lieAt==='board';
       const boardRest=onBoard?frontRest:0;
       // The board pose travels farther forward. Spread its turn over the
       // spring's slower upright end so the first keystroke can still wake
       // the cat promptly without snapping the silhouette back mid-rise.
-      const settleLie=onBoard ? f.lie*(1+1.12*(1-f.lie)**2) : mix(lie,f.lie,.40);
+      const settleLie=onBoard ? f.lie*(1+1.54*(1-f.lie)**2) : mix(lie,f.lie,.40);
       lie=mix(lie,settleLie,frontRest);
       // Keep both hocks on the desk. Only the forepaws bear the step up
-      // to the keycaps. Preserve the feeding, stretching and side-roll poses.
+      // to the keycaps. Keep the same tucked silhouette through the roll.
       const nap=frontRest*lie;
       for(const mesh of restingCoat)faceMorph(mesh,'Settle',nap);
+      const curl=smooth(0,1,sideRoll)*nap;
+      const gatherHips=(.34-.105*boardRest)*nap*(onBoard?smooth(.53,.96,lie):smooth(.84,1,lie));
       // A three-quarter turn puts more of the spine along desk depth.
       // Set the hips farther back while keeping the toes on their own surface.
-      const setback=onBoard ? .30 : .13*frontRest+.30*sideRoll;
+      const setback=onBoard ? .30 : .13*frontRest;
       const restDepth=(onBoard ? mix(.58,-.052,frontRest) : mix(-.54,-.876,frontRest)+mealShift)-setback;
       const lipClearance=.16*boardRest*Math.sin(Math.PI*lie);
       const pitch=(.96+.07*frontRest-.093*boardRest)*lie+.10*standing+.28*stretching+.08*gather+.075*bat;
       const atBowl=mealShift<0;
-      const restYaw=-.48-.35*sideRoll-.20*frontRest+(atBowl?.20:0);
-      rotation.setFromEuler(angles.set(pitch,yaw+restYaw*lie,-.10*lean+(.065+.11*smooth(.10,.17,forward))*transfer+.43*sideRoll*lie,'YXZ'));
+      const restYaw=-.48-.20*frontRest+(atBowl?.20:0);
+      rotation.setFromEuler(angles.set(pitch,yaw+restYaw*lie,-.10*lean+(.065+.11*smooth(.10,.17,forward))*transfer,'YXZ'));
       pivot.copy(hip);pivot.z+=.49*(1-lie);
       base.copy(seat).add(pivot);
       // At the desk edges the haunches scoot with the shoulder while the
@@ -1132,8 +1164,10 @@
       base.x+=(.11+.17*edge+.08*mouseLoad)*lean+(.63-.24*frontRest-(atBowl?.27:0))*lie+.025*transfer;
       // Crouch on the hindquarters before the bat, then transfer weight
       // forward as the playing paw clears the supporting paw.
-      base.y+=.065*standing+.235*stretching-.115*gather-.025*bat-.055*reach+(.095+.04*sideRoll-.038*frontRest+.025*boardRest)*lie-.015*carried+f.breathe*(.34-.22*nap);
+      base.y+=.065*standing+.235*stretching-.115*gather-.025*bat-.055*reach+(.095-.038*frontRest+.025*boardRest)*lie-.015*carried+f.breathe*(.34-.22*nap);
       base.z+=.035*bat-.06*gather+.17*forward+.39*extension+.025*carried+restDepth*lie-lipClearance;
+      base.x-=gatherHips*1.10;
+      base.z+=gatherHips;
       base.sub(p1.copy(pivot).applyQuaternion(rotation));
       matrix.compose(base,rotation,scale);
       body.updateWorldMatrix(true,false);
@@ -1164,13 +1198,22 @@
           joint.quaternion.multiply(qb);
         }
       }
+      if(gatherHips){
+        // Bring the hocks up under the belly while the rib cage and chin
+        // remain above the planted paws.
+        p1.set(1.10,0,-1).multiplyScalar(gatherHips);
+        pelvis.getWorldQuaternion(qa);
+        spine.position.add(p2.copy(p1).applyQuaternion(qa.invert()).multiplyScalar(.37));
+        spine.getWorldQuaternion(qa);
+        chest.position.add(p1.applyQuaternion(qa.invert()).multiplyScalar(.63));
+      }
       // Let the paws land first. As the neck relaxes, the cheek settles
       // on one wrist and the collar stops following the roll of the face.
-      const pillow=smooth(.28,.73,f.sleep);
-      const chinLift=(onBoard ? .065 : .12)*(1-pillow);
+      const pillow=Math.max(smooth(.28,.73,f.sleep),smooth(.1,.86,sideRoll));
+      const chinLift=(onBoard ? .065 : -.018)*(1-pillow);
       // Desk paws sit lower than the keyboard and need more neck flexion.
       const deskDip=.026*pillow*(1-boardRest);
-      const neckDip=mix(-.30+.30*f.sleep,.09+deskDip-chinLift,frontRest);
+      const neckDip=mix(-.30+.30*f.sleep,.09+deskDip-chinLift-.145*curl,frontRest);
       rotateBone(neck,.58*dip-.04*standing-.23*forward+neckDip*lie-.18*carried,
         (.31-.15*frontRest)*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
       if(advance)tracking+=((toy?1:0)-tracking)*K.approach(8,f.dt);
@@ -1183,13 +1226,13 @@
       const lick=wash*lickAt(limbs[1].washPhase);
       const saveNod=f.state.act?.kind==='nod'?.18*Math.sin(2*Math.PI*clamp((f.t-f.state.act.t0)/f.state.act.dur,0,1)):0;
       rotateBone(head,-.30+(f.link?.pitch||0)-.28*yawn+.13*wash+.063*lick-.065*wipe+saveNod+.17*settle+.21*tracking-.06*f.gaze[1]-.14*lie+.14*f.sleep+.16*Math.max(0,f.open-yawn),
-        f.headYaw*.60-.16*shield+.16*tracking+lead+.40*lie, K.cat.head.rotation.z*.72+.085*settle-.18*wipe+lean*mix(.23,.08,mouseLoad)-.20*sideRoll*lie);
+        f.headYaw*.60-.16*shield+.16*tracking+lead+.40*lie, K.cat.head.rotation.z*.72+.085*settle-.18*wipe+lean*mix(.23,.08,mouseLoad));
       if(lie>0){
         // Keep a little of the body yaw when the head comes to rest.
         head.parent.getWorldQuaternion(qa).invert();
-        const nod=mix(-.12+.27*f.sleep,.092+.142*pillow,frontRest);
+        const nod=mix(-.12+.27*f.sleep,.064+.17*pillow,frontRest);
         qb.setFromEuler(angles.set(nod+.64*dip+.03*f.open,yaw-mix(.06,.10+.09*pillow,frontRest),
-          -.045+(.105+.168*pillow)*frontRest-.095*sideRoll,'YXZ'));
+          -.045+(.16+.113*pillow)*frontRest+.21*curl,'YXZ'));
         qa.multiply(qb).multiply(original.get(head).world);
         head.quaternion.slerp(qa,lie);
       }
@@ -1222,18 +1265,18 @@
       }
       if(lie>0){
         // Follow the lowered rump and keep the curl behind the keycaps.
-        p1.set(0,-.231*nap,(.278-.095*boardRest)*nap);
+        p1.set(0,-.353*nap,(.22-.334*boardRest)*nap);
         tail[0].position.add(p1.applyQuaternion(qa.copy(rotation).invert()).applyQuaternion(pelvisRestInverse));
         const bend=tail[1];
         bend.parent.getWorldQuaternion(qa);
         dir.set(Math.cos(yaw),0,-Math.sin(yaw)).applyQuaternion(qa.invert());
-        bend.quaternion.premultiply(qb.setFromAxisAngle(dir,(.79+.15*sideRoll+.094*frontRest)*lie));
+        bend.quaternion.premultiply(qb.setFromAxisAngle(dir,(.79-.072*frontRest)*lie));
       }
       if(nap>0){
         for(let j=0;j<tail.length;j++){
           tail[j].parent.getWorldQuaternion(qa);
           dir.set(0,1,0).applyQuaternion(qa.invert());
-          tail[j].quaternion.premultiply(qb.setFromAxisAngle(dir,tailCurl[j]*nap));
+          tail[j].quaternion.premultiply(qb.setFromAxisAngle(dir,tailCurl[j]*nap-(j===1?.14:0)*curl));
         }
       }
       const turning=Math.abs(Math.sin(yaw/2))>.0001;turnCenter.copy(pivot).add(seat);
@@ -1241,8 +1284,8 @@
       if(lie>=.001){
         for(const leg of hindLimbs){
           leg.paw.getWorldPosition(heelGoal);
-          heelGoal.x-=.10+(.028*leg.side-.166)*frontRest;
-          heelGoal.z+=mix(.12,leg.side<0?.107:-.213,frontRest);
+          heelGoal.x-=.10+(.038*leg.side-.18)*frontRest;
+          heelGoal.z+=mix(.12,leg.side<0?-.02:-.236,frontRest);
           heelGoal.y=K.keyboard.surfaceAt(heelGoal.x,heelGoal.z)+original.get(leg.paw).at.y;
           solveHind(leg,lie,yaw+restYaw*lie,lie);
         }
@@ -1282,7 +1325,7 @@
           }else goal.z+=.23*Math.sin(Math.PI*u);
         }
         // The two bind poses have a small common yaw bias.
-        const toeIn=mix(restYaw-leg.sign*.14,.164-leg.sign*.27,frontRest);
+        const toeIn=mix(restYaw-leg.sign*.14,.164-leg.sign*(.27-.05*(1-boardRest)*(1-pillow)*smooth(.62,.995,lie)),frontRest);
         let footYaw=mix(leg.padYaw,toeIn,lie);
         if(lie>.0001){
           // Plant the pads under the live chin, slightly staggered in depth.
@@ -1290,14 +1333,14 @@
           // Rest each wrist on its own side of the brisket. Fold the elbows
           // before settling the chin between the planted paws.
           const tuck=mix(smooth(.06,.83,lie),lie,.51*frontRest);
-          const back=.24+.03*leg.sign-.56*stretching-.15*sideRoll;
-          const width=leg.sign*(.43-.20*sideRoll+.10*stretching)-.12;
+          const back=.24+.03*leg.sign-.56*stretching;
+          const width=leg.sign*(.43+.10*stretching)-.12;
           // Put the paws on the chosen surface, behind the raised keys
           // for a desk nap and alongside one another for a keyboard nap.
           const padDepth=leg.home.z+(onBoard ? .729 : -.113)-setback+leg.sign*(.016-.008*frontRest);
           // Clear the other forearm on the way down, then turn the toes
           // inward beneath the chin while the wrists stay farther apart.
-          const spread=.065*Math.sin(Math.PI*lie)*(1-smooth(.34,.52,lie));
+          const spread=.085*Math.sin(Math.PI*smooth(.48,1,lie))+.065*Math.sin(Math.PI*lie)*(1-smooth(.34,.52,lie));
           // Cancel lateral muzzle travel as the cheek rolls onto the paw.
           const restingX=leg.sign*(.135+spread)+.012+.028*pillow;
           p2.x+=mix(width*Math.cos(restYaw)-back*Math.sin(restYaw),restingX,frontRest);
@@ -1370,6 +1413,8 @@
         const closed=clamp(Math.max(f.blink,f.sleep,smooth(.1,.55,yawn),(.32+.68*doze)*nap,eye.closure||0,squint,
           f.state.scene?.kind==='sidelying'?smooth(.60,.96,sideRoll):0),0,1);
         lids[i].material.opacity=Math.max(lie,yawn,smooth(.55,.88,f.sleep))*smooth(.86,.99,closed);
+        faceMorph(lids[i],'Doze',nap);
+        lids[i].material.color.setHex(0x584448).lerp(dozeInk,nap);
         lids[i].visible=lids[i].material.opacity>.002;
         // A fully closed nap lid must not leak a sliver of gold at grazing angles.
         irises[i].visible=nap<.98 || closed<.98;
@@ -1386,6 +1431,17 @@
       const opening=Math.max(f.open,wash?.53*lick:.45*f.lick,updateMeal(f));
       faceMorph(jaw,'Open',opening);
       faceMorph(skull,'Open',opening);
+      if(curl){
+        // Keep the cheek on the wrist as the whole curl turns on the desk.
+        matrix.makeRotationY(-.30*curl);
+        p1.set(0,0,-.8);
+        p2.copy(p1).applyMatrix4(matrix);
+        matrix.setPosition(p1.sub(p2));
+        matrix.multiply(body.matrixWorld).multiply(root.matrix);
+        root.matrix.copy(inverse.copy(body.matrixWorld).invert()).multiply(matrix);
+        root.matrixWorldNeedsUpdate=true;
+        root.updateWorldMatrix(false,true);
+      }
       wear(lie,frontRest,boardRest,pillow);
       initialized=true;
     }
