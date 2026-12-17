@@ -17,6 +17,7 @@ async function main(){
     });
     await page.goto(pathToFileURL(path.resolve(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
     await page.waitForFunction(()=>window.cat?.step && K.cat?.art?.mesh?.name==='InkPawFullFigure');
+    await page.evaluate(require('./full-figure-review/contact-probe.cjs'));
     const report=await page.evaluate(async()=>{
       cat.freeze();
       cat.options({coat:'inkpaw',persist:true,wardrobe:'none',festival:false,collar:'red',role:'both',sleepAfter:120});
@@ -37,9 +38,14 @@ async function main(){
           check(node('InkPaw neckwear').visible===(id==='apron'),'collar conflict');
           K.scene.updateMatrixWorld(true);
           const body=torso.geometry.attributes.position,skin=[];
+          // Independently apply the GPU shape keys and bone weights. Checking
+          // only the solver's input also passes when it ignores the nap morph.
+          const surface=posedVertices('Torso');
           for(let i=0;i<body.count;i++){
             if(body.getY(i)<.84 || body.getY(i)>1.52)continue;
-            skin.push(torso.boneTransform(i,K.V()).applyMatrix4(torso.matrixWorld));
+            const point=torso.boneTransform(i,K.V()).applyMatrix4(torso.matrixWorld);
+            check(point.distanceTo(surface[i])<1e-5,'cloth missed torso deformation');
+            skin.push(point);
           }
           for(let i=0;i<pos.count;i++){
             const p=K.V().fromBufferAttribute(pos,i).applyMatrix4(cloth.matrixWorld);
@@ -75,6 +81,9 @@ async function main(){
         cat.step(.6);sample();cat.mouseButton(false,0);cat.step(.7);
         cat.test('resting');
         for(let i=0;i<22;i++){cat.step(.1);sample();}
+        cat.test('sitting');cat.step(2);
+        cat.test('board');
+        for(let i=0;i<30;i++){cat.step(.1);sample();}
         cat.options({wardrobe:'none'});cat.step(.4);
         check(!anchor.visible && node('InkPaw neckwear').visible,'undressing');
         report.push({id,triangles,samples,gap,movement});

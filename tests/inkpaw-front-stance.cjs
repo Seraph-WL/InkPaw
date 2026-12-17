@@ -13,11 +13,14 @@ const {chromium} = require('./chromium-file-scene.cjs');
     const web = process.env.INKPAW_TEST_WEB || path.resolve(__dirname,'../companion/web');
     await page.addInitScript(()=>{Math.random=()=>.42;});
     await page.goto(pathToFileURL(path.join(web,'index.html')).href+'?dev&nopointer');
-    await page.waitForFunction(()=>window.cat?.step);
+    await page.waitForFunction(()=>window.cat?.step && K.cat.art.mesh?.name==='InkPawFullFigure');
     const result = await page.evaluate(async()=>{
       cat.freeze();
       cat.options({coat:'inkpaw',role:'both',sleepAfter:120,festival:false,tune:{nightOn:false}});
       await K.cat.art.pending;
+      // Project with the production view matrix even if the renderer hasn't
+      // drawn its first frame before we replace render() for sampling.
+      K.camera.updateMatrixWorld();
       K.renderer.render=()=>{};
       const mesh=K.cat.art.mesh;
       const point=name=>mesh.getObjectByName(name).getWorldPosition(K.V());
@@ -62,6 +65,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
     assert(sitting.drift<4 && sitting.splay<3 && sitting.setback>.08,'Align the seated wrists below the shoulders with flexion in depth');
     for(const [name,m] of Object.entries(lying)){
       assert(m.center<7 && m.separation>35 && m.clearance>30,name+' paws must flank the chin');
+      assert(m.clearance<(name==='resting'?51:45),name+' paws project too far beyond the chin');
       assert(m.peakStep<.20,name+' elbow jumped during lowering');
       assert(m.splay<15 && m.setback>.03,name+' elbows must fold behind the shoulders');
     }

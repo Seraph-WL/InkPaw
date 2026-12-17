@@ -52,6 +52,22 @@ const {chromium}=require('./chromium-file-scene.cjs');
           }
           lastPelvis=pelvis;lastHead=head;lastElbows=elbows;
           if(frame===end){
+            // Measure on the skinned surfaces. The wrist joint sits well
+            // inside the paw, so a bone-to-bone gap misses a floating cheek.
+            const paw=posedVertices('Foreleg.R'),headMesh=posedVertices('Head Mesh');
+            const indices=part('Foreleg.R').geometry.index;
+            const bind=part('Foreleg.R').geometry.attributes.position;
+            const triangle=new THREE.Triangle(),closest=K.V();
+            let gap=Infinity;
+            for(let i=0;i<indices.count;i+=3){
+              const a=indices.getX(i),b=indices.getX(i+1),c=indices.getX(i+2);
+              if(Math.max(bind.getY(a),bind.getY(b),bind.getY(c))>.52)continue;
+              triangle.set(paw[a],paw[b],paw[c]);
+              for(const v of headMesh){
+                gap=Math.min(gap,triangle.closestPointToPoint(v,closest).distanceToSquared(v));
+              }
+            }
+            report.cheekGap=Math.sqrt(gap);
             const skeleton=part('Head Mesh').skeleton;
             const delta=name=>{
               const bone=part(name),bind=skeleton.boneInverses[skeleton.bones.indexOf(bone)];
@@ -74,6 +90,7 @@ const {chromium}=require('./chromium-file-scene.cjs');
       assert(m.shake<.0005,m.action+' settled pelvis jitter');
       assert(m.bodyYaw>=-.72 && m.bodyYaw<=-.55,m.action+' broadside torso');
       if(m.action!=='resting'){
+        assert(m.cheekGap<.02,m.action+' cheek floats above the paw');
         assert(m.pitch>=.18&&m.pitch<=.26 && m.roll>=.20&&m.roll<=.28,m.action+' unsupported cheek');
         assert(m.yaw<=-8*Math.PI/180 && m.yaw>=-14*Math.PI/180,m.action+' head twist');
       }

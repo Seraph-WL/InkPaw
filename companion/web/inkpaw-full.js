@@ -155,10 +155,13 @@
     // and belly. Build it once and let the GPU blend it like an eyelid.
     const restingCoat=surfaces.filter(m=>/^(Torso|Tail|Haunch\.[LR]|Foreleg\.[LR])$/.test(m.name));
     const dorsal=V(0,.55,-.835).normalize();
+    const alongBack=V(0,.835,.55).normalize();
     for(const mesh of restingCoat){
       const g=mesh.geometry, pos=g.attributes.position;
       const tailRoot=mesh.name==='Tail' ? mesh.skeleton.bones.indexOf(pelvis) : -1;
       const localUp=dorsal.clone().transformDirection(inverse.copy(mesh.matrixWorld).invert());
+      const forwardAxis=alongBack.clone().transformDirection(inverse);
+      const foreleg=mesh.name.startsWith('Foreleg.'),right=mesh.name==='Foreleg.R';
       const offset=new THREE.Float32BufferAttribute(new Float32Array(pos.count*3),3);
       for(let i=0;i<pos.count;i++){
         p1.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld).sub(original.get(pelvis).at);
@@ -172,6 +175,26 @@
         }
         const amount=.314*follow*smooth(-.35,.50,height)*(1-smooth(.6,1.4,forward));
         p2.copy(localUp).multiplyScalar(-amount);
+        // Draw the tucked haunches under the spine without breaking the
+        // shared seam. Leave the loose end of the tail free to curl.
+        const y=pos.getY(i);
+        if(!foreleg || y>.66){
+          const coat=foreleg ? smooth(.66,.84,y) : follow;
+          const rear=1-smooth(-.55,.55,forward);
+          p2.addScaledVector(forwardAxis,.278*rear*coat);
+          const arch=smooth(-.47,-.06,forward)*(1-smooth(.30,.74,forward));
+          p2.addScaledVector(localUp,.066*smooth(.06,.43,height)*arch*coat);
+        }else{
+          // The bent forearm rolls onto its side. Compress the soft fur
+          // on top of the wrist where the cheek rests, keeping the sole flat.
+          const x=pos.getX(i),z=pos.getZ(i);
+          const palm=1-smooth(.13,.30,y);
+          const wrist=smooth(.14,.30,y)*(1-smooth(.45,.66,y));
+          // Both wrists turn +X up. Keep a fuller cushion on the right.
+          const top=right ? smooth(-.31,-.11,x) : smooth(.10,.31,x);
+          p2.x-=(right ? .026 : .053)*wrist*top;
+          p2.y+=palm*(.033-.053*smooth(.24,.54,z));
+        }
         offset.setXYZ(i,p2.x,p2.y,p2.z);
       }
       offset.name='Settle';
@@ -210,8 +233,37 @@
       mesh.material=mesh.material.clone();
       mesh.material.morphTargets=true;
     }
+    const torso=req('Torso');
+    // Three r128's CPU boneTransform skips shape keys. Both the garment
+    // solver and the projected bounds need the same surface as the GPU.
+    // Limit the adapter to this rig's torso and keep the stock seated path.
+    const skinTorso=torso.boneTransform.bind(torso);
+    const bent=V(),displacement=V(),boneMatrix=m4();
+    torso.boneTransform=function(i,out){
+      const weights=this.morphTargetInfluences;
+      const {attributes,morphAttributes}=this.geometry;
+      let moved=false;
+      for(let k=0;k<weights.length;k++){
+        if(!weights[k])continue;
+        if(!moved)bent.fromBufferAttribute(attributes.position,i);
+        moved=true;
+        bent.addScaledVector(displacement.fromBufferAttribute(morphAttributes.position[k],i),weights[k]);
+      }
+      if(!moved)return skinTorso(i,out);
+      bent.applyMatrix4(this.bindMatrix);
+      out.setScalar(0);
+      const {bones,boneInverses}=this.skeleton;
+      for(let j=4*i;j<4*i+4;j++){
+        const weight=attributes.skinWeight.array[j];
+        if(!weight)continue;
+        const id=attributes.skinIndex.array[j];
+        boneMatrix.multiplyMatrices(bones[id].matrixWorld,boneInverses[id]);
+        out.addScaledVector(displacement.copy(bent).applyMatrix4(boneMatrix),weight);
+      }
+      return out.applyMatrix4(this.bindMatrixInverse);
+    };
     const restTwist=[[spine,.095],[chest,.175]];
-    const tailCurl=[-.51,-.012,.145,.07,.18];
+    const tailCurl=[-.395,-.20,.06,.09,.16];
     const seat=V(.23-bindC.x,.022-bindC.y,.18-bindC.z);
     // The feet brace on the lip of the enclosure behind the nearest key row.
     const homePad=(limb,out)=>{
@@ -447,7 +499,7 @@
       neckWear.position.set(0,0,0);
       if(lie>0){
         const headDelta=head.getWorldQuaternion(qa).multiply(qb.copy(original.get(head).world).invert());
-        mouth.getWorldPosition(p1).add(mountOffset.set(.055-.04*frontRest,-.15+.11*frontRest,-.515-.028*frontRest).applyQuaternion(headDelta));
+        mouth.getWorldPosition(p1).add(mountOffset.set(.055-.04*frontRest,-.15+.136*frontRest,-.515-.028*frontRest).applyQuaternion(headDelta));
         neckWear.position.copy(neck.worldToLocal(p1)).multiplyScalar(lie);
         // The keycaps raise the forepaws. Slide the strap up the neck
         // with the fold so the breathing cycle clears the near wrist.
@@ -455,7 +507,7 @@
         neck.getWorldQuaternion(qb).invert().multiply(headDelta);
         neckWear.quaternion.slerp(qb,lie);
         // The strap follows the neck, not the full roll of the cheek.
-        neckWear.rotateZ(-.195*frontRest*lie*pillow);
+        neckWear.rotateZ(-.204*frontRest*lie*pillow);
       }
       neckWear.scale.set(1-.21*lie,1,1+.03*lie);
       const angle=.14+(.07-.26*frontRest)*lie;
@@ -672,7 +724,7 @@
         const elbowY=foldedSupport;
         const foreDepth=Math.sqrt(Math.max(0,b*b-(elbowY-wrist.y)**2-outside**2));
         const upperHeight=Math.sqrt(Math.max(0,a*a-outside**2-setback**2));
-        p1.set(wrist.x-.070*nap*limb.sign,elbowY+upperHeight,wrist.z-foreDepth+setback).sub(shoulder);
+        p1.set(wrist.x-.050*nap*limb.sign,elbowY+upperHeight,wrist.z-foreDepth+setback).sub(shoulder);
         shoulder.addScaledVector(p1.clampLength(0,.37+.65*nap-glide),fold);
         dir.subVectors(wrist,shoulder);
         distance=Math.max(.0001,dir.length());
@@ -1057,7 +1109,7 @@
       // The board pose travels farther forward. Spread its turn over the
       // spring's slower upright end so the first keystroke can still wake
       // the cat promptly without snapping the silhouette back mid-rise.
-      const settleLie=onBoard ? f.lie*(1+.8*(1-f.lie)**2) : mix(lie,f.lie,.40);
+      const settleLie=onBoard ? f.lie*(1+1.12*(1-f.lie)**2) : mix(lie,f.lie,.40);
       lie=mix(lie,settleLie,frontRest);
       // Keep both hocks on the desk. Only the forepaws bear the step up
       // to the keycaps. Preserve the feeding, stretching and side-roll poses.
@@ -1066,7 +1118,7 @@
       // A three-quarter turn puts more of the spine along desk depth.
       // Set the hips farther back while keeping the toes on their own surface.
       const setback=onBoard ? .30 : .13*frontRest+.30*sideRoll;
-      const restDepth=(onBoard ? mix(.58,-.228,frontRest) : mix(-.54,-.925,frontRest)+mealShift)-setback;
+      const restDepth=(onBoard ? mix(.58,-.052,frontRest) : mix(-.54,-.876,frontRest)+mealShift)-setback;
       const lipClearance=.16*boardRest*Math.sin(Math.PI*lie);
       const pitch=(.96+.07*frontRest-.093*boardRest)*lie+.10*standing+.28*stretching+.08*gather+.075*bat;
       const atBowl=mealShift<0;
@@ -1115,8 +1167,10 @@
       // Let the paws land first. As the neck relaxes, the cheek settles
       // on one wrist and the collar stops following the roll of the face.
       const pillow=smooth(.28,.73,f.sleep);
-      const chinLift=(onBoard ? .06 : .155)*(1-pillow);
-      const neckDip=mix(-.30+.30*f.sleep,.04-chinLift,frontRest);
+      const chinLift=(onBoard ? .065 : .12)*(1-pillow);
+      // Desk paws sit lower than the keyboard and need more neck flexion.
+      const deskDip=.026*pillow*(1-boardRest);
+      const neckDip=mix(-.30+.30*f.sleep,.09+deskDip-chinLift,frontRest);
       rotateBone(neck,.58*dip-.04*standing-.23*forward+neckDip*lie-.18*carried,
         (.31-.15*frontRest)*lie+.18*transfer,lean*mix(.26,.02,mouseLoad)+.12*transfer);
       if(advance)tracking+=((toy?1:0)-tracking)*K.approach(8,f.dt);
@@ -1133,9 +1187,9 @@
       if(lie>0){
         // Keep a little of the body yaw when the head comes to rest.
         head.parent.getWorldQuaternion(qa).invert();
-        const nod=mix(-.12+.27*f.sleep,.063+.143*pillow,frontRest);
+        const nod=mix(-.12+.27*f.sleep,.092+.142*pillow,frontRest);
         qb.setFromEuler(angles.set(nod+.64*dip+.03*f.open,yaw-mix(.06,.10+.09*pillow,frontRest),
-          -.045+(.08+.17*pillow)*frontRest-.095*sideRoll,'YXZ'));
+          -.045+(.105+.168*pillow)*frontRest-.095*sideRoll,'YXZ'));
         qa.multiply(qb).multiply(original.get(head).world);
         head.quaternion.slerp(qa,lie);
       }
@@ -1168,12 +1222,12 @@
       }
       if(lie>0){
         // Follow the lowered rump and keep the curl behind the keycaps.
-        p1.set(0,-.185*nap,.065*nap);
+        p1.set(0,-.231*nap,(.278-.095*boardRest)*nap);
         tail[0].position.add(p1.applyQuaternion(qa.copy(rotation).invert()).applyQuaternion(pelvisRestInverse));
         const bend=tail[1];
         bend.parent.getWorldQuaternion(qa);
         dir.set(Math.cos(yaw),0,-Math.sin(yaw)).applyQuaternion(qa.invert());
-        bend.quaternion.premultiply(qb.setFromAxisAngle(dir,(.79+.15*sideRoll+.17*frontRest)*lie));
+        bend.quaternion.premultiply(qb.setFromAxisAngle(dir,(.79+.15*sideRoll+.094*frontRest)*lie));
       }
       if(nap>0){
         for(let j=0;j<tail.length;j++){
@@ -1240,12 +1294,12 @@
           const width=leg.sign*(.43-.20*sideRoll+.10*stretching)-.12;
           // Put the paws on the chosen surface, behind the raised keys
           // for a desk nap and alongside one another for a keyboard nap.
-          const padDepth=leg.home.z+(onBoard ? .751 : -.092)-setback+leg.sign*(.016-.008*frontRest);
+          const padDepth=leg.home.z+(onBoard ? .729 : -.113)-setback+leg.sign*(.016-.008*frontRest);
           // Clear the other forearm on the way down, then turn the toes
           // inward beneath the chin while the wrists stay farther apart.
           const spread=.065*Math.sin(Math.PI*lie)*(1-smooth(.34,.52,lie));
           // Cancel lateral muzzle travel as the cheek rolls onto the paw.
-          const restingX=leg.sign*(.135+spread)+.012+.034*pillow;
+          const restingX=leg.sign*(.135+spread)+.012+.028*pillow;
           p2.x+=mix(width*Math.cos(restYaw)-back*Math.sin(restYaw),restingX,frontRest);
           p2.z=mix(p2.z-width*Math.sin(restYaw)-back*Math.cos(restYaw),padDepth,frontRest);
           p2.y=K.keyboard.surfaceAt(p2.x,p2.z)+.024+.015*frontRest+(i===0?.018:0)*(1-frontRest);
@@ -1317,6 +1371,8 @@
           f.state.scene?.kind==='sidelying'?smooth(.60,.96,sideRoll):0),0,1);
         lids[i].material.opacity=Math.max(lie,yawn,smooth(.55,.88,f.sleep))*smooth(.86,.99,closed);
         lids[i].visible=lids[i].material.opacity>.002;
+        // A fully closed nap lid must not leak a sliver of gold at grazing angles.
+        irises[i].visible=nap<.98 || closed<.98;
         const radius=eye.round ? .068 : eye.softEye ? .071 : .044;
         const dilation=(eye.pupil.scale.x/radius-1)*(1-closed);
         const x=f.gaze[0]*(1-closed), y=-f.gaze[1]*(1-closed);
@@ -1429,10 +1485,12 @@
       fitGarment(group){
         const item=group.children[0];
         if(!item)return false;
-        mountOffset.set(0,-.21+.13*dressing,.05);
+        // As the ribs turn down, carry the bib mount under the chin.
+        const settled=torso.morphTargetInfluences[torso.morphTargetDictionary.Settle];
+        mountOffset.set(0,-.21+.13*dressing,.05+.12*settled);
         placed(group,bib,mountOffset,neutral,1);
         if(!garments.has(item)){
-          const cloth=K.createFittedCloth(req('Torso'),item.name==='shop-sailor');
+          const cloth=K.createFittedCloth(torso,item.name==='shop-sailor');
           item.children[0].visible=false;
           item.add(cloth.mesh);
           garments.set(item,cloth);
