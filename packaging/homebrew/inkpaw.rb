@@ -4,9 +4,9 @@ cask "inkpaw" do
   version "REPLACE_VERSION"
   sha256 "REPLACE_SHA256"
 
-  url "https://github.com/Seraph-WL/InkPaw/releases/download/v#{version}/InkPaw-#{version}-macOS.zip"
+  url "https://github.com/Seraph-WL/InkPaw/releases/download/v#{version}/InkPaw-macOS.zip"
   name "InkPaw"
-  desc "Desktop cat that plays along as you type"
+  desc "Illustrated 3D companions that type along on your desktop"
   homepage "https://github.com/Seraph-WL/InkPaw"
 
   depends_on macos: ">= :ventura"

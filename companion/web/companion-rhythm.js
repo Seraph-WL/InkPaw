@@ -9,6 +9,20 @@ K.createCompanionRhythm = function (state, options, hooks) {
   const frame = {idle:0, wall:0, pet:false, busyness:0, curiousNow:false, curious:0, cross:0, level:1};
   const {springs, badge, localized} = hooks;
 
+  // Keep each pet's existing 48–86 s interval independent of random
+  // draws made by 3D assets, gestures and the phrase picker.
+  const firstBeat=(Math.random()*0x100000000)>>>0;
+  let beat=firstBeat;
+  function scheduleChatter(t,reset=false){
+    if(reset){
+      beat=firstBeat;
+      state.nextChatter=t+7;
+      return;
+    }
+    beat=(Math.imul(beat,1664525)+1013904223)>>>0;
+    state.nextChatter=t+48+38*(beat/0x100000000);
+  }
+
   function sleepAndTouch(t, dt) {
     // Repeats are filtered by the host. Count idle time from release,
     // without treating that release as a new gesture or typing beat.
@@ -49,12 +63,19 @@ K.createCompanionRhythm = function (state, options, hooks) {
       state.fastSince = null;
     }
     const petBudget = preferences.petLimit * (.75+.25*frame.level);
-    if (state.petting && !state.petRefused && state.petStart >= 0 && t-state.petStart > petBudget) hooks.poke(.3*dt,t,'petLimit');
-    if (t-(state.lastPoke||0) > 2) state.annoy = Math.max(0,state.annoy-dt*preferences.calmRate*.01);
+    const overBudget = state.petting && !state.petRefused && state.petStart >= 0 && t-state.petStart > petBudget;
+    if (overBudget) hooks.poke(.3*dt,t,'petLimit');
+    // Back out of the stroke and turn the ears before pushing the hand away.
+    // Follow the actual patience threshold, including its user adjustment.
+    state.petWarning = overBudget && !state.cross && preferences.annoyOn && K.cat.art.fullFigure
+      ? K.smooth(.04,.90,state.annoy/(preferences.crossAt*.01)) : 0;
+    if (t-(state.lastPoke||0)>2 && state.annoy>0) {
+      state.annoy=Math.max(0,state.annoy-dt*preferences.calmRate*.01);
+    }
     if (state.cross) {
       const age = t-state.crossSince;
       const settled = state.angerReason === 'woken' ? age > 1.35 :
-        age > 6 || (age > 3.4 && state.annoy < preferences.crossAt*.0042);
+        age > (state.quickTemper ? 5.25 : 6) || (age > 3.4 && state.annoy < preferences.crossAt*.0042);
       if (settled) { state.annoy = 0; state.cross = false; }
     }
     if (state.asleep) state.cross = false;
@@ -81,7 +102,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
   function startBreak(t) {
     state.nag = {t0:t,lastSay:t};
     if (state.scene) hooks.endScene(t,true);
-    hooks.say(localized(['陪我起来走两步吧。','Take a walk with me?','一緒に少し歩こうよ。','陪我起來走兩步吧。','같이 조금 걸을까요?']),4);
+    hooks.speak('break',4);
   }
   function breakReminder(t) {
     const {wall,idle} = frame;
@@ -89,12 +110,12 @@ K.createCompanionRhythm = function (state, options, hooks) {
         wall-state.workStart > minute*preferences.breakAfter && wall-state.lastInputWall < 10000) {
       // Never start a break on the very frame that wakes the cat or
       // while it is carrying a held key or a mouse drag.
-      if (K.cat.art.id==='inkpaw' && (idle<1.5 || state.lying || hooks.working())) return;
+      if (K.cat.art.fullFigure && (idle<1.5 || state.lying || hooks.working())) return;
       startBreak(t);
     }
     if (!state.nag) return;
     if (t-state.nag.lastSay > 40 && t-state.lastUserKey < 5) {
-      hooks.say(localized(['手腕也该歇一歇啦。','Rest your wrists, too.','手首も休めてね。','手腕也該歇一歇啦。','손목도 쉬어 주세요.']),3);
+      hooks.speak('break',3);
       state.nag.lastSay = t;
     }
     if (idle > 45 || t-state.nag.t0 > 180) hooks.endNag(idle > 45 ? 'rested' : 'gaveup',t);
@@ -102,7 +123,7 @@ K.createCompanionRhythm = function (state, options, hooks) {
   }
   function bedtime(t) {
     const {wall} = frame, sinceInput = wall-state.lastInputWall;
-    if (K.deskPreview || !preferences.nightOn || state.asleep || !state.lastInputWall || sinceInput < 0 || sinceInput >= minute) return false;
+    if (K.deskPreview || state.pomo || !preferences.nightOn || state.asleep || !state.lastInputWall || sinceInput < 0 || sinceInput >= minute) return false;
     timeOfDay.setTime(wall);
     const hour = timeOfDay.getHours();
     if ((hour<6 ? hour+24 : hour)+timeOfDay.getMinutes()/60 < preferences.nightAt) return false;
@@ -194,5 +215,5 @@ K.createCompanionRhythm = function (state, options, hooks) {
     showGoal(state.pomo, Math.round(innerWidth*right)+3, Math.round(center));
     badge.position.copy(projected.unproject(camera));
   }
-  return {sleepAndTouch,mood,startBreak,breakReminder,bedtime,clock};
+  return {sleepAndTouch,mood,startBreak,breakReminder,bedtime,clock,scheduleChatter};
 };

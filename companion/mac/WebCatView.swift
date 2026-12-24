@@ -17,7 +17,7 @@ final class WebCatView: WKWebView {
     private enum Press {
         case stroke(anchorInWindow: CGPoint)
         case pending(anchorInWindow: CGPoint, region: String)
-        case move(anchorInWindow: CGPoint)
+        case move(anchorInWindow: CGPoint, desktopOrigin: CGPoint, fromPeek: Bool)
     }
     private var press: Press?
     private var releasedSince: TimeInterval?
@@ -28,7 +28,10 @@ final class WebCatView: WKWebView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        frame.contains(point) ? self : nil
+        if cat?.hit == "welcome", app?.onboarding == true, cat?.isMain == true {
+            return super.hitTest(point)
+        }
+        return frame.contains(point) ? self : nil
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -53,7 +56,9 @@ final class WebCatView: WKWebView {
         case "pet":
             press = .stroke(anchorInWindow: anchor)
             owner.pet(cat, down: true, x: pagePoint(event).x)
-        case "drag", "desk", "cup", "lamp":
+        case "welcome":
+            if cat.isMain && owner.onboarding { super.mouseDown(with: event) }
+        case "drag", "desk", "cup", "lamp", "press", "mail", "peek":
             press = .pending(anchorInWindow: anchor, region: cat.hit)
         default:
             break
@@ -62,12 +67,21 @@ final class WebCatView: WKWebView {
 
     override func mouseDragged(with event: NSEvent) {
         guard let cat else { return }
-        if case let .pending(anchor, _) = press, moved(event, from: anchor) {
-            press = .move(anchorInWindow: anchor)
+        if case let .pending(anchor, region) = press, moved(event, from: anchor) {
+            let fromPeek = region == "peek"
+            let origin = cat.peek?.desktopOrigin ?? cat.panel.frame.origin
+            if fromPeek {
+                guard let side = cat.peek?.side, side.inward(event.locationInWindow.x - anchor.x) >= 10 else { return }
+                cat.leavePeek(restore: false)
+            }
+            press = .move(anchorInWindow: anchor, desktopOrigin: origin, fromPeek: fromPeek)
             cat.dragging = true
             if cat.panel.isVisible { NSCursor.closedHand.set() }
         }
-        guard case let .move(anchor) = press else { return }
+        guard case let .move(anchor, _, _) = press else {
+            if press == nil && cat.hit == "welcome" { super.mouseDragged(with: event) }
+            return
+        }
         let pointer = cat.panel.convertPoint(toScreen: event.locationInWindow)
         cat.panel.setFrameOrigin(CGPoint(x: pointer.x - anchor.x, y: pointer.y - anchor.y))
     }
@@ -81,7 +95,10 @@ final class WebCatView: WKWebView {
     }
 
     func cancelPress() { finishPress(nil) }
-    override func mouseUp(with event: NSEvent) { finishPress(event) }
+    override func mouseUp(with event: NSEvent) {
+        if !trackingPress && cat?.hit == "welcome" { super.mouseUp(with: event) }
+        else { finishPress(event) }
+    }
 
     private func finishPress(_ event: NSEvent?) {
         guard trackingPress, let cat else { return }
@@ -92,7 +109,9 @@ final class WebCatView: WKWebView {
         case let .pending(anchor, region):
             if let event, !moved(event, from: anchor) {
                 let tap = "cat.tap('\(region)',\(event.clickCount))"
-                if region == "desk" {
+                if region == "peek" {
+                    cat.leavePeek()
+                } else if region == "desk" {
                     // A short tap can fall between pointer polls. Resolve
                     // the pressed prop before release jitter crosses a key.
                     let point = pagePoint(inWindow: anchor)
@@ -101,9 +120,10 @@ final class WebCatView: WKWebView {
                     cat.js(tap)
                 }
             }
-        case .move:
+        case let .move(_, origin, fromPeek):
             cat.dragging = false
-            cat.app?.saveOrigin(cat)
+            let pointer = event.map { cat.panel.convertPoint(toScreen: $0.locationInWindow) }
+            cat.finishMove(from: origin, pointer: fromPeek ? nil : pointer)
         case nil:
             break
         }

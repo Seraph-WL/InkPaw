@@ -81,42 +81,74 @@ const K = (() => {
   const bounds = numbers('crop', defaultBounds);
   const [x, y, w, h] = bounds[2] > 0 && bounds[3] > 0 ? bounds : defaultBounds;
   const CROP = {x, y, w, h};
-  const [lens, angle, distance] = numbers('cam', [16, 28, 15.65]);
+  // A 28° full gate with the desk in its central half gives a 14.2° field
+  // across FRAME. Moving the lens back preserves keyboard size and reduces
+  // the difference in scale between the nose and the back of the head.
+  // Explicit test / capture lenses still describe the original single frame.
+  const deskLens = [28, 25, 17.92];
+  const optics = numbers('cam', deskLens);
+  const [lens, angle, distance] = optics;
+  const gate = optics === deskLens ? 2 : 1;
   const camera = new THREE.PerspectiveCamera(lens, FRAME.w / FRAME.h, 0.1, 100);
   const keyboard = V(.28, .1, 1);
   camera.position.set(0, Math.sin(degToRad(angle)), Math.cos(degToRad(angle))).multiplyScalar(distance).add(keyboard);
   camera.lookAt(keyboard);
+  // IK can project the forearms before the first draw, or between skipped
+  // renders. Publish the final view direction as soon as it is set.
+  camera.updateMatrixWorld();
   const renderer = new THREE.WebGLRenderer({alpha: true, antialias: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   document.body.append(renderer.domElement);
   if (/^[\da-f]{3,8}$/i.test(query.get('bg') || '')) document.body.style.backgroundColor = '#' + query.get('bg');
-  function resize() {
+  // A fixed CSS outline needs more clearance in a small window.
+  // Reframe on a silhouette change or resize only, never during a pose.
+  let crownGap=Infinity,brushMargin=0;
+  const frameInset=new THREE.Vector2();
+  function setFrameClearance(gap=Infinity,brush=0){
+    if(crownGap===gap && brushMargin===brush)return;
+    brushMargin=brush;
+    crownGap=gap;
+    resize(false);
+  }
+  function resize(sizeBuffer=true) {
     const width = Math.max(innerWidth, 1), height = Math.max(innerHeight, 1);
     const unitsPerPixel = Math.max(CROP.w / width, CROP.h / height);
     const viewW = width * unitsPerPixel, viewH = height * unitsPerPixel;
-    const centerX = CROP.x + (FRAME.w + CROP.w) / 2 - 294;
-    const centerY = CROP.y + (FRAME.h + CROP.h) / 2 - 355;
-    renderer.setSize(width, height, false);
-    camera.setViewOffset(FRAME.w, FRAME.h, centerX - viewW / 2, centerY - viewH / 2, viewW, viewH);
+    const centerX = CROP.x + (gate*FRAME.w + CROP.w) / 2 - 294;
+    const centerY = CROP.y + (gate*FRAME.h + CROP.h) / 2 - 355;
+    if(query.has('crop') || query.has('full'))frameInset.set(0,0);
+    else if(brushMargin){
+      // Keep both ink and the outer paper inside a narrow desktop.
+      // Shift the crop once for this silhouette. Wider windows already
+      // have clearance, and poses never change scale or framing.
+      const extra=(viewW-CROP.w)/2;
+      frameInset.set(Math.max(0,brushMargin-extra),0);
+    }else if(!Number.isFinite(crownGap))frameInset.set(0,0);
+    else {
+      // A reaching hand and the outer fluke extend up to 176 reference
+      // units to the right. Keep clearance on the left through a turn.
+      const sideGap=viewW*.5-176;
+      frameInset.set(clamp(7*unitsPerPixel-sideGap,0,3.7),Math.max(0,7.4*unitsPerPixel-crownGap));
+    }
+    if(sizeBuffer)renderer.setSize(width, height, false);
+    camera.setViewOffset(gate*FRAME.w, gate*FRAME.h, centerX - viewW / 2 + frameInset.x, centerY - viewH / 2 - frameInset.y, viewW, viewH);
   }
   resize();
   window.addEventListener('resize', resize);
 
-  // Shift depth along the view ray to keep sleeves and accessories layered at joints.
-  const ARM_ROOT_PUSH = 'mv.xyz += mv.xyz / max(0.01, -mv.z) * (0.13 * (1.0 - smoothstep(0.0, 0.22, along)));';
-  function displaced(material, code, attribute = '') {
+  // Keep badges and other small accessories just above the supporting surface.
+  function displaced(material, code) {
     material.onBeforeCompile = program => {
       const vertex = THREE.ShaderChunk.project_vertex.replace('gl_Position =', code + '\ngl_Position =');
-      program.vertexShader = attribute + program.vertexShader.replace('#include <project_vertex>', vertex);
+      program.vertexShader = program.vertexShader.replace('#include <project_vertex>', vertex);
     };
     material.customProgramCacheKey = () => 'inkpaw-layer:' + code;
     return material;
   }
   return {V, clamp, mix, smooth, approach, Spring, dev, deskPreview, devPointer:dev && !query.has('nopointer'),
-    renderer, camera, scene:new THREE.Scene(), FRAME, CROP, resize, ARM_ROOT_PUSH,
+    renderer, camera, scene:new THREE.Scene(), FRAME, CROP, resize, setFrameClearance, frameInset,
     flat:color => new THREE.MeshBasicMaterial({color}),
     back:color => new THREE.MeshBasicMaterial({side:THREE.BackSide, color}),
-    withArmRootPush:material => displaced(material, ARM_ROOT_PUSH.replaceAll('mv.', 'mvPosition.'), 'attribute float along;\n'),
     towardEye:(material, amount) => displaced(material, 'mvPosition.xyz -= mvPosition.xyz * (' + Number(amount).toFixed(6) + ' / max(0.01, -mvPosition.z));')
   };
 })();

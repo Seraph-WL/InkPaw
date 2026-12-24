@@ -35,6 +35,8 @@ private final class Receiver: NSView {
         window.animationBehavior = .none
         window.contentView = Receiver(frame: CGRect(origin: .zero, size: window.frame.size))
         window.makeKeyAndOrderFront(nil)
+        // The receiver is an accessory app and may start behind the foreground application.
+        window.orderFrontRegardless()
         let f = window.frame
         let lowerID = window.windowNumber
         try write("\(lowerID) \(f.minX) \(f.minY) \(f.width) \(f.height)", "receiver")

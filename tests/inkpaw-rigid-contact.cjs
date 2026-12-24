@@ -12,11 +12,15 @@ const {chromium} = require('./chromium-file-scene.cjs');
       let seed=914307;
       Math.random=()=>(seed=seed*48271%2147483647)/2147483647;
     });
-    await page.goto(pathToFileURL(path.join(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
+    await page.goto(pathToFileURL(path.join(process.env.INKPAW_TEST_WEB||path.join(__dirname,'../companion/web'),'index.html')).href+'?dev&nopointer');
     await page.waitForFunction(()=>window.cat?.step);
     const measure=async stress=>{
       cat.freeze();cat.reset();
-      cat.options({coat:'inkpaw',deskKit:{layout:'108'},privacy:false,keySound:'mechanical',persist:true});
+      // Keep typing for the full stress run. After 30 seconds the automatic
+      // slam would turn both forearms towards the camera as they lift the board.
+      // inkpaw-paw-transitions checks that grip, lift and recovery separately.
+      cat.options({coat:'inkpaw',deskKit:{layout:'108'},privacy:false,keySound:'mechanical',persist:true,
+        tune:{slamOn:false}});
       await K.cat.art.pending;
       cat.state.nextAct=cat.state.nextBlink=cat.state.nextTwitch=1e8;
       cat.step(.65);
@@ -62,6 +66,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
         const before=notes;
         frame++;cat.step(1/60);
         const state=cat.inspect(),legs=chains.map(points);
+        if(state.smash!=null)throw Error('Keyboard lift interrupted the typing run at frame '+frame);
         const projected=legs.map(joints=>joints.map(p=>p.clone().project(K.camera)));
         for(let i=0;i<3;i++)for(let j=0;j<3;j++){
           const [a,b]=projected[0].slice(i,i+2),[c,d]=projected[1].slice(j,j+2);

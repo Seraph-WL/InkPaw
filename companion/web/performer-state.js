@@ -13,15 +13,15 @@ K.createPerformer = function (start) {
   const sleep = {asleep:false,sleep:0,sleepPose:'loaf',lying:null,lieAt:'board',wakeAt:before,
     yawn:null,yawnAt:0,stretchUntil:0,nextNightYawn:start+60,nightSaidAt:0,dream:null,nextDream:0,nextZ:0};
   const care = {lastWall:wall,lastInputWall:0,workStart:wall,nag:null,pomo:null,greetPending:false,
-    nextChatter:start+7,chatterLine:0,friend:null};
+    nextChatter:start+7,friend:null};
   const state = {...typing,...pointer,...mood,...sleep,...care, lastInput:start,hit:'none',busyUntil:start+2,
     act:null,scene:null,nextPush:0,nextNudge:0,nextAct:start+4,rec:null,play:null,stop:null,nextPlay:0,
     nextBlink:start+3,twitch:null,nextTwitch:start+3,lean:0,nextLean:start+6,tailPhase:0,thumpPhase:0,thumpLift:0,lastSlam:0};
-  const settings = {role:'both',persist:true,sleepAfter:60,privacy:false,festival:true,cup:true,sound:false,pomodoro:false,outfit:null};
+  const settings = {role:'both',persist:true,sleepAfter:60,inputMode:'exact',privacy:false,festival:false,cup:true,sound:false,pomodoro:false,outfit:null};
   const dynamics = {
     gazeX:[7,.9], gazeY:[7,.9], yaw:[2.6,.7], roll:[2.2,.6], pitch:[2.4,.68,-.28],
     ears:[5,.35], shift:[1.8,.72], squash:[2.2,.55], hunch:[1.6,.8], lie:[1.5,.8],
-    doze:[.4,1], melt:[.3,1], tailLie:[1.4,.7], curious:[3.5,.75], cross:[1.6,.9],
+    doze:[.4,1], melt:[.3,1], curious:[3.5,.75], cross:[1.6,.9],
     desk:[9,.35], purr:[1.2,1], hunt:[3,.8], flinch:[4,.5]
   };
   const springs = {};

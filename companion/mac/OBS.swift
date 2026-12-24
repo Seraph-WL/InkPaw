@@ -5,6 +5,8 @@ import Foundation
 final class OBSServer {
     let port: UInt16
     let token: String
+    // A new, status-only credential per run. Never persisted in tool configuration.
+    let relayToken = UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
     var url: String { "http://127.0.0.1:\(port)/\(token)/" }
     var hasRecentClient: Bool { state.hasRecentClient }
 
@@ -42,7 +44,7 @@ final class OBSServer {
         }
         self.port = UInt16(bigEndian: address.sin_port)
         self.token = token
-        let port = self.port, state = self.state, closed = self.closed, workers = self.workers
+        let port = self.port, relayToken = self.relayToken, state = self.state, closed = self.closed, workers = self.workers
         source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: DispatchQueue(label: "local.inkpaw.obs.listener", qos: .utility))
         source.setEventHandler {
             // Bound each batch so cancellation can always run on this queue.
@@ -52,7 +54,7 @@ final class OBSServer {
                 guard state.add(client) else { Darwin.close(client); continue }
                 DispatchQueue.global(qos: .utility).async(group: workers) {
                     defer { state.remove(client) }
-                    OBSHTTP.serve(client, port: port, token: token, state: state, agent: agent)
+                    OBSHTTP.serve(client, port: port, token: token, relayToken: relayToken, state: state, agent: agent)
                 }
             }
         }
@@ -161,7 +163,7 @@ private enum OBSHTTP {
     </script></html>
     """.utf8)
 
-    static func serve(_ fd: Int32, port: UInt16, token: String, state: OBSFrames, agent: (([String:String]) -> Void)?) {
+    static func serve(_ fd: Int32, port: UInt16, token: String, relayToken: String, state: OBSFrames, agent: (([String:String]) -> Void)?) {
         var enabled: Int32 = 1
         var timeout = timeval(tv_sec: 2, tv_usec: 0)
         // Accepted sockets may inherit the listener's nonblocking flag on Darwin.
@@ -193,7 +195,8 @@ private enum OBSHTTP {
                 guard headers[key] == nil else { reply(fd,"400 Bad Request"); return }
                 headers[key] = line[line.index(after:colon)...].trimmingCharacters(in:.whitespaces)
             }
-            guard headers["authorization"] == "Bearer \(token)", headers["origin"] == nil else {
+            let managed = headers["authorization"] == "Bearer \(relayToken)"
+            guard managed || headers["authorization"] == "Bearer \(token)", headers["origin"] == nil else {
                 reply(fd,"403 Forbidden"); return
             }
             guard headers["transfer-encoding"] == nil,
@@ -212,14 +215,24 @@ private enum OBSHTTP {
             guard pending.count == length,
                   let fields = try? JSONDecoder().decode([String:String].self,from:pending),
                   let state = fields["state"],
-                  ["thinking","coding","waiting","done","error","idle","say","desk"].contains(state),
+                  ["thinking","coding","working","waiting","done","error","idle","say","desk"].contains(state),
                   (fields["tool"]?.unicodeScalars.count ?? 0) <= 64,
                   (fields["note"]?.unicodeScalars.count ?? 0) <= 280,
                   state != "say" || fields["note"]?.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty == false,
                   state != "desk" || ["cream","sage","dark","pink","mint"].contains(fields["note"] ?? "") else {
                 reply(fd,"400 Bad Request"); return
             }
-            agent(fields.filter { ["state","tool","note"].contains($0.key) })
+            if managed {
+                guard state != "say", state != "desk", fields.count == 3,
+                      let source=fields["source"], (1...16).contains(source.utf8.count),
+                      source.utf8.allSatisfy({ (97...122).contains($0) }),
+                      let session=fields["session"], session.utf8.count == 24,
+                      session.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+                else { reply(fd,"400 Bad Request"); return }
+                agent(fields)
+            } else {
+                agent(fields.filter { ["state","tool","note"].contains($0.key) })
+            }
             reply(fd,"200 OK",type:"application/json",body:Data("{}".utf8))
             return
         }

@@ -1,4 +1,4 @@
-// Exercise settings, its live preview, and the same cat.test command accepted by both native hosts.
+// Check the motion picker and the live desktop rig independently.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -8,7 +8,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
     args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   try {
-    const web=path.resolve(__dirname,'../companion/web');
+    const web=process.env.INKPAW_TEST_WEB || path.resolve(__dirname,'../companion/web');
     const desktop=await browser.newPage({viewport:{width:480,height:490}});
     const artRequests=[];
     function collectArt(request){
@@ -28,10 +28,6 @@ const {chromium} = require('./chromium-file-scene.cjs');
     });
     const settings=await browser.newPage({viewport:{width:1300,height:900}});
     settings.on('request',collectArt);
-    await settings.exposeFunction('sendToPanel',name=>desktop.evaluate(id=>cat.test(id),name));
-    await settings.addInitScript(()=>window.webkit={messageHandlers:{settings:{
-      postMessage:message=>{if(message.test)window.sendToPanel(message.test);}
-    }}});
     // Simulate a busy renderer on replay. A stalled first frame must still
     // show the jaw closing before the next breath.
     await settings.addInitScript(()=>{
@@ -52,11 +48,14 @@ const {chromium} = require('./chromium-file-scene.cjs');
     await child.waitForFunction(()=>K.cat.art.mesh?.getObjectByName('InkPawRig'));
     await settings.locator('#more-actions').click();
     const picker=settings.locator('#preview-motion');
-    const missing=await settings.evaluate(()=>{
-      const choices=new Set(Array.from(document.getElementById('preview-motion').options,o=>o.value));
-      return [...document.querySelectorAll('#habit-demos [data-test]')].filter(b=>!choices.has(b.dataset.test)).map(b=>b.dataset.test);
-    });
-    assert.deepEqual(missing,[]);
+    assert.equal(await settings.locator('#habit-demos,#demo-heading').count(),0);
+    const gestures=['inkpawListen','inkpawLift','inkpawLook','inkpawTail'];
+    async function verifyPicker(){
+      const visible=await picker.evaluate(select=>[...select.options].filter(o=>!o.hidden).map(o=>o.value));
+      assert.equal(new Set(visible).size,41);
+      assert.deepEqual(visible.filter(id=>id.startsWith('inkpaw')).sort(),[...gestures].sort());
+    }
+    await verifyPicker();
     await picker.selectOption('yawn');
     const mouthAtPhase=phase=>{
       const mouth=K.cat.art.mesh.getObjectByName('Mouth');
@@ -83,13 +82,14 @@ const {chromium} = require('./chromium-file-scene.cjs');
         return measureClip(joint);
       },joint);
       await child.evaluate(joint=>window.trackedJoint=joint,joint);
-      await settings.locator('[data-test="'+action+'"]').click();
+      await picker.selectOption(action);
       await child.waitForFunction(id=>{
         if(window.lastDemo!==id)return false;
         const bone=K.cat.art.mesh.getObjectByName(window.trackedJoint);
         if(id==='inkpawLift')return bone.getWorldPosition(K.V()).y-window.beforePos.y>.2;
         return bone.getWorldQuaternion(new THREE.Quaternion()).angleTo(window.beforeQ)>.12;
       },action);
+      await desktop.evaluate(id=>cat.test(id),action);
       await desktop.waitForFunction(id=>cat.inspect().pose===id,action);
       const posed=await desktop.evaluate(({joint,peak})=>{cat.step(peak);return measureClip(joint);},{joint,peak});
       const dot=neutral.q.reduce((n,x,i)=>n+x*posed.q[i],0);
@@ -111,11 +111,11 @@ const {chromium} = require('./chromium-file-scene.cjs');
       console.log(action,change.toFixed(3),'preview, typing and finish OK');
     }
     await child.evaluate(()=>window.trackedJoint='ToeContact.L');
-    await settings.locator('[data-test="inkpawLift"]').click();
+    await picker.selectOption('inkpawLift');
     await child.waitForFunction(()=>window.lastDemo==='inkpawLift' &&
       K.cat.art.mesh.getObjectByName(window.trackedJoint).getWorldPosition(K.V()).y-window.beforePos.y>.5);
     const previewHome=await child.evaluate(()=>window.beforePos.y);
-    await settings.locator('[data-test="inkpawListen"]').evaluate(button=>button.click());
+    await picker.selectOption('inkpawListen');
     await child.waitForFunction(()=>window.lastDemo==='inkpawListen');
     assert((await child.evaluate(()=>window.beforePos.y))-previewHome>.42,
       'Settings preview reset the lifted paw before switching gestures');
@@ -189,11 +189,11 @@ const {chromium} = require('./chromium-file-scene.cjs');
     assert(motion.maxStep<.15 && motion.supportDrift<.025 && motion.closest>1.2,JSON.stringify(motion));
     assert(motion.angles.every(angle=>angle>30 && angle<100) &&
       Math.abs(motion.angles[0]-motion.angles[1])<20,JSON.stringify(motion));
-    const definition=await desktop.evaluate(()=>K.cat.exportCat().cat);
+    const definition=await desktop.evaluate(()=>K.cat.currentDefinition());
     const imported={coat:'custom',custom:{...definition.colors,fur:'#945678',definition}};
     await settings.evaluate(look=>inkPreview.sync(look),imported);
     await child.waitForFunction(()=>K.cat.look.coat==='custom' && K.cat.art.mesh?.getObjectByName('InkPawRig'));
-    assert(await settings.locator('[data-animal="inkpaw"]').evaluateAll(nodes=>nodes.length===4 && nodes.every(n=>!n.hidden)));
+    await verifyPicker();
     await desktop.evaluate(async look=>{
       cat.options(look);await K.cat.art.pending;
       for(const pose of ['resting','sidelying','drink','turnaround']){
@@ -201,13 +201,21 @@ const {chromium} = require('./chromium-file-scene.cjs');
       }
     },imported);
     assert.equal(artRequests.filter(x=>x==='inkpaw-full.glb').length,2);
-    assert.deepEqual([...new Set(artRequests)].sort(),['anchors.js','inkpaw-full.glb']);
-    console.log('Desktop and settings each loaded one GLB. Imported InkPaw retained the rig and four action buttons.');
+    assert.deepEqual([...new Set(artRequests)].sort(),['inkpaw-full.glb']);
+    console.log('Desktop and settings each loaded one GLB. Imported InkPaw retained the rig and four authored motions.');
     imported.custom.definition={...definition,shape:{...definition.shape,girth:1.15}};
     await settings.evaluate(look=>inkPreview.sync(look),imported);
-    await child.waitForFunction(()=>K.cat.look.custom.definition.shape.girth===1.15 && !K.cat.art.mesh);
-    assert(await settings.locator('[data-animal="inkpaw"]').evaluateAll(nodes=>nodes.every(n=>n.hidden)));
+    await child.waitForFunction(()=>{
+      const chest=K.cat.art.mesh?.getObjectByName('Torso');
+      return K.cat.look.custom.definition.shape.girth===1.15 && chest?.morphTargetInfluences[chest.morphTargetDictionary.Girth]>.8;
+    });
+    await verifyPicker();
+    assert.equal(artRequests.filter(x=>x==='inkpaw-full.glb').length,2,'resizing must retain the live rig');
     await settings.evaluate(()=>inkPreview.sync({coat:'orange'}));
-    assert(await settings.locator('[data-animal="inkpaw"]').evaluateAll(nodes=>nodes.every(n=>n.hidden)));
+    await child.waitForFunction(()=>K.cat.art.id==='orange' && !K.cat.art.pending);
+    await verifyPicker();
+    assert(await child.evaluate(()=>['Listen','Lift','Look','Tail'].every(
+      action=>K.cat.art.gestureDuration('inkpaw'+action)>0)));
+    assert.deepEqual(artRequests.filter(x=>x!=='inkpaw-full.glb'),['orange.glb']);
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

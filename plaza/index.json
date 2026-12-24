@@ -1,78 +1,157 @@
 [
   {
     "kind": "desk",
-    "image": "desk-set-radio.png",
-    "code": "IP-FM01",
+    "image": "ink-matcha.png",
+    "code": "IP-KYOTO",
     "title": {
-      "zh-CN": "海雾电台 · 复古绿",
-      "zh-TW": "海霧電台 · 復古綠",
-      "en": "Sea Mist Radio",
-      "ja": "海霧ラジオ",
-      "ko": "바다 안개 라디오"
+      "zh-CN": "京都抹茶雨夜",
+      "zh-TW": "京都抹茶雨夜",
+      "en": "Kyoto Matcha Rain",
+      "ja": "京都・雨夜の抹茶",
+      "ko": "교토의 비와 말차"
     },
     "description": {
-      "zh-CN": "黄铜调谐盘与热茶",
-      "zh-TW": "黃銅調諧盤與熱茶",
-      "en": "Brass dial and hot tea",
-      "ja": "真鍮のダイヤルと温かいお茶",
-      "ko": "황동 다이얼과 따뜻한 차"
+      "zh-CN": "青苔绿与米白键帽，点一盏小灯。",
+      "zh-TW": "青苔綠與米白鍵帽，點一盞小燈。",
+      "en": "Moss, ivory and a little lamplight.",
+      "ja": "苔と生成りのキーに、小さな灯り。",
+      "ko": "이끼색과 아이보리에 작은 등불."
+    },
+    "desk": {
+      "colors": {
+        "top": "#ecf0d5",
+        "modifier": "#98b99c",
+        "accent": "#f3c767",
+        "case": "#244e42",
+        "mouse": "#b9cf91",
+        "cup": "#a4b870"
+      },
+      "kit": "sleeper",
+      "ornament": "signal"
     }
   },
   {
     "kind": "desk",
-    "image": "desk-set-vinyl.png",
-    "code": "IP-LP03",
+    "image": "ink-cocoa.png",
+    "code": "IP-COCOA",
     "title": {
-      "zh-CN": "樱桃黑胶 · 唱片桌",
-      "zh-TW": "櫻桃黑膠 · 唱片桌",
-      "en": "Cherry Vinyl",
-      "ja": "チェリーレコード",
-      "ko": "체리 레코드"
+      "zh-CN": "午后热可可",
+      "zh-TW": "午後熱可可",
+      "en": "Afternoon Cocoa",
+      "ja": "午後のココア",
+      "ko": "오후의 코코아"
     },
     "description": {
-      "zh-CN": "唱盘和樱桃红鼠标",
-      "zh-TW": "唱盤和櫻桃紅滑鼠",
-      "en": "Turntable and cherry mouse",
-      "ja": "ターンテーブルと赤いマウス",
-      "ko": "턴테이블과 체리색 마우스"
-    }
-  },
-  {
-    "kind": "skin",
-    "image": "calico.png",
-    "code": "IP-CAT9",
-    "title": {
-      "zh-CN": "焦糖奶油三花 · 立耳",
-      "zh-TW": "焦糖奶油三花 · 立耳",
-      "en": "Caramel Calico",
-      "ja": "キャラメル三毛",
-      "ko": "캐러멜 삼색이"
+      "zh-CN": "牛奶巧克力色，留一颗莓果红。",
+      "zh-TW": "牛奶巧克力色，留一顆莓果紅。",
+      "en": "Milk chocolate with a berry accent.",
+      "ja": "ミルクチョコにベリーの赤。",
+      "ko": "밀크 초콜릿에 베리 한 알."
     },
-    "description": {
-      "zh-CN": "三花涂装概念稿",
-      "zh-TW": "三花塗裝概念稿",
-      "en": "Calico coat concept",
-      "ja": "三毛のカラー案",
-      "ko": "삼색 털 무늬 시안"
+    "desk": {
+      "colors": {
+        "top": "#fff0dd",
+        "modifier": "#d8a686",
+        "accent": "#db675c",
+        "case": "#633934",
+        "mouse": "#eac6b0",
+        "cup": "#b5735a"
+      },
+      "kit": "vinyl",
+      "ornament": "none"
     }
   },
   {
     "kind": "desk",
-    "image": "desk-set-reef.png",
-    "code": "IP-SEA8",
+    "image": "ink-lemon.png",
+    "code": "IP-LEMON",
     "title": {
-      "zh-CN": "潮汐潜航 · 小水母桌",
-      "zh-TW": "潮汐潛航 · 小水母桌",
-      "en": "Tidal Dive",
-      "ja": "潮騒の潜水艇",
-      "ko": "조수 잠수정"
+      "zh-CN": "海盐柠檬纸",
+      "zh-TW": "海鹽檸檬紙",
+      "en": "Sea Salt & Lemon",
+      "ja": "海塩とレモンの紙",
+      "ko": "소금 레몬 종이"
     },
     "description": {
-      "zh-CN": "深夜码字的蓝绿色",
-      "zh-TW": "深夜打字的藍綠色",
-      "en": "Deep teal for late nights",
-      "ja": "夜更けの青緑",
-      "ko": "늦은 밤의 청록색"
+      "zh-CN": "淡蓝海盐和一片鲜柠檬。",
+      "zh-TW": "淡藍海鹽和一片鮮檸檬。",
+      "en": "Salt blue with a slice of lemon.",
+      "ja": "淡い海の青にレモンをひと切れ。",
+      "ko": "연한 바다색에 레몬 한 조각."
+    },
+    "desk": {
+      "colors": {
+        "top": "#f5fcff",
+        "modifier": "#85d2d9",
+        "accent": "#ffda55",
+        "case": "#236887",
+        "mouse": "#b6ede3",
+        "cup": "#fff093"
+      },
+      "kit": "soda",
+      "ornament": "pinwheel"
+    }
+  },
+  {
+    "kind": "desk",
+    "image": "ink-film.png",
+    "code": "IP-FILM",
+    "title": {
+      "zh-CN": "深夜胶片",
+      "zh-TW": "深夜底片",
+      "en": "Midnight Film",
+      "ja": "深夜のフィルム",
+      "ko": "한밤의 필름"
+    },
+    "description": {
+      "zh-CN": "夜蓝底片上，亮一格珊瑚橙。",
+      "zh-TW": "夜藍底片上，亮一格珊瑚橙。",
+      "en": "Coral light on midnight blue.",
+      "ja": "夜の青に灯るコーラル。",
+      "ko": "감청색 필름에 코랄빛 한 칸."
+    },
+    "desk": {
+      "colors": {
+        "top": "#bfc9df",
+        "modifier": "#7a83ac",
+        "accent": "#ff8958",
+        "case": "#262538",
+        "mouse": "#9096bd",
+        "cup": "#eb7052"
+      },
+      "kit": "rover",
+      "ornament": "none"
+    }
+  },
+  {
+    "kind": "desk",
+    "image": "ink-brass.png",
+    "code": "IP-BRASS",
+    "title": {
+      "zh-CN": "旧书店黄铜",
+      "zh-TW": "舊書店黃銅",
+      "en": "Bookshop Brass",
+      "ja": "古書店の真鍮",
+      "ko": "헌책방의 황동"
+    },
+    "description": {
+      "zh-CN": "旧书页、墨绿书脊和黄铜书签。",
+      "zh-TW": "舊書頁、墨綠書脊和黃銅書籤。",
+      "en": "Old pages, green spines and brass.",
+      "ja": "古い紙、深緑の背、真鍮のしおり。",
+      "ko": "오래된 책장과 황동 책갈피."
+    },
+    "desk": {
+      "colors": {
+        "top": "#f4e2b8",
+        "modifier": "#b5b086",
+        "accent": "#e2a84a",
+        "case": "#46463b",
+        "mouse": "#c59962",
+        "cup": "#8d9d72"
+      },
+      "kit": "radio",
+      "ornament": "none"
     }
   }
 ]

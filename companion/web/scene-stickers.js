@@ -78,7 +78,10 @@
     anger:['M49 20 Q51 48 23 48 M80 20 Q78 47 106 48 M103 80 Q78 79 80 106 M23 80 Q49 79 48 106', '#e65443'],
     marks:['M26 79 L55 94 M49 40 L71 74 M92 23 L96 63', '#f4bb59'],
     heart:['M64 105 C42 92 13 68 18 46 C24 20 53 19 64 39 C81 14 109 24 112 48 C114 70 84 95 64 105Z', '#e8798c'],
-    note:['M41 78V29L109 13V85 C109 106 74 113 70 96 C67 80 86 73 95 75 V44 L55 54V93 C55 114 20 120 16 103 C12 89 28 77 41 78Z','#914e34'],
+    note:['M37 73V25L109 13V83C109 105 67 113 65 92C64 79 78 72 92 73V43L54 49V94C54 117 12 123 11 102C10 88 24 80 37 82Z','#ed9650'],
+    quaver:['M60 78V13Q72 10 76 22C80 38 115 40 105 67Q102 76 96 73Q96 62 77 55V93C76 118 26 123 24 101Q22 78 60 78Z','#eb6381'],
+    semiquaver:['M53 82V12H70C71 29 116 26 102 57Q98 47 71 46V54Q108 58 95 85Q90 73 71 72V96C70 115 26 122 23 101Q21 84 53 82Z','#8d75d8'],
+    crotchet:['M68 72V16Q68 10 76 10H84Q88 10 88 15V87C88 115 32 127 30 98Q29 75 68 72Z','#25b7b1'],
     bell:['M58 17A7 7 0 1 1 70 17V23 Q96 29 97 62 Q97 76 110 86 V95 H78 C78 114 50 114 50 95 H18 V86 Q31 76 31 62 Q32 29 58 23Z','#f8be51'],
     sweat:['M69 13 C63 36 33 57 33 82 C33 120 95 121 96 84 C97 61 77 31 69 13Z', '#73bee8'],
     card:['M34 15 H80 L100 36 V112 H30 V20 Q30 15 34 15Z', '#fffbf0'],
@@ -92,7 +95,17 @@
     const [definition, color] = badges[kind] || badges.dust;
     const path = new Path2D(definition);
     ctx.lineCap = ctx.lineJoin = 'round';
-    if (['anger', 'marks'].includes(kind)) {
+    if (['note','quaver','semiquaver','crotchet'].includes(kind)) {
+      // A narrow dark key line under the paper edge reads on both desktop themes.
+      ctx.strokeStyle = '#543744';
+      ctx.lineWidth = 17;
+      ctx.stroke(path);
+      ctx.strokeStyle = paper;
+      ctx.lineWidth = 13;
+      ctx.stroke(path);
+      ctx.fillStyle = color;
+      ctx.fill(path);
+    } else if (['anger', 'marks'].includes(kind)) {
       ctx.strokeStyle = paper;
       ctx.lineWidth = 23;
       ctx.stroke(path);
@@ -117,12 +130,44 @@
     return tex;
   };
 
-  K.bubbleTexture = text => {
+  K.bubbleTexture = (text, compact=false, maxLines=3, shortLine=false) => {
     const font = '600 46px ' + uiFont;
     const measure = document.createElement('canvas').getContext('2d');
     measure.font = font;
-    const width = Math.max(128, Math.ceil(measure.measureText(text).width + 76));
-    const {ctx, tex} = surface(width, 132);
+    const measureLine = line => measure.measureText(line).width;
+    const lines = [];
+    // On the narrow side of a crest or hat, split a long message at
+    // word boundaries, keeping punctuation with the previous word.
+    const count = compact ? Math.min(maxLines, Math.ceil(measureLine(text)*maxLines/1380)) : 1;
+    if (count > 1) {
+      const words = Intl.Segmenter ? Array.from(
+        new Intl.Segmenter(undefined, {granularity:'word'}).segment(text), item => item.segment
+      ) : Array.from(text);
+      const parts = [];
+      for (const word of words) {
+        if (parts.length && /^[\s，。！？、…,.!?]/u.test(word)) parts[parts.length - 1] += word;
+        else if (measureLine(word) > 600) parts.push(...Array.from(word));
+        else parts.push(word);
+      }
+      for (let n = Math.min(count, parts.length); n > 1; n--) {
+        const target = measureLine(parts.join('')) / n;
+        let cut = 1, best = Infinity;
+        for (let i = 1; i <= parts.length - n + 1; i++) {
+          const delta = Math.abs(measureLine(parts.slice(0, i).join('').trim()) - target);
+          if (delta < best) { best = delta; cut = i; }
+        }
+        lines.push(parts.splice(0, cut).join('').trim());
+      }
+      lines.push(parts.join('').trim());
+    } else lines.push(text);
+    // A short local line can be a pair of closely set rows. Use the space
+    // above and below the lettering for ink rather than scaling down both
+    // rows to squeeze the old margins between a lifted tail and a forehead.
+    const pair = shortLine && lines.length === 2;
+    const natural = Math.ceil(Math.max(...lines.map(measureLine))) + (shortLine ? 60 : 76);
+    const width = Math.max(128, pair ? Math.min(332,natural) : natural);
+    const height = pair ? 162 : 132 + 54 * (lines.length - 1), base = height - 32;
+    const {ctx, tex} = surface(width, height);
     tex.anisotropy = 4;
     let previous = NaN;
     function pointTo(fraction) {
@@ -130,24 +175,24 @@
       if (previous === tip) return;
       previous = tip;
       const joint = K.clamp(tip + (tip < width / 2 ? 13 : -13), 44, width - 44);
-      ctx.clearRect(0, 0, width, 132);
+      ctx.clearRect(0, 0, width, height);
       const shape = new Path2D();
-      shape.moveTo(joint + 14, 100);
-      shape.lineTo(tip, 125);
-      shape.lineTo(joint - 14, 100);
-      shape.arcTo(8, 100, 8, 54, 40);
+      shape.moveTo(joint + 14, base);
+      shape.lineTo(tip, height - 7);
+      shape.lineTo(joint - 14, base);
+      shape.arcTo(8, base, 8, 54, 40);
       shape.arcTo(8, 8, width / 2, 8, 40);
       shape.arcTo(width - 8, 8, width - 8, 54, 40);
-      shape.arcTo(width - 8, 100, width - 54, 100, 40);
+      shape.arcTo(width - 8, base, width - 54, base, 40);
       shape.closePath();
       ctx.lineJoin = 'round'; ctx.lineWidth = 6;
       ctx.fillStyle = paper; ctx.strokeStyle = ink;
       ctx.fill(shape); ctx.stroke(shape);
-      caption(ctx, text, width / 2, 55, width - 44, 46);
+      lines.forEach((line, i) => caption(ctx, line, width / 2, pair ? 45 + i * 49 : 55 + i * 54, width - 44, 46));
       tex.needsUpdate = true;
     }
     pointTo(.24);
-    return {tex, aspect:width / 132, pointTo};
+    return {tex, aspect:width / height, height, pointTo};
   };
 
   let clock, selected = '', picture = null, generation = 0;

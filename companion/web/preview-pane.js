@@ -9,15 +9,15 @@
     return peer && event.source === peer && (localFile || event.origin === location.origin) && event.data?.channel === channel;
   }
   const send = (peer, kind, value) => peer.postMessage({channel,kind,value},targetOrigin);
-  const fields = ['language','coat','style','custom','eye','hair','pattern','shine','gloves','whiskers','blush','collar',
-    'sound','cable','board','deskKit','deskColors','pomodoro','cup','opacity','wardrobe','festival','wardrobeOwned','shopDecor','privacy'];
+  const fields = ['language','coat','custom','eye','collar',
+    'sound','board','deskKit','deskColors','pomodoro','cup','opacity','wardrobe','festival','musicHeadphones','musicPhones','musicDisplay','musicEnabled','wardrobeOwned','shopDecor','deskGlyphs','privacy'];
   function appearance(input = {}) {
     const out = {};
     for (const field of fields) if (Object.prototype.hasOwnProperty.call(input,field)) out[field] = input[field];
     const tune = input.tune || {};
     out.tune = {};
-    for (const key of ['purrAfter','purrVolume','clockSize','mouseGain','typeRate','mashKeys','crossAt','calmRate','wakeAnnoy']) if (Number.isFinite(tune[key])) out.tune[key] = tune[key];
-    for(const key of ['catMouse','annoyOn','slamOnlyFast','slamOn']) if(typeof tune[key]==='boolean') out.tune[key]=tune[key];
+    for (const key of ['purrAfter','purrVolume','clockSize','mouseGain','typeRate','mashKeys','crossAt','calmRate','wakeAnnoy','petLimit','thumpRate','curiousSpeed','pupilSize','curiousHold','blinkBack']) if (Number.isFinite(tune[key])) out.tune[key] = tune[key];
+    for(const key of ['catMouse','annoyOn','slamOnlyFast','slamOn','curiousOn']) if(typeof tune[key]==='boolean') out.tune[key]=tune[key];
     return out;
   }
 
@@ -26,11 +26,20 @@
       delete window.startDeskPreview;
       const reduced=matchMedia('(prefers-reduced-motion: reduce)');
       const website = document.documentElement.hasAttribute('data-site-preview');
-      let suspended=false, presented=false;
+      let suspended=false, presented=false, contextLost=false;
       let scriptedPose=false,previousRigAction=false,petting=false;
+      let pendingMotion=null, audition=false, musicDemo=false, agentDemo=false;
+      function stopAgentDemo(immediate=true){
+        if(agentDemo)hooks.agent('idle',immediate);
+        agentDemo=false;
+      }
+      function stopMusicDemo(immediate=true){
+        if(musicDemo && !audition)hooks.music(false,immediate);
+        musicDemo=false;
+      }
       let idleTimer=0,handle = 0, last = 0, left = 0, elapsed = 0, step = 0, sequence = [];
       function schedule() {
-        if (!suspended && !handle && !document.hidden) handle = requestAnimationFrame(paint);
+        if (!suspended && !handle && !contextLost && !document.hidden && !K.cat.art.disposed) handle = requestAnimationFrame(paint);
       }
       function paint(stamp) {
         handle = 0;
@@ -46,24 +55,36 @@
         const duration = Math.min(elapsedFrame, starting ? .10 : left>0 ? .6 : .15);
         const steps = Math.ceil(duration/.075);
         const dt = duration/steps;
+        let advanced = duration;
         for (let i=0; i<steps; i++) {
           elapsed += dt;
+          if(pendingMotion && !hooks.returning()){
+            const next=pendingMotion;
+            pendingMotion=null;
+            demo(next,true);
+          }
           while (step < sequence.length && sequence[step][0] <= elapsed) sequence[step++][1]();
-          hooks.advance(dt,scriptedPose||petting);
+          // On a slow frame the remaining steps may include the release.
+          // Present the actual landing first and resume from that pose.
+          if (hooks.advance(dt,scriptedPose||petting)) {
+            advanced = (i+1)*dt;
+            break;
+          }
         }
         hooks.render();
         if (website && !presented && K.cat.art.mesh?.name==='InkPawFullFigure') {
           presented=true;
           send(window.parent,'presented');
         }
-        left = Math.max(0,left-duration);
-        if (left > 0 || petting) schedule();
+        left = Math.max(0,left-advanced);
+        if (left > 0 || petting || pendingMotion) schedule();
         else {
           // Pointer motion can start its own short run after a demo. It must
           // not inherit the demo's input lock or its gesture cross-fade.
           scriptedPose=previousRigAction=false;
           sequence.length=0;
-          if(!reduced.matches)idleTimer=setTimeout(()=>{idleTimer=0;schedule();},110);
+          if(audition && !reduced.matches)schedule();
+          else if(!reduced.matches)idleTimer=setTimeout(()=>{idleTimer=0;schedule();},110);
         }
       }
       function run(seconds) {
@@ -78,23 +99,56 @@
         hooks.pet(false);
         run(.9);
       }
-      function demo(request) {
+      function demo(request, recovered=false) {
         const action = typeof request === 'string' ? request : request?.action;
         const rigAction=typeof action==='string' && action.startsWith('inkpaw');
-        const custom=['typing','pet','curious','wake','drag','space','save','clipboard','knead','feed','play'];
-        if (!rigAction && !custom.includes(action) && !hooks.canDemo(action)) return;
+        const custom=['music','typing','pet','curious','wake','drag','space','save','clipboard','knead','feed','play'];
+        const stage=action==='agent' && ['thinking','waiting','error','done'].includes(request.state);
+        if (!stage && !rigAction && !custom.includes(action) && !hooks.canDemo(action)) return;
         endStroke();
-        if(!rigAction || !previousRigAction || left<=0)hooks.clearDemo();
+        stopAgentDemo();
+        stopMusicDemo();
+        const direct=rigAction && previousRigAction && left>0 && !pendingMotion;
+        if(!recovered && !direct){
+          // A new selection supersedes the waiting one. A seated gesture
+          // can overlap a returning paw. A roll or a turn needs its support
+          // back first, before the clock for the new gesture starts.
+          if(!hooks.releaseDemo(action==='sitting'))hooks.clearDemo();
+          else if(hooks.returning()){
+            pendingMotion=request;
+            scriptedPose=true;previousRigAction=false;
+            step=elapsed=left=0;sequence=[];
+            last=performance.now();
+            run(1);
+            return;
+          }
+        }
+        pendingMotion=null;
         previousRigAction=rigAction;
         // An already queued RAF can belong to an older (or stalled) demo.
         last=performance.now();
         left = 0; elapsed = 0; step = 0; sequence = []; scriptedPose=action!=='curious';
-        if(rigAction){
+        if(stage){
+          agentDemo=true;
+          // Show the transition from work as well, especially taking off the
+          // glasses on completion. Only the isolated preview clock is used.
+          hooks.agent('thinking');
+          if(request.state!=='thinking')sequence.push([.50,()=>hooks.agent(request.state)]);
+          sequence.push([request.state==='thinking'?3.25:4.55,()=>stopAgentDemo(false)]);
+          run(request.state==='thinking'?3.8:5.1);
+        } else if(rigAction){
           hooks.reaction(action);run(3);
+        } else if (action === 'music') {
+          musicDemo=true;
+          hooks.music(true,false,true);
+          sequence.push([7.2,()=>stopMusicDemo(false)]);
+          run(8);
         } else if (action === 'typing') {
-          const pattern = ['KeyF','KeyJ','KeyH','KeyD','KeyL','Space'];
-          for (let i=0; i<54; i++) {
-            const code = pattern[i%pattern.length], start = i*.08;
+          // The number pad puts F and J under the same paw. A correction
+          // and a slash let both paws type through the normal key router.
+          const pattern = ['KeyF','Backspace','KeyD','Slash','KeyG','Space'];
+          for (let i=0; i<29; i++) {
+            const code = pattern[i%pattern.length], start = i*.152;
             sequence.push([start,()=>hooks.key(code,true)],[start+.065,()=>hooks.key(code,false)]);
           }
           run(5.4);
@@ -104,21 +158,26 @@
           run(1.8);
         } else if (action==='save' || action==='clipboard') {
           const keys=action==='save'?['KeyS']:['KeyC','KeyV'];
-          hooks.key('ControlLeft',true);
-          keys.forEach((code,i)=>sequence.push([.08+i*.65,()=>hooks.key(code,true)],
-            [.18+i*.65,()=>hooks.key(code,false)]));
-          sequence.push([1.15,()=>hooks.key('ControlLeft',false)]);
+          // Keep one paw on Ctrl throughout the chord. The other has room
+          // to land and lift off the letter before the modifier is released.
+          const ctrl=K.keyboard.resolve('ControlRight')?'ControlRight':'ControlLeft';
+          hooks.key(ctrl,true);
+          keys.forEach((code,i)=>sequence.push([.26+i*.53,()=>hooks.key(code,true)],
+            [.56+i*.53,()=>hooks.key(code,false)]));
+          sequence.push([action==='save'?.78:1.29,()=>hooks.key(ctrl,false)]);
           run(2.5);
         } else if (action==='space') {
           hooks.key('Space',true);sequence.push([.42,()=>hooks.key('Space',false)]);run(1.25);
         } else if (action==='wake') {
           hooks.reaction('sleeping');
-          sequence.push([2.7,()=>hooks.key('KeyJ',true)],[2.78,()=>hooks.key('KeyJ',false)]);
+          sequence.push([3.52,()=>hooks.key('KeyJ',true)],[3.60,()=>hooks.key('KeyJ',false)]);
           run(5.8);
         } else if (action==='drag') {
-          hooks.pointer(innerWidth*.4,innerHeight*.5,-55,12);
-          hooks.mouseButton(true);
-          for(const [at,dx,dy] of [[.55,-70,22],[.74,95,-35],[1.05,55,15]]){
+          // A small move starts the reach. Press once the palm has settled,
+          // drag in a diagonal and correct the position before letting go.
+          hooks.pointer(innerWidth*.4,innerHeight*.5,-2,1);
+          sequence.push([.32,()=>hooks.mouseButton(true)]);
+          for(const [at,dx,dy] of [[.48,125,70],[.59,105,82],[.71,62,48],[1,-182,-108]]){
             sequence.push([at,()=>hooks.pointer(innerWidth*.5,innerHeight*.5,dx,dy)]);
           }
           sequence.push([1.32,()=>hooks.mouseButton(false)]);
@@ -160,10 +219,13 @@
         if (website && !suspended && kind==='key' && typeof value?.down==='boolean' &&
             typeof value.code==='string' && /^[A-Za-z][A-Za-z0-9]{0,23}$/.test(value.code)) {
           if (scriptedPose || sequence.length) {
-            hooks.clearDemo();
+            stopAgentDemo(false);
+            stopMusicDemo();
+            pendingMotion=null;
+            if(!hooks.releaseDemo())hooks.clearDemo();
             sequence=[]; scriptedPose=previousRigAction=false;
           }
-          hooks.key(value.code,value.down);
+          hooks.key(value.code,value.down,false);
           run(.9);
         }
         if (kind === 'look' && value && typeof value === 'object') {
@@ -173,7 +235,18 @@
             look.tune.purrVolume = 35;
           }
           hooks.look(look);
-          run(.35);
+          if(musicDemo && !look.musicEnabled){
+            musicDemo=false;
+            if(!audition)hooks.music(false,true);
+          }
+          // A shop fitting only controls the isolated preview clock. A full
+          // settings refresh must neither restart a bar nor end the fitting.
+          const trial=value.tryHeadphones===true;
+          if(trial!==audition){
+            audition=trial;
+            hooks.music(trial || musicDemo,true);
+          }
+          run(audition?5:.35);
         }
         if (kind === 'pointer' && Array.isArray(value) && value.length === 4 && value.every(Number.isFinite)) {
           if(scriptedPose||petting)return;
@@ -181,8 +254,15 @@
           run(.8);
         }
         if (kind === 'pet-down' && Array.isArray(value) && value.length===2 && value.every(Number.isFinite)) {
-          if (petting || !hooks.petHit(...value)) return;
-          if (scriptedPose || sequence.length) hooks.clearDemo();
+          if(petting)return;
+          const hit=hooks.target(...value);
+          if(hit==='lamp'){hooks.toggleLamp();run(5.2);return;}
+          if(hit==='press'){hooks.stampType();run(1.7);return;}
+          if(!['pet','drag'].includes(hit))return;
+          stopAgentDemo();
+          pendingMotion=null;
+          stopMusicDemo();
+          if ((scriptedPose || sequence.length) && !hooks.releaseDemo()) hooks.clearDemo();
           scriptedPose=previousRigAction=false;
           sequence=[]; step=elapsed=left=0;
           petting=true;
@@ -194,6 +274,9 @@
         if (kind === 'pet-up') endStroke();
         if (kind === 'demo') demo(value);
         if (kind === 'reset-demo') {
+          stopAgentDemo();
+          stopMusicDemo();
+          pendingMotion=null;
           endStroke();
           hooks.clearDemo();
           previousRigAction=false;scriptedPose=false; left=0; elapsed=0; step=0; sequence=[];
@@ -213,10 +296,31 @@
       });
       window.addEventListener('resize',()=>run(.15));
       window.addEventListener('inkpaw-desk-art',()=>run(.2));
-      window.addEventListener('pagehide',() => {
+      // Keep a back-forward cached page usable. If WebGL is reclaimed,
+      // wait for Three to restore it before identifying the next live frame.
+      const pauseDrawing=()=>{
         endStroke();
-        clearTimeout(idleTimer);cancelAnimationFrame(handle); handle=0; hooks.release(); hooks.dispose();
-      },{once:true});
+        clearTimeout(idleTimer);idleTimer=0;cancelAnimationFrame(handle);handle=0;
+        hooks.release();
+      };
+      K.renderer.domElement.addEventListener('webglcontextlost',event=>{
+        if(K.cat.art.disposed)return;
+        event.preventDefault();
+        contextLost=true;presented=false;
+        pauseDrawing();
+        if(website)send(window.parent,'context-lost');
+      });
+      K.renderer.domElement.addEventListener('webglcontextrestored',()=>{
+        if(K.cat.art.disposed)return;
+        contextLost=false;
+        if(website)send(window.parent,'ready');
+        run(.35);
+      });
+      window.addEventListener('pagehide',event=>{
+        pauseDrawing();
+        if(!event.persisted)hooks.dispose();
+      });
+      window.addEventListener('pageshow',event=>{if(event.persisted)run(.35);});
       send(window.parent,'ready');
     };
     return;
@@ -321,12 +425,24 @@
   const expanded = () => Boolean(fitting) || (remembered[sizeKey()] ?? !narrow.matches);
   function publish() {
     if (!frame || !ready) return;
-    const look = {wardrobe:"auto",shopDecor:"",deskKit:{},pomodoro:false,...latest};
+    const look = {musicHeadphones:"phonesRetro",musicPhones:true,wardrobe:"auto",shopDecor:"",deskKit:{},pomodoro:false,...latest};
     if (window.InkLocale?.language) look.language = InkLocale.language;
     if (owned) look.wardrobeOwned = owned;
     if (fitting) {
       const {id,category}=fitting;
-      if (category === 'outfit') look.wardrobe = id;
+      if(category==='edition'){
+        const {slot}=fitting;
+        const delta=Editions.prefs(id,slot,look.deskKit);
+        if(delta.wardrobe)delta.wardrobe=WearSlots.choose(look.wardrobe,id);
+        Object.assign(look,delta);
+        if(slot==='decor'||slot==='all')look.shopDecor=id;
+        // As in the live pet, music replaces a head pin until playback stops.
+        if(slot==='phones'){look.tryHeadphones=true;look.musicPhones=true;}
+      }
+      if (category === 'headphones') {
+        look.musicHeadphones=id; look.tryHeadphones=true; look.musicPhones=true;
+      }
+      if (category === 'outfit') look.wardrobe=WearSlots.choose(look.wardrobe,id);
       if (category === 'decor') look.shopDecor = id;
       if (category === 'clock') { look.deskKit = {...look.deskKit,clock:id}; look.pomodoro = true; }
       look.wardrobeOwned = [...new Set([...(look.wardrobeOwned || []),id])];
@@ -395,12 +511,13 @@
   document.addEventListener('inkpaw-shop-leave', finishFitting);
   document.addEventListener('inkpaw-shop-try',event => {
     const item = event.detail;
-    if (!item || !['food','toy','decor','outfit','clock'].includes(item.category) || typeof item.id !== 'string') return;
+    if (!item || !['food','toy','decor','outfit','clock','headphones','edition'].includes(item.category) || typeof item.id !== 'string') return;
     finishFitting(false);
     fitting = {id:item.id,category:item.category};
+    if(item.category==='edition')fitting.slot=item.slot;
     if (fittingStrip) fittingStrip.hidden = false;
     document.dispatchEvent(new Event('inkpaw-fitting-change'));
-    if (item.category==='outfit') {
+    if (item.category==='outfit' || item.category==='headphones') {
       // Clear any reach towards the shelf so the garment is visible at first.
       releaseStroke(); resetPointer(); pendingDemo=undefined;
       if(frame && ready)send(frame.contentWindow,'reset-demo');
@@ -420,6 +537,26 @@
     else pendingDemo = request;
   }
   const picker=document.getElementById('preview-motion');
+  const sourceLabel=button=>window.InkLocale?.sourceLabel(button)||button.textContent.trim();
+  // Retain source labels so changing species and language is reversible.
+  const anatomyLabels={
+    dog:{
+      knead:/*i18n*/ '交替踏爪', inkpawTail:/*i18n*/ '摇尾巴', play:/*i18n*/ '拍网球',
+    },
+    whale:{
+      knead:/*i18n*/ '轻拍桌面', inkpawLift:/*i18n*/ '抬起左手', inkpawTail:/*i18n*/ '轻摆尾鳍',
+      ear:/*i18n*/ '轻抖耳鳍', tail:/*i18n*/ '甩动尾鳍', groom:/*i18n*/ '手背蹭脸',
+      sleeping:/*i18n*/ '枕臂入睡', swat:/*i18n*/ '伸手轻拍', space:/*i18n*/ '尾鳍按空格',
+      play:/*i18n*/ '拍毛线球',
+    },
+  };
+  let demoSpecies;
+  const demoLabels=[];
+  function labelDemos(species){
+    if(species===demoSpecies)return;
+    demoSpecies=species;
+    for(const [node,id,base] of demoLabels)node.textContent=anatomyLabels[species]?.[id]||base;
+  }
   if(picker){
     const add=(id,label,species)=>{
       if([...picker.options].some(option=>option.value===id))return;
@@ -427,20 +564,35 @@
       if(species)option.dataset.forAnimal=species;
       picker.add(option);
     };
-    for(const button of actions)add(button.dataset.previewAction,button.textContent.trim(),
-      button.dataset.previewAction==='turnaround'?'cat':null);
-    for(const button of document.querySelectorAll('#habit-demos [data-test]'))
-      add(button.dataset.test,button.textContent,button.dataset.animal);
-    for(const [id,label] of [['sitting','端坐'],['drag','握住并拖动鼠标'],['wake','睡醒起身'],
+    for(const button of actions)add(button.dataset.previewAction,sourceLabel(button));
+    for(const [id,label,species] of [
+      ['smash','摔键盘'],['groom','洗脸'],['stretch','伸懒腰'],['drink','喝水'],
+      ['snack','吃小鱼干','cat'],['krill','磷虾干','whale'],['chew','啃骨头饼干','dog'],
+      ['resting','趴着歇会儿'],['sidelying','侧身蜷睡'],['sleeping','枕爪入睡'],
+      ['inkpawListen','侧耳倾听'],['inkpawLift','抬起左爪'],['inkpawLook','抬头仰望'],['inkpawTail','卷尾轻摆'],
+      ['board','霸占键盘'],['knead','呼噜踩奶'],['nag','提醒休息'],
+      ['sitting','端坐'],['drag','握住并拖动鼠标'],['wake','睡醒起身'],
       ['squint','眯眼'],['slowBlink','慢眨眼'],['tilt','歪头'],['look','四处张望'],['ear','抖耳朵'],
       ['tail','轻甩尾尖'],['nudge','轻敲键盘'],['friendtyping','跟着敲键'],['swat','伸爪轻拍'],
-      ['oops','敲错键'],['space','尾巴按空格'],['save','保存时点头'],['clipboard','复制和粘贴'],['play','扑玩具']])add(id,label);
-    const play=()=>showDemo(picker.value==='play'?{action:'play',id:'yarn'}:picker.value);
+      ['oops','敲错键'],['space','尾巴按空格'],['save','保存时点头'],['clipboard','复制和粘贴'],['play','扑玩具'],['music','听歌陪伴']])add(id,label,species);
+    const play=()=>showDemo(picker.value==='play'?{action:'play',id:demoSpecies==='dog'?'tennisBall':'yarn'}:picker.value);
     picker.addEventListener('change',play);
     document.getElementById('replay-motion').addEventListener('click',play);
   }
-  for(const b of document.querySelectorAll('[data-animal][data-test],[data-test="stretch"]'))
-    b.addEventListener('click',()=>showDemo(b.dataset.test));
+  for(const node of picker?.options||[]){
+    const id=node.value;
+    if(anatomyLabels.dog[id]||anatomyLabels.whale[id])demoLabels.push([node,id,sourceLabel(node)]);
+  }
+  for(const button of document.querySelectorAll('[data-agent-preview]')){
+    button.addEventListener('click',()=>{
+      if(!frame)setExpanded(true);
+      showDemo({action:'agent',state:button.dataset.agentPreview});
+    });
+  }
+  document.getElementById('demo-music')?.addEventListener('click',()=>{
+    if(!frame)setExpanded(true);
+    showDemo('music');
+  });
   for (const button of actions) button.addEventListener('click',() => showDemo(button.dataset.previewAction));
   document.addEventListener('inkpaw-shop-demo', event => {
     const item = event.detail;
@@ -451,20 +603,23 @@
   document.addEventListener('visibilitychange',manage);
   document.addEventListener('ink-language',publish);
   window.inkPreview = {
+    finishFitting,
     get fitting() { return fitting; },
     sync(settings) {
       const next = appearance(settings||{});
       const accepted = fitting && ((fitting.category === 'outfit' && (next.wardrobe === fitting.id || next.wardrobe!==latest.wardrobe)) ||
+        (fitting.category === 'headphones' && next.musicHeadphones!==latest.musicHeadphones) ||
         (fitting.category === 'decor' && next.shopDecor === fitting.id) ||
         (fitting.category === 'clock' && next.deskKit?.clock === fitting.id));
       latest=next;
-      const family=next.coat==='custom'?next.custom?.species:undefined;
-      const isCat=(!family || family==='cat') && !['spaniel','deepseekChan'].includes(next.coat==='custom'?next.custom?.silhouette:next.coat);
-      for(const button of document.querySelectorAll('[data-test="turnaround"],[data-preview-action="turnaround"]'))button.hidden=!isCat;
-      const isDog=family==='dog' || (next.coat==='custom'?next.custom?.silhouette:next.coat)==='spaniel';
-      const animals={both:isCat||isDog,cat:isCat,dog:isDog,
-        inkpaw:CatProfiles.usesInkPaw(next)};
-      for(const button of document.querySelectorAll('[data-animal]'))button.hidden=!animals[button.dataset.animal];
+      const musicOption=picker?.querySelector('option[value="music"]');
+      if(musicOption){
+        musicOption.disabled=!next.musicEnabled;
+        if(musicOption.disabled && musicOption.selected)picker.selectedIndex=0;
+      }
+      const family=CatProfiles.speciesOf(next);
+      const animals={cat:family==='cat',dog:family==='dog',whale:['whale','whalegirl'].includes(family)};
+      labelDemos(animals.whale?'whale':family);
       for(const option of picker?.options || [])if(option.dataset.forAnimal)option.hidden=!animals[option.dataset.forAnimal];
       if(picker?.selectedOptions[0]?.hidden)picker.selectedIndex=0;
       if (accepted) finishFitting(); else publish();

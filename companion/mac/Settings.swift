@@ -9,7 +9,6 @@ final class SettingsWindow: NSObject {
     private(set) var window: NSWindow?
     private(set) var view: WKWebView?
     private var closedGeneration=0
-    private var loginMessage=""
     private var partnerRequest: Task<Void, Never>?
     private var partnerLAN: PartnerLAN?
     private var shareTyping = false
@@ -138,21 +137,24 @@ final class SettingsWindow: NSObject {
               let view, let app, let main = app.cats.first else { return }
         var prefs=app.options(for:main)
         prefs["appVersion"]=Bundle.main.inkPawVersion
+        prefs["autoUpdate"]=app.updates.automatic
+        prefs["update"]=app.updates.state.filter { $0.key != "notes" }
         prefs["language"]=InkLanguage.setting(app.defaults);prefs["systemLanguage"]=InkLanguage.system
         window.title=InkLanguage.text("墨爪 · 养猫设置",defaults:app.defaults)
-        let login=SMAppService.mainApp.status
-        prefs["login"]=["on":login == .enabled || login == .requiresApproval,"approval":login == .requiresApproval,
-                        "status":login == .requiresApproval ? "请在系统登录项中允许墨爪。" : loginMessage] as [String:Any]
+        prefs["login"]=app.loginItem.settings
+        prefs["netEaseAccessNeeded"] = !AXIsProcessTrusted() &&
+            !NSRunningApplication.runningApplications(withBundleIdentifier:NetEasePlayback.bundle).isEmpty
         prefs["isMac"]=true;prefs["keyboardAccess"]=app.keyboardAllowed
+        prefs["keyboardNeedsRestart"]=app.input.needsRestart
         if let server = app.links.server {
-            prefs["agentInfo"] = ["port":Int(server.port),"token":server.token] as [String:Any]
+            prefs["agentInfo"] = ["port":Int(server.port),"token":server.token,"seen":app.links.connected.sorted()] as [String:Any]
         }
         prefs["pauseShortcut"] = app.links.shortcut
         if let cli = Bundle.main.url(forResource:"cli",withExtension:"js",subdirectory:"inkpaw-mcp") { prefs["agentPath"] = cli.path }
         prefs["obs"]=["url":app.obs?.url ?? "","error":app.obsError]
         prefs["catShelf"]=app.defaults.array(forKey:"catShelf") ?? []
         if let shortcut=app.defaults.dictionary(forKey:"hideShortcut"){prefs["hideShortcut"]=shortcut}
-        prefs["scale"]=app.scale; prefs["secondCat"]=app.secondCat; prefs["coat2"]=app.coat2
+        prefs["scale"]=app.scale; prefs["coat2"]=app.coat2
         prefs["catCount"]=app.catCount; prefs["pairMode"]=app.pairMode; prefs["sleepAfter"]=app.sleepAfter
         guard let data=try? JSONSerialization.data(withJSONObject:prefs), let json=String(data:data,encoding:.utf8) else {return}
         view.evaluateJavaScript("initCare(\(json))",completionHandler:nil)
@@ -218,24 +220,14 @@ final class SettingsWindow: NSObject {
         guard let data=try? JSONEncoder().encode(value) else{return "null"}
         return String(decoding:data,as:UTF8.self)
     }
-    func saveCatFile(_ file:[String:Any]){
-        guard let window,let data=try? JSONSerialization.data(withJSONObject:file,options:[.prettyPrinted,.sortedKeys]) else{return}
-        let name=(file["cat"] as? [String:Any])?["name"] as? String ?? "InkPaw"
-        let illegal=CharacterSet(charactersIn:"/\\:*?\"<>|").union(.controlCharacters)
-        let stem=name.components(separatedBy:illegal).joined(separator:"-")
-            .trimmingCharacters(in:CharacterSet(charactersIn:".").union(.whitespacesAndNewlines))
-        let reserved=stem.range(of:#"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(COM|LPT)[1-9¹²³])(\.|$)"#,
-                                options:[.regularExpression,.caseInsensitive]) != nil
-        let leaf=stem.isEmpty ? "InkPaw" : (reserved ? "_" : "")+stem
-        let save=NSSavePanel()
-        save.nameFieldStringValue=leaf+".keycat.json"
-        save.beginSheetModal(for:window){answer in if answer == .OK,let url=save.url{try? data.write(to:url,options:.atomic)}}
-    }
     private func apply(_ values:[String:Any], app:AppDelegate) {
-        let aliases=["eye":"eyeColor","shine":"eyeShine","cable":"mouseCable","board":"keyboardColor","through":"clickThrough","coat2":"cat2.coat"]
-        let keys=["language","alwaysOnTop","laowuPair","deskKit","hideShortcut","deskColors","hair","catShelf","keySound","keyVolume","powerSave","hoverOpacity","hideFullscreen","coat","coat2","eye","shine","cable","board","wardrobe","custom","style","opacity","whiskers","blush","gloves","sound","cup","privacy","festival","collar","pairMode","sleepAfter","tune"]
+        let aliases=["eye":"eyeColor","board":"keyboardColor","through":"clickThrough","coat2":"cat2.coat"]
+        let keys=["language","alwaysOnTop","laowuPair","deskKit","hideShortcut","deskColors","catShelf","keySound","keyVolume","powerSave","hoverOpacity","coat","coat2","eye","board","wardrobe","musicHeadphones","custom","opacity","sound","cup","privacy","festival","collar","pairMode","sleepAfter"]
         for key in keys {
             if let value=values[key] {app.defaults.set(value,forKey:aliases[key] ?? key)}
+        }
+        if values["hideFullscreen"] != nil || values["fullscreenPeek"] != nil {
+            app.setFullscreenOptions(hide: values["hideFullscreen"] as? Bool, peek: values["fullscreenPeek"] as? Bool)
         }
         // The collection is already updated in the settings page and only read by that page.
         if let mode = values["inputMode"] as? String, ["rhythm","exact","paused"].contains(mode) {
@@ -244,26 +236,50 @@ final class SettingsWindow: NSObject {
         if let goal = values["focusGoal"] as? String {
             app.defaults.set(String(goal.prefix(while:{ !$0.isNewline }).prefix(120)), forKey:"focusGoal")
         }
-        for key in ["musicEnabled","musicTitles","musicPhones","agentEnabled"] {
+        if let display = values["musicDisplay"] as? String, ["notes","title","lyrics"].contains(display) {
+            app.defaults.set(display,forKey:"musicDisplay")
+        }
+        for key in ["musicEnabled","musicPhones","agentEnabled"] {
             if let value = values[key] as? Bool { app.defaults.set(value,forKey:key) }
         }
-        if !Set(values.keys).isDisjoint(with:["inputMode","musicEnabled","musicTitles","agentEnabled"]) { app.links.configure() }
+        if !Set(values.keys).isDisjoint(with:["inputMode","musicEnabled","musicDisplay","agentEnabled"]) { app.links.configure() }
         if values.count == 1, values["catShelf"] != nil { return }
         if let kit=values["deskKit"] as? [String:Any] {app.deskControllerEnabled=kit["controller"] as? String=="gamepad"}
         if values["alwaysOnTop"] != nil {
             for cat in app.cats {cat.panel.level=app.alwaysOnTop ? NSWindow.Level(rawValue:NSWindow.Level.floating.rawValue+1) : .normal}
         }
         if values["language"] != nil {app.stats.memoryChanged();app.statusItem?.button?.toolTip=InkLanguage.text("墨爪 · 点开养猫设置，右键打开菜单")}
-        if let pattern=values["pattern"] as? String {app.pattern=pattern}
+        if let tune=values["tune"] as? [String:Any] {app.tune=tune;app.stats.memoryChanged()}
         if let through=values["through"] as? Bool {app.clickThrough=through}
         if let scale=values["scale"] as? Double {app.applyScale(CGFloat(min(2,max(0.4,scale))),keepOrigin:true)}
         if let count=values["catCount"] as? Int {app.setCatCount(count)}
-        else if let second=values["secondCat"] as? Bool, second != app.secondCat {app.setSecondCat(second)}
         app.pushOptions()
         if (values["coat"] != nil || values["custom"] != nil), app.stats.window?.isVisible == true { app.stats.refresh() }
     }
 
     private func handle(_ body: [String: Any], app: AppDelegate) {
+        if let enabled = body["autoUpdate"] as? Bool {
+            app.updates.setAutomatic(enabled)
+            refresh()
+            return
+        }
+        if let action=body["toolAction"] as? String {
+            guard window?.isVisible == true, window?.isMiniaturized == false,
+                  let ids=body["clients"] as? [String] else {return}
+            app.links.manageTools(action,clients:ids)
+            return
+        }
+        switch body["systemAction"] as? String {
+        case "checkUpdate": app.updateWindow.show(manual:true); return
+        case "downloadInstaller":
+            guard window?.isVisible == true, window?.isMiniaturized == false, let file=app.updates.installerURL else {return}
+            NSWorkspace.shared.open(file)
+            return
+        case "reportIssue":
+            if let url = URL(string: "https://github.com/Seraph-WL/InkPaw/issues/new") { NSWorkspace.shared.open(url) }
+            return
+        default: break
+        }
         if partnerMessage(body, app: app) { return }
         if let action = body["careAction"] as? String {
             switch action {
@@ -279,18 +295,29 @@ final class SettingsWindow: NSObject {
             }
             return
         }
+        if body["systemAction"] as? String=="musicAccess" {
+            if let url = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(url)
+            }
+            return
+        }
         if body["systemAction"] as? String=="loginItems" {SMAppService.openSystemSettingsLoginItems();return}
         if let on=body["loginSwitch"] as? Bool {
-            loginMessage=""
-            do{if on{try SMAppService.mainApp.register()}else{try SMAppService.mainApp.unregister()}}
-            catch{loginMessage=error.localizedDescription}
+            app.loginItem.set(on)
             refresh();return
         }
-        if body["systemAction"] as? String=="privacy" {app.explainPermission();return}
+        if body["systemAction"] as? String=="privacy" {
+            guard window?.isVisible == true, window?.isMiniaturized == false else { return }
+            app.permissionGuide.show(.settings)
+            return
+        }
+        if body["systemAction"] as? String=="restartInput" {
+            if window?.isVisible == true, app.input.needsRestart, !app.links.paused { app.relaunch() }
+            return
+        }
         if let on=body["obsSwitch"] as? Bool{app.setOBS(on);return}
         if let action=body["shop"] as? String, action.count<=40 {app.main.js("cat.wardrobe("+jsonString(action)+")");return}
         if let id=body["catPreview"] as? Int {app.main.js("cat.preview(\(id))");return}
-        if let name=body["exportCatName"] as? String {app.main.js("cat.exportCat("+jsonString(String(name.unicodeScalars.prefix(40)))+")");return}
         if let values=body["prefs"] as? [String:Any] {apply(values,app:app);return}
         if body["wantProfileMemory"] as? Bool == true {app.main.js("cat.exportMemory()");return}
         if let memory=body["mergeMemory"] as? [String:Any], let data=try? JSONSerialization.data(withJSONObject:memory),
@@ -303,23 +330,17 @@ final class SettingsWindow: NSObject {
         if let pose=body["photo"] as? String, ["sitting","squint","sleeping","yawn","annoy","curious","board"].contains(pose) {
             app.main.js("cat.photo('\(pose)')");return
         }
-        if let next = updatedTuning(for: body, existing: app.tune) {
-            app.tune = next
+        if let changes = body["tune"] as? [String: Any] {
+            app.tune = app.tune.merging(changes) { _, value in value }
+            app.stats.memoryChanged()
             app.pushOptions()
-            return
+        } else if let preset = body["preset"] as? [String: Any] {
+            app.tune = preset
+            app.stats.memoryChanged()
+            app.pushOptions()
+        } else if body["test"] as? String == "voice" {
+            app.main.js("cat.test('voice')")
         }
-        if let animation = body["test"] as? String,
-           !animation.isEmpty, animation.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) }) {
-            app.main.js("cat.test(" + jsonString(animation) + ")")
-        }
-    }
-
-    private func updatedTuning(for request: [String: Any], existing: [String: Any]) -> [String: Any]? {
-        if let changes = request["tune"] as? [String: Any] {
-            return existing.merging(changes) { _, value in value }
-        }
-        if let replacement = request["preset"] as? [String: Any] { return replacement }
-        return request["reset"] == nil ? nil : [:]
     }
 }
 

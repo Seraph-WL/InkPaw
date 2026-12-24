@@ -1,11 +1,13 @@
 # inkpaw-mcp
 
-InkPaw 的本地 stdio MCP 服务和状态 Hook。只需 Node.js，建议使用仍受支持的 LTS 版本。无需安装依赖或启动额外的网络服务。
+仅需桌宠跟随编程状态时，优先使用[内置工具开关](../inkpaw-connect/README.md)，可同时接入多款开发工具。同一工具只需选一种状态通知方式，避免重复事件。
+
+本页介绍可选的本地 stdio MCP 服务和手动状态 Hook。只需 Node.js，建议使用仍受支持的 LTS 版本。无需安装依赖或启动额外的网络服务。
 
 ## 本机接入
 
 1. 在 InkPaw 的「系统与连接 → AI 伙伴」开启本机联动。确认客户端可以通过 PATH 找到 `node`。
-2. 设置页会自动填入应用附带的脚本路径。源码调试时也可填入本仓库 `packages/inkpaw-mcp/cli.js` 的绝对路径。保留同目录的 `package.json`。路径可含空格，Hook 路径请避开引号及 shell 展开字符。
+2. 展开「手动配置 Hook 或 MCP」。设置页会自动填入应用附带的脚本路径。源码调试时也可填入本仓库 `packages/inkpaw-mcp/cli.js` 的绝对路径。保留同目录的 `package.json`。路径可含空格，Hook 路径请避开引号及 shell 展开字符。
 3. 选择客户端，复制 Hook 或 MCP 配置。请把片段合并到下表的个人配置，保留已有条目。重启客户端并按其提示确认 Hook 和 MCP 工具。端口或令牌变化后需重新复制。
 
 | 客户端 | Hook 配置 | MCP 配置 |
@@ -26,7 +28,7 @@ MCP 使用 `INKPAW_PORT` 和 `INKPAW_TOKEN` 两个环境变量。可让客户端
 
 | 工具 | 参数示例 | 约束 |
 | --- | --- | --- |
-| `inkpaw_set_state` | `{"state":"coding","tool":"Codex","note":"整理测试"}` | state 可选 thinking、coding、waiting、done、error、idle。tool 和 note 可省略，分别最多 64 和 280 个 Unicode 码点 |
+| `inkpaw_set_state` | `{"state":"coding","tool":"Codex","note":"整理测试"}` | state 可选 thinking、coding、working、waiting、done、error、idle。tool 和 note 可省略，分别最多 64 和 280 个 Unicode 码点 |
 | `inkpaw_say` | `{"text":"写完啦！"}` | 1 至 280 个码点，不能全是空白 |
 | `inkpaw_apply_desk` | `{"theme":"sage"}` | cream、sage、dark、pink、mint |
 

@@ -3,6 +3,14 @@
 async function checkMoodTiming(){
   cat.freeze();await K.cat.art.pending;
   const reports=[], expect=(test,msg)=>{if(!test)throw Error(msg);};
+  let lastWake;
+  const woke=()=>{
+    const line=cat.inspect().speech;
+    expect(CompanionVoice.lines.woken.includes(line),'吵醒后使用了其他场景的台词');
+    expect(line!==lastWake,'连续两次吵醒重复同一句话');
+    lastWake=line;
+    return true;
+  };
   let wall=new Date(2026,11,4,15).getTime();
   const original=Date.now;
   Date.now=()=>wall;
@@ -19,7 +27,7 @@ async function checkMoodTiming(){
   try{
     for(const [name,input] of [['键盘',tap],['鼠标',()=>cat.mouseMove(12,3)]]){
       reset();cat.sleepNow();step(1);input();
-      expect(!cat.state.asleep&&cat.state.cross&&cat.inspect().speech==='我刚睡着呢…',name+' 未立即回应吵醒');
+      expect(!cat.state.asleep&&cat.state.cross&&woke(),name+' 未立即回应吵醒');
       const since=cat.state.crossSince;
       for(let i=0;i<9;i++){cat.mouseMove(8,0);step(1/60);}
       expect(since===cat.state.crossSince&&cat.inspect().angerMark,'连续鼠标消息重启了起床气，或怒纹未显示');
@@ -77,8 +85,8 @@ async function checkMoodTiming(){
     at(0,0,5);step(.5);tap();step(.1);expect(cat.state.nightSaidAt>said,'跨午夜未再提醒');
     reset({nightOn:true,nightAt:25});at(0,59,5);tap();step(.1);expect(!cat.state.nightSaidAt,'自定义凌晨时间提前提醒');
     at(1,0,5);cat.sleepNow();step(.4);tap();step(.1);
-    expect(cat.inspect().speech==='我刚睡着呢…'&&!cat.state.nightSaidAt,'夜间提醒抢掉了吵醒反馈');
-    step(2.4);expect(cat.inspect().speech==='该睡觉啦','吵醒反应结束后漏掉催睡');
+    expect(woke()&&!cat.state.nightSaidAt,'夜间提醒抢掉了吵醒反馈');
+    step(2.4);expect(CompanionVoice.lines.bedtime.includes(cat.inspect().speech),'吵醒反应结束后漏掉催睡');
     reset({nightOn:true});at(2,0,5);step(.2);expect(!cat.state.nightSaidAt,'无人使用时催睡');
     at(6,0,5);tap();step(.1);expect(!cat.state.nightSaidAt,'早上六点以后依旧催睡');
     reset({nightOn:false});at(23,45);tap();step(.1);expect(!cat.state.nightSaidAt,'关闭提醒后仍然催睡');

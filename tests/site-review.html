@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>InkPaw · 官网校样</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1440px;background:#f7f6f2;color:#21222d;font:15px/1.5 system-ui,sans-serif;padding:18px 3%}
+h1{font:900 27px "Songti SC",serif;margin:0 auto 0 0}header,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+button,a{font:inherit;color:inherit;cursor:pointer;border:1px solid #9496a3;padding:6px 12px;border-radius:9px;background:none;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:3px solid #de6049}nav{margin:14px 0 17px;border-bottom:1px solid #8886;padding-bottom:14px}nav button{font-size:13px}
+button[aria-pressed=true]{color:#22222a;background:#ffd05c;box-shadow:0 2px #30303d;border-color:currentColor}
+img{display:block;border-radius:12px;max-width:100%;margin:auto;border:1px solid #8886}.dark{background:#121317;color:#fbf7ef}
+</style><header><h1>墨爪 · 官网校样</h1><button id=w>1360</button><button id=m>390</button>
+<button id=light>亮色</button><button id=dark>暗色</button><a target="_blank">查看原尺寸</a></header><nav></nav><img alt="">
+<script>
+const params=location.hash.slice(1).split('/');
+const pages={hero:'桌角试玩',cast:'19 位伙伴',portrait:'鲸尾按空格',journal:'活字与手账',letter:'周五来信',
+  music:'耳机与单行歌词',ai:'思考与等待',ready:'完工撒花',clothes:'雨衣试穿',peek:'桌边探头',privacy:'密码捂眼',desks:'绘本主题',classic:'经典主题',
+  studio:'官网配色',workshop:'六色编辑',install:'安装步骤'};
+let width=params[0]==='390'?390:1360,tone=params[1]==='dark'?'dark':'light',part=Object.hasOwn(pages,params[2])?params[2]:'hero';
+function draw(){
+ const img=document.querySelector('img');
+ img.src=width+'-'+tone+'-'+part+'.png';
+ img.alt=pages[part];document.querySelector('a').href=img.src;
+ document.body.classList.toggle('dark',tone==='dark');
+ for(const b of document.querySelectorAll('button'))b.setAttribute('aria-pressed',String([part,tone,width===390?'m':'w'].includes(b.id)));
+ history.replaceState(null,'','#'+width+'/'+tone+'/'+part);
+}
+for(const [id,label]of Object.entries(pages)){
+ const b=document.createElement('button');b.id=id;b.textContent=label;document.querySelector('nav').append(b);
+}
+for(const b of document.querySelectorAll('button'))b.onclick=()=>{
+ if(['w','m'].includes(b.id))width=b.id==='w'?1360:390;
+ else if(['light','dark'].includes(b.id))tone=b.id;
+ else part=b.id;
+ draw();
+};
+draw();
+</script></html>

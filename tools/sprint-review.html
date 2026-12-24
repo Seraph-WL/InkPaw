@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>墨爪 · 公测前体验校样</title>
+<style>
+:root{--ink:#1b1e28;--bg:#f7f6f1;--paper:#fff;--muted:#596070;--rule:#d8d7d1;--accent:#b6392d;--soft:#fbf0c9}
+:root.dark{color-scheme:dark;--ink:#f7f3e9;--bg:#141519;--paper:#21232b;--muted:#babccc;--rule:#464951;--accent:#ffa193;--soft:#483c23}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(var(--rule) .68px,transparent .9px) 0 0/20px 20px,var(--bg);color:var(--ink);font:15px/1.7 -apple-system,"PingFang SC","Microsoft Yahei",sans-serif}header{background:var(--paper);border-bottom:1px solid var(--rule)}
+header div,main{margin:auto;width:min(1150px,92%)}header div,.row,.pills,.palette{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header div{padding:16px 0}header .pills{margin-left:auto}b i{display:inline-grid;place-items:center;background:#fff2d4;color:#181b21;border:1.5px solid #181b21;box-shadow:0 3px #181b21;border-radius:8px;width:35px;height:35px;font:800 21px "Songti SC",serif}i+i{color:white;background:#dd462e;margin-left:4px}
+.pills{gap:6px}button,a{color:inherit;text-decoration:none}button,.palette a{padding:7px 14px;font:inherit;font-size:13px;font-weight:600;line-height:1.45;background:var(--paper);cursor:pointer;border:1px solid var(--rule);border-radius:9px}button[aria-pressed=true]{background:#f7ca45;border-color:#1b1e28;color:#1b1e28;box-shadow:0 2px #1b1e28}
+a:hover,button:hover{border-color:var(--ink)}a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+small,code{color:var(--muted);font-size:13px}h1,h2,h3{line-height:1.3}h1{font:900 clamp(29px,4vw,46px)/1.25 "Songti SC",serif;margin:32px 0 9px}h2{margin:0;font-size:24px}h3{margin:13px 18px 5px;font-size:18px}p{margin:5px 0 19px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:22px 0}
+.tile,section{border:1.5px solid var(--ink);border-radius:18px;background:var(--paper);overflow:hidden;box-shadow:0 3px #161822}
+.tile img{display:block;width:100%;aspect-ratio:1.87;object-fit:cover;object-position:50% 0;border-bottom:1px solid var(--rule)}.tile p{margin:0 18px 18px;font-size:14px}
+.tile:hover h3{color:var(--accent)}section{padding:clamp(15px,3vw,28px);margin:25px 0}.row{justify-content:space-between}
+.faces{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.faces a{background:linear-gradient(var(--soft),var(--paper));border:1px solid var(--rule);border-radius:14px;padding:12px 6px;text-align:center;font-weight:650}.faces img{display:block;width:100%;margin-bottom:8px}
+.inline{color:var(--accent);text-decoration:underline;text-underline-offset:4px;font-weight:600;font-size:14px}
+.palette a{display:grid;gap:9px;flex:1 1 161px;text-align:left;color:var(--ink);font-size:14px;border-color:var(--rule)}.palette span{display:flex;height:20px;border-radius:5px;overflow:hidden;border:1px solid var(--rule)}.palette i{flex:1}
+.meter{border:1px solid var(--rule);border-radius:11px;overflow:auto}.meter table{border-spacing:0;width:100%;min-width:540px;font-variant-numeric:tabular-nums;text-align:center;font-size:14px}.meter th,.meter td{padding:7px 10px;border-bottom:1px solid var(--rule)}.meter thead{background:var(--soft)}th:first-child{text-align:left}.meter tr:last-child td,.meter tbody tr:last-child th{border-bottom:0}.meter tbody tr:hover{background:var(--soft)}.meter td{font-family:ui-monospace,Menlo,monospace}.facts{display:flex;flex-wrap:wrap;gap:10px 19px;margin:12px 0}.facts b{font-size:18px}.facts span{font-size:14px;color:var(--muted)}
+footer{padding:0 0 32px}#links{margin-left:auto}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.faces{grid-template-columns:repeat(2,minmax(0,1fr))}.faces a:last-child{grid-column:1/-1}.faces a:last-child img{width:50%;margin-inline:auto}.pills{font-size:12px}header div{gap:8px}.palette a{font-size:13px;flex:1 1 130px}.tile img{aspect-ratio:1.6}h2{font-size:21px}#links{margin:0}}
+</style>
+<header><div><b><i>墨</i><i>爪</i></b><code id="version"></code><span class="pills"><button id="light">亮色</button><button id="dark">暗色</button></span></div></header>
+<main>
+<h1>墨爪的桌角 · 公测前校样</h1>
+<p>先看官网和桌面设置，再挑一种性格，看看它会怎么陪你。</p>
+<div class="grid">
+<a class="tile" href="../site-review/index.html"><img id="hero" alt="官网首屏"><h3>官网 · 电脑与手机 ↗</h3><p>切换 1360 和 390 像素，查看伙伴、印台、手账、听歌、AI、小书桌和配色工坊。</p></a>
+<a class="tile" id="settings"><img id="focus" alt="新版性格选择"><h3>设置台 · 脾气与专注 ↗</h3><p>五种性格、提醒与日常互动。也能查看「系统与连接」的更新卡片。</p></a>
+</div>
+<section>
+<div class="row"><h2>五种性格说的话</h2><a class="inline" href="voices.html">30 张实拍和五语台词 ↗</a></div>
+<p>16 个日常场景，每种语言 80 句。换装和零食在原有的闲聊时间里回应。</p>
+<div class="faces"></div>
+</section>
+<section>
+<div class="row"><h2>五张桌搭色样</h2><a class="inline" id="work">手机试搭原图 ↗</a></div>
+<p>点击色样下载官网限定的桌搭文件，可以直接拖进墨爪设置。客户端已内置的主题单独展示。</p>
+<div class="palette"></div>
+</section>
+<section>
+<div class="row"><h2>切换角色后，还留着多少资源？</h2><div class="pills"><button id="plain">基础场景</button><button id="mixed">穿搭与印台</button></div></div>
+<p>每轮按同一顺序切换 19 位伙伴。第二种场景同时切换毛衣、雨衣、耳机和印台字块，并佩戴眼镜。每次都在渲染后读取 Three.js 计数。</p>
+<div class="facts" id="stats"></div>
+<div class="meter" tabindex="0" aria-label="每轮几何体、纹理、着色程序数量"><table><thead><tr><th>伙伴</th><th>第一轮</th><th>第二轮</th><th>第三轮</th></tr></thead><tbody></tbody></table></div>
+<small>每格依次为几何体 / 纹理 / 着色程序的数量。比较同一角色在三轮中的变化，计数不代表显存字节数。</small>
+</section>
+<section>
+<div class="row"><h2>关于墨爪与更新</h2><a id="ready" class="inline">查看待安装状态 ↗</a></div>
+<p>平时显示当前版本、自动下载开关和反馈入口。下载并验签完成后，可以重启安装，也能单独下载同一版本的安装包。</p>
+<a id="system" class="inline">查看常规与权限 ↗</a>　<small>图册中的更新状态只用于模拟演示。</small>
+</section>
+<footer><small>本地离线校样 · 安装包与正式发布渠道分开验证。</small></footer>
+</main>
+<script>
+const report=INKPAW_REVIEW_DATA;
+const by=id=>document.getElementById(id);
+by('version').textContent=report.version;
+function theme(value){
+  document.documentElement.classList.toggle('dark',value==='dark');
+  for(const t of ['light','dark'])by(t).setAttribute('aria-pressed',String(t===value));
+  by('hero').src='../site-review/1360-'+value+'-hero.png';
+  by('focus').src='../settings-review/'+value+'-focus.png';
+  by('settings').href='../settings-review/index.html#focus/'+value;
+  by('ready').href='../settings-review/index.html#update-ready/'+value;
+  by('system').href='../settings-review/index.html#system/'+value;
+  by('work').href='../site-review/390-'+value+'-workshop.png';
+}
+by('light').onclick=()=>theme('light');by('dark').onclick=()=>theme('dark');
+theme(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+const add=(el,tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;el.append(item);return item;};
+['随和','高冷','粘人','急性子','机灵'].forEach((name,i)=>{
+  const a=add(document.querySelector('.faces'),'a');
+  const img=add(a,'img');img.alt=name;
+  img.src=a.href='moments/'+i+'-'+['friday','clothes','pet','break','phones'][i]+'.png';
+  a.append(name);
+});
+for(const c of report.colors){
+  const a=add(document.querySelector('.palette'),'a');
+  a.href='palettes/'+encodeURIComponent(c.name)+'.inkdesk.json';a.download=c.name+'.inkdesk.json';
+  const s=add(a,'span');for(const color of c.swatches)add(s,'i').style.backgroundColor=color;
+  a.append(c.name+' ↓');
+}
+function measure(mode){
+  for(const k of ['plain','mixed'])by(k).setAttribute('aria-pressed',String(k===mode));
+  const table=document.querySelector('tbody');table.replaceChildren();
+  const print=m=>[m.geometries,m.textures,m.programs].join(' / ');
+  let maxG=0,maxT=0,level=0;
+  for(const row of report.rows){
+    const tr=add(table,'tr');
+    add(tr,'th',row.name).scope='row';
+    const samples=row[mode];
+    for(const m of samples){add(tr,'td',print(m));maxG=Math.max(maxG,m.geometries);maxT=Math.max(maxT,m.textures);}
+    if(samples.every(v=>print(v)===print(samples[0])))level++;
+  }
+  by('stats').replaceChildren();
+  for(const [value,label] of [[level+'/19','三轮计数一致'],[maxG,'几何体峰值'],[maxT,'纹理峰值']]){
+    const part=add(by('stats'),'div');add(part,'b',value+' ');add(part,'span',label);
+  }
+}
+by('plain').onclick=()=>measure('plain');by('mixed').onclick=()=>measure('mixed');measure('mixed');
+</script></html>

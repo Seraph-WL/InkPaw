@@ -15,6 +15,7 @@ fingerprint=$(openssl x509 -in "$dir/signer.crt" -noout -fingerprint -sha1 | cut
 identifier=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")
 requirement="identifier \"$identifier\" and certificate leaf = H\"$fingerprint\""
 csreq -r "=$requirement" -b build/inkpaw.req
-"$signer" sign --timestamp-url none --code-requirements-file build/inkpaw.req \
+"$signer" sign --exclude 'Contents/Frameworks/Sparkle.framework' --timestamp-url none --code-requirements-file build/inkpaw.req \
     --pem-file "$dir/signer.crt" --pem-file "$dir/signer.key" "$app"
 codesign --verify --strict --all-architectures -R "=$requirement" "$app"
+codesign --verify --strict --deep --all-architectures "$app"

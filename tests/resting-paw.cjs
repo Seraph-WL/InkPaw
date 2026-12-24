@@ -1,5 +1,5 @@
-// Compare the planted wrist and toes with the same rendered frame before its neighbour's
-// body mask is applied. This catches a missing painted paw even when both joints are correct.
+// Compare the planted wrist and toes against the same render with neighbouring
+// surfaces hidden. A correct contact alone cannot rule out an occluded paw.
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -27,7 +27,11 @@ const {chromium}=require('./chromium-file-scene.cjs');
         await K.cat.art.pending;cat.step(.65);cat.mouseMove(-210,-40);cat.cursor(-560,25);
         const arm=K.cat.art.mesh.getObjectByName('Foreleg.R'),mat=arm.material;
         const frame=()=>read(0,0,innerWidth,innerHeight);
-        const solid=new THREE.MeshBasicMaterial({map:mat.map,skinning:true,side:mat.side});
+        // Three r128 switches shape keys on the material. Without them the
+        // opaque reference samples the bind shoulder and wrist in place of
+        // the posed arm, counting points on the black flank as grey fur.
+        if(!mat.skinning || !mat.morphTargets)throw Error('Missing posed foreleg');
+        const solid=new THREE.MeshBasicMaterial({map:mat.map,skinning:true,morphTargets:true,side:mat.side});
         let samples=0,dimmed=0;
         // As the chest shifts the arm crosses the flank earlier in the arc.
         // Exposed white fur must also stay opaque against the transparent desk.
@@ -47,23 +51,23 @@ const {chromium}=require('./chromium-file-scene.cjs');
         solid.dispose();
         if(samples<5||dimmed>Math.max(1,.04*samples))throw Error('Dimmed white shoulder at '+innerWidth+'px: '+dimmed+'/'+samples);
         const results=[];
-        for(const [coat,meta] of Object.entries(PET_ART)){
-          if(!meta.anatomy && coat!=='inkpaw')continue;
+        for(const coat of Object.keys(CatProfiles.names)){
+          if(CatProfiles.speciesOf({coat})!=='cat')continue;
           cat.reset();cat.options({coat,wardrobe:'none',festival:false,collar:'none',persist:false,tune:{nightOn:false}});
           await K.cat.art.pending;
           cat.state.nextAct=cat.state.nextTwitch=cat.state.nextBlink=1e6;cat.step(.65);
-          const art=K.cat.art.mesh,model=coat==='inkpaw',displacement=art.material?.uniforms.displacement.value;
+          const art=K.cat.art.mesh;
           const toe=side=>art.getObjectByName('ToeContact.'+side).getWorldPosition(K.V());
-          const home=model?['R','L'].map(toe):null;let brace;
+          const home=['R','L'].map(toe);let brace;
           function sample(moving){
-            const still=1-moving,side=['R','L'][still],part=art.getObjectByName(model?'Foreleg.'+side:'paintedFin'+still);
-            const point=(model?toe(side):part.localToWorld(part.userData.tip.clone())).project(K.camera);
+            const still=1-moving,side=['R','L'][still],part=art.getObjectByName('Foreleg.'+side);
+            const point=toe(side).project(K.camera);
             const x=Math.round((point.x+1)*canvas.width/2),y=Math.round((1-point.y)*canvas.height/2);
             const radius=Math.max(2,Math.round(canvas.width*.013));
             const w=radius*2+1,h=radius*3+1,clip=[x-radius,y-radius*2,w,h];
             const actual=read(...clip);
             let expected,mask=null;
-            if(model){
+            {
               const target=K.V();
               if(moving===0)K.mouseProp.top(target);else K.keyboard.keyTop(K.keyboard.resolve('KeyA'),target);
               const movingSide=['R','L'][moving];
@@ -81,17 +85,6 @@ const {chromium}=require('./chromium-file-scene.cjs');
               for(const n of neighbours)n.visible=false;
               expected=read(...clip);
               for(const n of neighbours)n.visible=true;
-            }else{
-              const weight=displacement.getComponent(moving),support=displacement.getComponent(still);
-              if(weight<.96||(moving===0?support<.96:support>.01))
-                throw Error(coat+' at '+innerWidth+'px, moving paw '+moving+', layer weights '+displacement.toArray());
-              displacement.setComponent(moving,0);
-              expected=read(...clip);displacement.setComponent(moving,weight);
-              if(support>.96){
-                const solo=new THREE.Scene(),pad=part.clone(false);
-                pad.matrixAutoUpdate=false;pad.matrix.copy(part.matrixWorld);solo.add(pad);
-                mask=read(...clip,solo);
-              }
             }
             let changed=0,visible=0,interior=0;
             for(let i=0;i<actual.length;i+=4){
@@ -111,7 +104,7 @@ const {chromium}=require('./chromium-file-scene.cjs');
         }
         return results;
       });
-      assert(results.includes('inkpaw')&&results.includes('ragdoll')&&results.includes('black')&&results.length>=17);
+      assert(results.includes('inkpaw')&&results.includes('ragdoll')&&results.includes('black')&&results.length===17);
       console.log(width+'px · '+results.length+' cats, left/right mouse reach and opposite-key strike');
     }
   }finally{await browser.close();}

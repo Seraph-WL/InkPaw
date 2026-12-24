@@ -15,7 +15,8 @@ async function main(){
       let seed=137;
       Math.random=()=>(seed=seed*48271%2147483647)/2147483647;
     });
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
+    const web=process.env.INKPAW_TEST_WEB||path.resolve(__dirname,'../companion/web');
+    await page.goto(pathToFileURL(path.join(web,'index.html')).href+'?dev&nopointer');
     await page.waitForFunction(()=>window.cat?.step && K.cat?.art?.mesh?.name==='InkPawFullFigure');
     await page.evaluate(require('./full-figure-review/contact-probe.cjs'));
     const report=await page.evaluate(async()=>{
@@ -27,6 +28,46 @@ async function main(){
       const torso=node('Torso'),anchor=K.shopItems.outfitAnchor;
       const check=(ok,msg)=>{if(!ok)throw Error(msg);};
       const report=[];
+      // The upright strap follows the narrower uncompressed neck. Test the
+      // front and back in world space, not just its front-view silhouette.
+      cat.reset();cat.step(.75);
+      K.scene.updateMatrixWorld(true);
+      const [band,chime]=node('InkPaw neckwear').children;
+      function collarGap(band,body,index){
+        const nearest=K.V(),face=new THREE.Triangle();
+        function separation(pt){
+          let d=Infinity;
+          for(let i=0;i<index.count;i+=3){
+            face.set(body[index.getX(i)],body[index.getX(i+1)],body[index.getX(i+2)]);
+            d=Math.min(d,face.closestPointToPoint(pt,nearest).distanceTo(pt));
+          }
+          return d;
+        }
+        let gap=0;
+        for(let i=0;i<64;i+=4){
+          const section=K.V();
+          for(let j=0;j<10;j++)section.add(K.V().fromBufferAttribute(band.geometry.attributes.position,i*11+j));
+          gap=Math.max(gap,separation(band.localToWorld(section.multiplyScalar(.1))));
+        }
+        return gap;
+      }
+      const gap=collarGap(band,posedVertices('Torso'),torso.geometry.index);
+      check(gap<.041,'collar floated off neck: '+gap);
+      // The bundled localToWorld uses cached matrices. The bell should
+      // follow both turns even when the compositor skips all those draws.
+      const render=K.renderer.render,swings=[];
+      K.renderer.render=()=>{};
+      try{
+        cat.test('look');
+        for(let i=0;i<44;i++){
+          cat.step(.05);
+          swings.push(chime.rotation.z);
+        }
+      }finally{K.renderer.render=render;}
+      const left=Math.min(...swings),right=Math.max(...swings);
+      check(left<-.009 && right>.009 && Math.max(-left,right)<.46,
+        'missing or unbounded bell swing: '+[left,right]);
+      report.push({id:'collar',gap,left,right});
       for(const id of ['sailor','apron']){
         cat.reset();cat.options({wardrobe:id});cat.step(1);
         const cloth=anchor.getObjectByName('InkPaw cloth');
@@ -35,7 +76,8 @@ async function main(){
         check(triangles>0 && triangles<500,'cloth budget');
         let gap=0,samples=0;
         function sample(){
-          check(node('InkPaw neckwear').visible===(id==='apron'),'collar conflict');
+          check(node('InkPaw neckwear').visible && K.cat.outfit.slots.neck==='collar',id+' displaced collar');
+          if(id==='sailor')check(K.renderer.properties.get(cloth.material).uniforms?.neckline?.value<1,'yoke covers collar');
           K.scene.updateMatrixWorld(true);
           const body=torso.geometry.attributes.position,skin=[];
           // Independently apply the GPU shape keys and bone weights. Checking
@@ -87,6 +129,71 @@ async function main(){
         cat.options({wardrobe:'none'});cat.step(.4);
         check(!anchor.visible && node('InkPaw neckwear').visible,'undressing');
         report.push({id,triangles,samples,gap,movement});
+      }
+      // Inspect every panel crossing the shoulder. The seam itself can
+      // sit flat while the neighbouring cloth doubles back on a roll.
+      K.renderer.render=()=>{};
+      const sculpted=['ragdoll','maine','linuBrown','linuGold','devon'];
+      for(const coat of ['inkpaw',...Object.keys(K.catCoatArt.profiles),'spaniel']){
+        cat.options({coat,wardrobe:'none',persist:false,wardrobeOwned:['apron','sailor']});
+        await K.cat.art.pending;
+        check(K.cat.art.id===coat && !K.cat.art.error,'failed to load '+coat);
+        // Re-select the actual mesh after changing coat. Include both
+        // extremes of a glance and a head tilt, with shape keys applied.
+        if(coat!=='spaniel'){
+          cat.reset();cat.step(.75);
+          const mesh=node('Torso'),band=node('InkPaw neckwear').children[0];
+          let gap=0;
+          function sampleBand(pose){
+            K.scene.updateMatrixWorld(true);
+            const d=collarGap(band,posedVertices(mesh),mesh.geometry.index);
+            check(d<(sculpted.includes(coat)?.045:.028),coat+' loose collar '+pose+' '+d);
+            gap=Math.max(gap,d);
+          }
+          sampleBand('seated');
+          cat.test('look');
+          cat.step(.60);sampleBand('first turn');
+          cat.step(.80);sampleBand('second turn');
+          cat.reset();cat.step(.75);
+          cat.test('tilt');cat.step(1);sampleBand('tilt');
+          report.push({coat,gap});
+        }
+        for(const id of ['apron','sailor']){
+          cat.options({wardrobe:id});cat.reset();cat.step(.8);
+          const garment=anchor.getObjectByName('InkPaw cloth');
+          check(garment && K.cat.outfit.kind===id,coat+' missing '+id);
+          const {uv,position}=garment.geometry.attributes;
+          const meridians=Array.from({length:13},(_,i)=>(i+2)/16);
+          const seams=meridians.map(u=>Array.from({length:uv.count},(_,i)=>i)
+            .filter(i=>Math.abs(uv.getX(i)-u)<.003 && uv.getY(i)>.58)
+            .sort((a,b)=>uv.getY(b)-uv.getY(a)));
+          check(seams.every(row=>row.length>=5),coat+' missing shoulder row');
+          if(sculpted.includes(coat)){
+            for(const u of [.25,.75])check(seams[meridians.indexOf(u)].length>5,coat+' missing shoulder detail');
+          }
+          const p=K.V(),q=K.V(),a=K.V(),b=K.V();
+          let frames=0,bend=0;
+          for(const [pose,duration] of [['sitting',.5],['turnaround',8],['groom',2],['stretch',2.4],
+                                         ['resting',3],['board',3],['sleeping',3],['sidelying',4.5]]){
+            cat.reset();cat.state.nextAct=cat.state.nextTwitch=Infinity;cat.step(.7);
+            cat.test(pose);
+            for(let frame=0;frame<duration*30;frame++){
+              cat.step(1/30,30);frames++;
+              for(const row of seams){
+                p.fromBufferAttribute(position,row[0]);
+                for(let i=1;i<row.length;i++){
+                  q.fromBufferAttribute(position,row[i]);
+                  b.subVectors(q,p);
+                  check(b.lengthSq()>1e-6,coat+' collapsed '+id+' '+pose+' '+frame+' at '+uv.getX(row[0]));
+                  if(i>1)bend=Math.max(bend,a.angleTo(b)*180/Math.PI);
+                  check(bend<90,coat+' folded '+id+' '+pose+' '+frame+' at '+uv.getX(row[0])+' '+bend);
+                  a.copy(b);p.copy(q);
+                }
+              }
+            }
+          }
+          report.push({coat,id,frames,bend});
+        }
       }
       return report;
     });

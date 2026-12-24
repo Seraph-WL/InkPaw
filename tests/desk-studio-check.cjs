@@ -26,7 +26,7 @@ const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).h
   const cam=K.camera,renderer=K.renderer;
   const shots=[];
   function frame(){renderer.render(K.scene,cam);return renderer.domElement.toDataURL();}
-  cat.memory({v:1,days:{},wardrobe:{totalKeys:3000,activityFish:0,owned:[]},lastSeen:Date.now()});
+  cat.memory({v:1,days:{},wardrobe:{totalKeys:15300,activityTiles:0,owned:[]},lastSeen:Date.now()});
   ok(K.life.resolveClock('clock-brass')==='classic','未购不得显示');
   for(const item of DeskStudio.clocks){const before=K.life.shop().balance;K.life.shop('buy:'+item.id);
     ok(K.life.resolveClock(item.id)===item.id&&K.life.shop('buy:'+item.id).balance===before-item.cost,'兑换/重复兑换 '+item.id);}
@@ -118,11 +118,37 @@ const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).h
  assert(await page.evaluate(()=>K.renderer.domElement.width===innerWidth*K.renderer.getPixelRatio()),'隐藏时 OBS 恢复完整尺寸');
  await page.evaluate(()=>cat.visible(true));
 
- const settings=await browser.newPage({viewport:{width:1000,height:750}});
+ const settings=await browser.newPage({locale:"zh-CN",viewport:{width:1000,height:750}});
  await settings.addInitScript(()=>{window.messages=[];window.webkit={messageHandlers:{settings:{postMessage:m=>messages.push(m)}}};});
  await settings.goto(url('settings.html'));
  await settings.evaluate(shop=>{initCare({coat:'inkpaw',board:'cream',tune:{},deskKit:{}});showWardrobe(shop);inkPreview.setOpen(false);},result.shop);
  await settings.locator('[data-tab="桌面"]').click();
+ assert.equal(await settings.locator('#desk-mix').evaluate(el=>el.open),false);
+ assert.deepEqual(await settings.evaluate(()=>[
+   document.querySelectorAll('#desk-concept-studio [data-design]').length,
+   document.querySelectorAll('#desk-palette .theme-choice').length
+ ]),[14,10]);
+ await settings.locator('#desk-concept-studio [data-design]').first().click();
+ assert.equal(await settings.locator('#desk-palette [aria-pressed=true]').count(),0);
+ assert.equal(await settings.evaluate(()=>decodeProfile({type:'inkpaw-profile',version:1,settings:care}).board===care.board),true);
+ const arrow=settings.locator('#desk-mix summary .disclosure-count');
+ assert.equal(await arrow.evaluate(el=>getComputedStyle(el,'::after').borderLeftWidth),'6px');
+ await settings.locator('#desk-mix summary').click();
+ await settings.waitForFunction(()=>getComputedStyle(document.querySelector('#desk-mix .disclosure-count'),'::after').transform==='matrix(0, 1, -1, 0, 0, 0)');
+ for(const [mode,value,enabled] of [['gamepad','gamepad',true],['follow','auto',true],['auto','auto',false]]){
+  await settings.locator('#desk-controller').selectOption(mode);
+  assert.deepEqual(await settings.evaluate(()=>[care.deskKit.controller,care.tune.gamepadOn]),[value,enabled]);
+  assert.equal(await settings.inputValue('#desk-controller'),mode);
+  const restored=await settings.evaluate(async()=>{
+   writeProfile();
+   const data=messages.filter(m=>m.export).at(-1).export;
+   const saved=JSON.parse(data).settings;
+   applyPrefs({deskKit:{},tune:{}});
+   await readProfile(new File([data],'controller.json'));
+   return [saved.deskKit.controller,saved.tune.gamepadOn,care.deskKit.controller,care.tune.gamepadOn,document.querySelector('#desk-controller').value];
+  });
+  assert.deepEqual(restored,[value,enabled,value,enabled,mode]);
+ }
  for(const [field,label,style] of [['keyboard','导入键盘图案','键盘材质'],['mouse','导入鼠标图案','鼠标造型'],['clock','导入时钟图案','番茄钟外观']]){
   await settings.getByLabel(style,{exact:true}).selectOption('custom');
   await settings.getByLabel(label,{exact:true}).setInputFiles({name:'desk.png',mimeType:'image/png',buffer:Buffer.from(data.split(',')[1],'base64')});
@@ -131,7 +157,7 @@ const url=name=>pathToFileURL(path.resolve(__dirname,'../companion/web',name)).h
  }
  const storePreviews=await settings.locator('[data-section="衣柜"] .desk-clock-grid canvas').count();
  assert.equal(storePreviews,3,'衣柜里三个闹钟有付款前实样');
- assert(await settings.locator('#desk-props + h2 + div .desk-look-thumb').count()>=3,'键鼠和当前时钟均有预览');
+ assert(await settings.locator('#desk-mix .desk-look-thumb').count()>=3,'键鼠和当前时钟均有预览');
  const sanitized=await settings.evaluate(()=>cleanDeskKit({controller:'gamepad',keyboard:'invalid',clockImage:'https://example.invalid/image',mouseImage:'data:image/svg+xml,'}));
  assert.deepEqual(sanitized,{controller:'gamepad'});assert.deepEqual(errors,[]);
  console.log('三种本地文件导入、持久化请求、合法值清洗、时钟购买以及纹理复用通过。');

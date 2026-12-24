@@ -178,12 +178,23 @@
   const skinCanvas=document.createElement('canvas');skinCanvas.width=skinCanvas.height=1;
   const boardSkin={value:new THREE.CanvasTexture(skinCanvas)},skinMix={value:0};
   boardSkin.value.anisotropy=atlasMap.anisotropy;
+  const shadePaws=[K.V(0,12,0),K.V(0,12,0),K.V(0,12,0)];
   const capsMaterial = new THREE.MeshBasicMaterial({map:atlasMap,vertexColors:true,side:THREE.DoubleSide});
   capsMaterial.onBeforeCompile = shader => {
     shader.uniforms.deskSkin=boardSkin;shader.uniforms.deskBlend=skinMix;
-    shader.vertexShader='attribute vec3 skinCoords; varying vec3 deskUV;\n'+shader.vertexShader
-      .replace('#include <begin_vertex>','#include <begin_vertex>\ndeskUV=skinCoords;deskUV.z*=clamp((position.y-0.156)/0.032,0.0,1.0);');
-    shader.fragmentShader='uniform sampler2D deskSkin; uniform float deskBlend; varying vec3 deskUV;\n'+shader.fragmentShader;
+    shader.uniforms.pads={value:shadePaws};
+    shader.vertexShader='varying vec3 keyPoint; attribute vec3 skinCoords; varying vec3 deskUV;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nkeyPoint=(modelMatrix*vec4(position,1.)).xyz;deskUV=skinCoords;deskUV.z*=clamp((position.y-0.156)/0.032,0.0,1.0);');
+    shader.fragmentShader=`
+      varying vec3 keyPoint;
+      uniform vec3 pads[3];
+      float contactShadow(vec3 point,float radius){
+        vec3 gap=point-keyPoint;
+        float lift=max(0.,gap.y);
+        float d=length(gap.xz*vec2(1.,.91))/(radius+lift*.21);
+        return (1.-smoothstep(.29,1.65,d))*(1.-smoothstep(.017,.31,lift))*smoothstep(-.055,-.013,gap.y);
+      }
+    `+'uniform sampler2D deskSkin; uniform float deskBlend; varying vec3 deskUV;\n'+shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float paper = texture2D(map, vUv).r;
@@ -193,7 +204,9 @@
         }
         float brightness = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         vec3 glyph = brightness < 0.52 ? vec3(1.0) : vec3(0.21, 0.19, 0.18);
-        diffuseColor.rgb = mix(glyph, diffuseColor.rgb, paper);`);
+        diffuseColor.rgb = mix(glyph, diffuseColor.rgb, paper);
+        float shade=max(max(contactShadow(pads[0],.174),contactShadow(pads[1],.174)),contactShadow(pads[2],.105));
+        diffuseColor.rgb*=1.-vec3(.32,.32,.27)*shade;`);
   };
   const caps=new THREE.Mesh(geometry,capsMaterial);board.add(caps);
   const liveColor=new THREE.Color(), sideColors={};
@@ -223,6 +236,7 @@
           ink.save();ink.translate(side*k.w*17,0);ink.beginPath();
           for(let i=0;i<3;i++){
             const x=(i-1)*9;
+            if(Editions.ids.includes(legendDesign)){ink.moveTo(x-4,0);ink.lineTo(x,-6);ink.lineTo(x+4,0);ink.lineTo(x,6);ink.lineTo(x-4,0);}
             if(legendDesign==='radio'){const h=i===1?12:6;ink.moveTo(x,-h);ink.lineTo(x,h);}
             if(legendDesign==='rover'){ink.moveTo(x-4,-8);ink.lineTo(x+3,0);ink.lineTo(x-4,8);}
             if(legendDesign==='vinyl'){ink.moveTo(0,-(5+i*5));ink.arc(0,0,5+i*5,-Math.PI/2,Math.PI/2);}
@@ -241,8 +255,11 @@
   legends();
   const boardPoint = V();
   K.keyboard = {
-    group:board, hitMeshes:[caseMesh,plate],
+    shadePaws,
+    // The far row projects beyond the case on some layouts.
+    group:board, hitMeshes:[caseMesh,plate,caps],
     get width() { return W; },
+    get depth() { return D; },
     get layout() { return layout.id; },
     get count() { return keys.size; },
     rhythmKey(side,index=0) { return rhythmKeys[side][index]; },
@@ -272,7 +289,7 @@
       if(legendDesign!==design){legendDesign=design;legends();}
       const sticker=name==='cream' && (!skins.board || skins.board.kind==='classic');
       const plainMouse=(!skins.mouse || skins.mouse.kind==='classic');
-      const stamp=(name==='custom' ? JSON.stringify(customDesk) : name)+'|'+sticker+'|'+plainMouse+'|'+(skins.mouse?.kind||'classic');
+      const stamp=(name==='custom' ? JSON.stringify(customDesk) : name)+'|'+drinkId+'|'+sticker+'|'+plainMouse+'|'+(skins.mouse?.kind||'classic');
       if (stamp === currentDesk) return;
       currentDesk = stamp;
       const th = desk ? deskBoard(desk) : THEMES[name];
@@ -325,7 +342,7 @@
       return board.localToWorld(out.set(key.x,H + CAP_H + .01 - key.depth,key.z));
     },
     update(dt) {
-      const inkpaw = K.cat.art.id === 'inkpaw';
+      const inkpaw = K.cat.art.fullFigure;
       for (const key of keys.values()) {
         const held = Number(key.down), travel = held ? .032 : key.weight * .024;
         // Let the colour show as the paw lifts, without delaying key travel.
@@ -404,6 +421,9 @@
   const MOUSE_HOME = V(-1.32,.02,.52), mouseProfile = V(1,1,1);
   const MW = .145, MH = .10, ML = .21;
   mouse.name = 'InkPaw mouse';
+  // Every design is a self-contained wireless body. All printed details
+  // travel with the shell and the grip target through a theme switch.
+  shape.name = 'Wireless mouse shell';
   mouse.add(shape); K.scene.add(mouse);
   shape.rotation.y = -.15;
   mouse.position.copy(MOUSE_HOME);
@@ -415,12 +435,10 @@
     return MH * crown(v) * Math.sqrt(Math.max(0,1 - (x / span) ** 2));
   }
   function mouseSurface(xSteps,zSteps,point) {
-    const coords = [], indices = [], uvs = [], shades = [];
+    const coords = [], indices = [], uvs = [];
     for (let z = 0; z <= zSteps; z++) for (let x = 0; x <= xSteps; x++) {
       const [px, py, pz] = point(x / xSteps, z / zSteps);
       coords.push(px,py,pz); uvs.push(.5+px/2,.5-pz/2);
-      const light = .78 + .22 * Math.min(py,1);
-      shades.push(light,light,light*.982);
       if (x < xSteps && z < zSteps) {
         const a = coords.length/3 - 1, b = a+xSteps+1;
         indices.push(a,a+1,b, a+1,b+1,b);
@@ -429,7 +447,6 @@
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
     geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
-    geometry.setAttribute('color',new THREE.Float32BufferAttribute(shades,3));
     geometry.setIndex(indices); geometry.computeVertexNormals();
     return geometry;
   }
@@ -437,7 +454,7 @@
     const z = 1.998*length-.999, angle = arc*Math.PI;
     return [breadth(z)*Math.cos(angle),crown(z)*Math.sin(angle),z];
   });
-  const bodyMat = new THREE.MeshBasicMaterial({vertexColors:true});
+  const bodyMat = new THREE.MeshBasicMaterial();
   const dome = new THREE.Mesh(shellGeometry,bodyMat);
   dome.scale.set(MW,MH,ML); shape.add(dome);
   const outline = (color,order) => {
@@ -480,23 +497,7 @@
   const rippleMat = new THREE.MeshBasicMaterial({transparent:true,depthWrite:false});
   const ripple = new THREE.Mesh(new THREE.RingGeometry(.91,1,36).rotateX(-Math.PI/2),rippleMat);
   ripple.name = 'Mouse contact'; ripple.position.y = .004; ripple.visible = false; mouse.add(ripple);
-  const cable = new K.TaperTube(30,5,K.flat('#384944'),1);
-  K.scene.add(cable.mesh);
-  const lead = new THREE.CubicBezierCurve3(V(),V(),V(),V(-1.60,.021,1.69));
-  const attachment = V(), lastAttachment = V(Infinity,Infinity,Infinity);
-  function drawCable() {
-    if (!cable.mesh.visible) return;
-    shape.updateWorldMatrix(true,false);
-    shape.localToWorld(attachment.set(0,.026,ML*.98));
-    if (lastAttachment.distanceToSquared(attachment) < .000001) return;
-    lastAttachment.copy(attachment);
-    lead.v0.copy(attachment);
-    lead.v1.copy(attachment).add(V(-.024,-.010,.32));
-    lead.v2.set(lead.v3.x+.24,.016,lead.v3.z-.13);
-    cable.update((u,p) => lead.getPoint(u,p),u => .010 + .0015 * (1-u));
-  }
   const mouseCue = K.createMouseCue(mouse);
-  const bodyFlat = new THREE.Color(), bodyWhite = new THREE.Color();
   let scrollAction, scrollTime = 0, wheelPhase = 0, wheelDirection = 1;
   function showMouseState(prop) {
     const click = prop.leftDown && prop.rightDown ? 'both' : prop.middleDown ? 'middle' :
@@ -512,7 +513,7 @@
   const mouseInset = () => K.cat?.art?.mesh?.name==='InkPawFullFigure' ? .065 : 0;
   K.mouseProp = {
     group:mouse, home:MOUSE_HOME, hitMeshes:[dome], target:V(), offset:V(),
-    pressed:0, rippleAge:1, wheelGlow:0, leftDown:false, rightDown:false, middleDown:false, cable:true, flat:true,
+    pressed:0, rippleAge:1, wheelGlow:0, leftDown:false, rightDown:false, middleDown:false,
     slide(dx,dz) {
       this.target.x = THREE.MathUtils.clamp(dx + this.target.x,-.16,.28);
       this.target.z = THREE.MathUtils.clamp(dz + this.target.z,-.24,.24);
@@ -552,7 +553,7 @@
       ripple.scale.setScalar(.19 + .24 * Math.sqrt(this.rippleAge));
       rippleMat.opacity = .82 * (1-this.rippleAge);
       scrollTime = Math.max(0,scrollTime-dt);
-      showMouseState(this); drawCable();
+      showMouseState(this);
     },
     button(down,index) {
       const field = buttonFields[index];
@@ -581,20 +582,12 @@
     setVisible(on) {
       if (!on && mouse.visible) this.clearFeedback();
       mouse.visible = on;
-      cable.mesh.visible = this.cable && on;
-    },
-    setCable(on) { this.cable = on; cable.mesh.visible = mouse.visible && on; },
-    setStyle(style) {
-      this.flat = style !== '3d';
-      bodyMat.vertexColors = !this.flat;
-      bodyMat.needsUpdate = true;
-      paintMouseShell();
     },
     top(out) {
       const solid=K.cat?.art?.mesh?.name==='InkPawFullFigure';
       // Aim the palm at the crown. Offset the toe anchor toward the
       // buttons and compensate for the shell's yaw in the front view.
-      const x=solid?.013:0, z=solid?.056:-.063;
+      const x=solid?.014:0, z=solid?.047:-.063;
       shape.updateWorldMatrix(true,false);
       return shape.localToWorld(out.set(x,onTop(x,z)+(solid?.004:.045),z));
     },
@@ -619,7 +612,7 @@
   }
   // The foot, flared wall, rolled lip and inner wall are separate glazed surfaces.
   const classicBody = pottery([[.068,.010],[.091,.014],[.116,.036],[.137,.084],[.148,.163],
-    [.154,.230],[.150,.243],[.138,.237],[.135,.201]],glaze.body,'classicDrinkBody');
+    [.154,.230],[.150,.243],[.138,.237],[.135,.201],[.130,.117],[.109,.049],[.092,.03],[.001,.03]],glaze.body,'classicDrinkBody');
   pottery([[.064,0],[.090,.001],[.094,.008],[.092,.017],[.078,.020]],footInk,'foot ring');
   pottery([[.148,.235],[.156,.237],[.158,.244],[.154,.249],[.143,.249],[.138,.244],[.138,.237]],porcelain,'glazed rim');
   const handlePath = new THREE.CatmullRomCurve3([
@@ -632,7 +625,10 @@
   coffee.position.y = cupHeight-.009;
   const foam = new THREE.Mesh(new THREE.RingGeometry(.063,.068,32,1,.33,4.85).rotateX(-Math.PI/2),glaze.crema);
   foam.scale.z = .74; foam.position.set(-.018,cupHeight-.008,.013);
-  classicCup.add(coffee,foam);
+  const tea = new THREE.Group();
+  tea.name='Water';tea.position.y=cupHeight;
+  coffee.position.y-=cupHeight;foam.position.y-=cupHeight;
+  tea.add(coffee,foam);classicCup.add(tea);
   const emblem = new THREE.Shape();
   emblem.moveTo(-.037,-.021); emblem.quadraticCurveTo(-.055,.018,-.027,.032);
   emblem.quadraticCurveTo(-.005,.050,.021,.044); emblem.quadraticCurveTo(.030,.012,.002,-.005);
@@ -648,28 +644,106 @@
     tube.mesh.name = 'teaVapour'; edge.mesh.name = 'teaVapourEdge';
     steam.push({tube,edge,offset,phase}); cup.add(edge.mesh,tube.mesh);
   }
+  // Move the actual desk object under a rim pivot. Its materials, badge,
+  // handle and scale survive the entire trip. A coaster stays on the desk.
+  let carried=null,pendingStyle;
+  function refill(){
+    const liquid=drinkModel?drinkModel.liquid:tea;
+    if(!liquid||carried)return;
+    liquid.position.y=cup.userData.top;
+    liquid.scale.set(1,1,1);
+  }
+  function pickUp(){
+    if(carried||!cup.visible||!K.cup.opacity)return null;
+    const at=cup.position.clone(),depth=cup.userData.top,radius=K.cup.radius;
+    const saucer=drinkModel?.saucer,straw=drinkModel?.straw;
+    const liquid=drinkModel?drinkModel.liquid:tea;
+    const dish=new THREE.Group(),lip=new THREE.Group();
+    dish.name='mealProp';dish.userData.kind='water';
+    dish.position.copy(at);dish.position.y+=depth;
+    lip.name='Rim';dish.add(lip);
+    const lid=drinkId==='rover';
+    const edge=lid?.071:radius*.97;
+    const taper=drinkModel?.23/depth:.51;
+    // Keep the level of the last sip between trips. Smaller sips near
+    // the bottom keep the far rim clear of the face on repeated drinks.
+    const start=liquid?depth-liquid.position.y:0;
+    const available=Math.min(.40*depth,.69*edge)-start;
+    let consumed=start;
+    lip.position.set(0,lid?.004:0,-edge);
+    const swivel=straw?Math.atan2(straw[0],-straw[2]):0;
+    if(straw)lip.position.set(0,straw[1]-depth,-Math.hypot(straw[0],straw[2]));
+    if(saucer){
+      K.scene.add(saucer);
+      saucer.position.copy(at);
+    }
+    dish.add(cup);
+    cup.position.set(0,-depth,0);
+    cup.rotation.set(0,0,0);
+    K.cup.setOpacity(1);
+    const serving=carried={dish,lip,depth,at,radius:lid?.126:radius,extra:Math.max(0,CUP_HOME.x-at.x),
+      pour(raise,contact,progress,time){
+        consumed=start+.80*available*progress;
+        const drop=consumed+(straw?0:Math.min(.027,.36*available)*(1-progress)*raise);
+        const slope=straw?0:(lid?.56:(drop+.004)/edge)*contact;
+        dish.rotation.x=-Math.atan(slope);
+        cup.rotation.y=swivel*K.smooth(.08,.84,raise);
+        if(liquid){
+          // Scale the free surface to the taper, sliding it toward the
+          // drinking edge where the cross section of the cup is wider.
+          const scale=1-drop*taper,shift=-taper*radius*radius*slope;
+          liquid.matrixAutoUpdate=false;
+          liquid.matrix.set(scale,0,0,0, 0,1,-scale*slope,depth-drop-shift*slope,
+            0,0,scale,shift, 0,0,0,1);
+          liquid.matrixWorldNeedsUpdate=true;
+        }
+        K.cup.update(time,1-K.smooth(.04,.76,raise));
+      },
+      dispose(){
+        if(carried!==serving)return;
+        K.scene.add(cup);cup.position.copy(at);cup.rotation.set(0,0,0);
+        if(saucer){drinkModel.group.add(saucer);saucer.position.set(0,0,0);}
+        if(liquid){
+          liquid.position.y=depth-consumed;
+          liquid.scale.set(1-consumed*taper,1,1-consumed*taper);
+          liquid.matrixAutoUpdate=true;liquid.updateMatrix();
+        }
+        carried=null;
+        if(pendingStyle!==undefined){
+          K.cup.setStyle(pendingStyle);
+          pendingStyle=undefined;
+          if(selectedTheme==='custom')K.cup.hitMeshes[0].setGlaze?.(glaze.body.color);
+        }
+      }
+    };
+    return serving;
+  }
   K.cup = {
+    pickUp,refill,get carried(){return !!carried;},
     group:cup, home:CUP_HOME, radius:cupRadius, hitMeshes:[classicBody], opacity:1,
     get model() { return drinkModel?.group || classicCup; },
     setOpacity(value) {
+      if(cup.visible && value<=.01)refill();
       cup.visible = value > .01;
       if (value === this.opacity) return;
       this.opacity = value;
-      const materials = drinkModel ? [this.hitMeshes[0].material] : cupMaterials;
+      const materials = drinkModel ? drinkModel.materials : cupMaterials;
       for (const material of materials) material.opacity = value;
     },
     setStyle(style) {
       const next = Object.hasOwn(DeskObjects.cups,style) ? style : 'classic';
+      if (carried){pendingStyle=next;return;}
       if (next === drinkId) return;
       DeskConcepts.dispose(drinkModel?.group);
       drinkId = next; drinkModel = DeskObjects.drink(next);
       classicCup.visible = !drinkModel;
       if (drinkModel) cup.add(drinkModel.group);
       this.hitMeshes[0] = drinkModel?.group.children[0] || classicBody;
-      this.hitMeshes[0].material.opacity = this.opacity;
+      if(drinkModel)for(const m of drinkModel.materials)m.opacity=this.opacity;
       if (!drinkModel) cupMaterials.forEach(m => { m.opacity = this.opacity; });
       cup.userData.top = drinkModel?.top ?? cupHeight;
       this.radius = drinkModel?.radius ?? cupRadius;
+      refill();
       for (const {tube,edge} of steam) tube.mesh.visible = edge.mesh.visible = false;
     },
     update(t, calm = 1) {
@@ -779,21 +853,25 @@
     }
   };
 
-  function paintMouseShell(){
-    if(Object.hasOwn(DeskConcepts.designs,skins.mouse?.kind))bodyMat.color.set(0xffffff);
-    else bodyMat.color.copy(K.mouseProp.flat?bodyFlat:bodyWhite);
+  function paintMouseShell(desk){
+    const paired=Object.hasOwn(DeskConcepts.designs,skins.mouse?.kind);
+    if(paired){
+      // Preserve the sculpted accessory but let the palette own the shell.
+      const map=selectedTheme==='custom'?null:mouseTexture;
+      if(bodyMat.map!==map){bodyMat.map=map;bodyMat.needsUpdate=true;}
+    }
+    bodyMat.color.set(paired && selectedTheme!=='custom' ? 0xffffff : desk?.mouse || DESK_DEFAULTS.mouse);
   }
   function applyDeskProps(desk, motif, plainMouse) {
     for(const [outline,grow] of [[mousePaper,plainMouse ? .047 : .03],[mouseInk,plainMouse ? .022 : .013]]) {
       outline.scale.set(MW+grow,MH+grow,ML+grow);outline.position.y=-grow*.3;
     }
-    bodyFlat.set(desk?.mouse || DESK_DEFAULTS.mouse);
-    bodyWhite.copy(bodyFlat);
-    paintMouseShell();
+    paintMouseShell(desk);
     if (desk) wheelBase.set(desk.accent);
     else wheelBase.set(plainMouse?'#4088d7':'#b78b4f');
     wheel.material.color.copy(wheelBase);
     const glaze = cup.userData.glaze;
+    K.cup.hitMeshes[0].setGlaze?.(selectedTheme==='custom'?desk.cup:undefined);
     glaze.body.color.set(desk?.cup || '#80a898');
     glaze.coffee.color.set(desk?.drink || '#6f4a30');
     glaze.crema.color.set(desk?.foam || '#a77a52');
@@ -878,6 +956,7 @@
       const scales={radio:[1.04,.99,.99],rover:[.98,1.06,1.08],vinyl:[1.11,.88,.97],classic:[1,1,1],pebble:[1.10,.77,.94],racer:[.93,.95,1.15],trackball:[1.12,1.04,.98],custom:[1,1,1]};
       mouseProfile.fromArray(scales[mouseKind]||scales.classic);
       ball.visible=bezel.visible=mouseKind==='trackball';fin.visible=mouseKind==='racer';
+      if(mouseKind==='classic' && bodyMat.map===mouseTexture)mouseTexture.dispose();
       bodyMat.map=mouseKind==='classic'?null:mouseTexture;bodyMat.needsUpdate=true;
     }
     K.keyboard.setTheme(selectedTheme);

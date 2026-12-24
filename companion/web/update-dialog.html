@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'">
+  <title>软件更新</title>
+  <link rel="stylesheet" href="update-dialog.css">
+</head>
+<body hidden>
+  <main translate="no">
+    <header>
+      <img src="update-icon.png" width="56" height="56" alt="">
+      <div role="status"><h1 id="title"></h1><p id="summary"></p></div>
+    </header>
+    <section id="release" aria-labelledby="notes-label">
+      <div class="bar"><h2 id="notes-label"></h2><span id="version"></span></div>
+      <div id="notes" tabindex="0"></div>
+    </section>
+    <div id="transfer" hidden>
+      <div class="bar"><span id="amount"></span><strong id="percent"></strong></div>
+      <progress max="100" aria-labelledby="amount"></progress>
+    </div>
+    <footer>
+      <label><input type="checkbox" id="auto"><span id="auto-text"></span></label>
+      <div id="actions">
+        <button id="skip"></button>
+        <button id="later"></button>
+        <button id="primary"></button>
+      </div>
+    </footer>
+  </main>
+  <script src="locales/catalog.js"></script>
+  <script src="locales/ui.js"></script>
+  <script src="update-dialog.js"></script>
+</body>
+</html>

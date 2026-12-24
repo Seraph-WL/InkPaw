@@ -61,9 +61,31 @@ const {chromium} = require('./chromium-file-scene.cjs');
           peakRotation[index]=Math.max(peakRotation[index],angle*180/Math.PI);
         });
       }
-      return {peakStep,peakRotation,rearFrames};
+      // A small mouse move during side sleep waits for the planted pads
+      // to release. Check both 30 Hz sampling phases of the same reach,
+      // including the return after the short mouse hold expires.
+      reset();
+      cat.options({sleepAfter:.15});
+      cat.step(22);
+      const rolled=K.cat.art.rolling;
+      cat.options({sleepAfter:120});
+      cat.mouseMove(40,14);
+      const frames=[],toe=node('ToeContact.R');
+      let wakeStep=0,held=0;
+      for(let i=0;i<96;i++){
+        cat.step(1/60);
+        const pair=elbows.map(bone=>bone.getWorldPosition(K.V()));
+        if(i>=2)pair.forEach((elbow,j)=>{
+          wakeStep=Math.max(wakeStep,elbow.distanceTo(frames[i-2][j]));
+        });
+        if(toe.getWorldPosition(K.V()).distanceTo(K.mouseProp.top(K.V()))<.01)held++;
+        frames.push(pair);
+      }
+      return {peakStep,peakRotation,rearFrames,rolled,wakeStep,held};
     });
     console.log(JSON.stringify(metrics));
+    assert(metrics.rolled>.95 && metrics.held>5,'Expected a full side nap followed by a mouse grip');
+    assert(metrics.wakeStep<.22,'Elbow jumped on the way from side sleep to the mouse or back');
     assert(metrics.rearFrames>20,'Missing rear-facing hold');
     assert(metrics.peakStep[0]<.24 && metrics.peakStep[1]<.11,'Elbow jumped during mouse pickup');
     assert(metrics.peakRotation.every(a=>a<90),'Leg flipped relative to the pelvis during the turn');

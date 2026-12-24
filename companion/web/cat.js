@@ -1,36 +1,9 @@
-// Articulated fallback model and attachment rig for the painted desktop pets.
+// Shared performance controls for the Blender figures.
 'use strict';
 (() => {
   const {V,mix,smooth} = K;
-  const fur = {};
-  for (const part of ['head','body','tail']) fur[part]=K.furMaterial(part.toUpperCase());
-  fur.ears = [-1,1].map(side=>K.furMaterial('EAR',side));
-  fur.arms = [-1,1].map(side=>K.furMaterial('ARM',side));
-  const border = color => Object.assign(K.back(color),{depthWrite:false});
-  const rimMat = border('#f6f3e8'), armRimMat = K.withArmRootPush(border('#8a8984'));
-  const bodyOutline = border('#443c36');
-  // One extra shared pass around the dark back and tail. Its extrusion is in camera space,
-  // so a tiny tail cap gets the same clean paper edge as the much larger haunch.
-  const stickerShells = [], paperEdge = K.back('#fffaf0');
-  paperEdge.depthWrite = false;
-  paperEdge.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
-      vec2 outward=(normalMatrix*normal).xy;
-      vec4 cutPosition=mvPosition;
-      cutPosition.xy+=outward/max(length(outward),.001)*.016;
-      gl_Position=projectionMatrix*cutPosition;
-      #include <logdepthbuf_vertex>`);
-  };
-  function addPaperEdge(rim) {
-    const paper=new THREE.Mesh(rim.geometry,paperEdge);
-    paper.frustumCulled=false;paper.renderOrder=-40;
-    rim.add(paper);stickerShells.push(paper);
-  }
-  const pawMat = K.furMaterial('PAW'), pawRimMat = border('#8f8f8a');
-  const overlay = color => new THREE.MeshBasicMaterial({depthTest:false,color});
-  const [eyeMats,shineMat,lidMat,pupilMat] = [[overlay('#dcb64a'),overlay('#dcb64a')],overlay('#ffffff'),overlay('#dcb64a'),overlay('#141414')];
-  const whiskerMat = overlay('#dedcd4'), noseMat = overlay('#2a2a2a'), mouthMat = overlay('#2a2a2a');
-  const blushMat = Object.assign(overlay('#f08a8a'),{transparent:true,opacity:0});
+  const eyeMats=[new THREE.Color(),new THREE.Color()];
+  const blushMat={opacity:0};
   const body = new THREE.Group(), HOME = V(.02,0,.05);
   body.name = 'InkPaw body'; body.position.copy(HOME); K.scene.add(body);
   const BODY_H = 1.32;
@@ -40,17 +13,6 @@
     const neck = Math.sqrt(Math.max(0,1 - shoulder ** 2));
     return .632 * (1 - .43*t*t) * neck * Math.sqrt(1-Math.exp(-Math.max(0,y)/.022));
   }
-  // Spin an analytic shoulder and haunch profile. Equal angular samples give the
-  // pigment shader the same reference coordinates after a pose or coat change.
-  const sections = Array.from({length:41},(_,i) => {
-    const y = BODY_H * (.5-.5*Math.cos(Math.PI*i/40));
-    return new THREE.Vector2(radiusAt(y),y);
-  });
-  const bodyGeo = new THREE.LatheGeometry(sections,56);
-  bodyGeo.setAttribute('rest',bodyGeo.attributes.position.clone());
-  const rimGeo = bodyGeo.clone(), bodyMesh = new THREE.Mesh(bodyGeo,fur.body), bodyRim = new THREE.Mesh(rimGeo,bodyOutline);
-  bodyMesh.userData.size = V(1,1,.82); bodyRim.userData.size = V(1.063,1.028,.875);
-  bodyRim.renderOrder = -1; body.add(bodyRim,bodyMesh); addPaperEdge(bodyRim);
   const bend = {x:0,z:0,squash:0};
   const lying = {amount:0,path:null,side:[V(0,0,1),V(0,0,1)],kS:[1,1],kF:[1,1],lead:.5,tail:null,hind:null,floor:null};
   const Y_UP = V(0,1,0);
@@ -108,66 +70,8 @@
     body.updateWorldMatrix(true,false);
     return body.localToWorld(place(local.x,local.y,local.z,out));
   }
-  const restPos = [bodyGeo,rimGeo].map(g => g.attributes.position.array.slice());
-
-  // Widen the chest and haunches in rest space once per silhouette. The same offsets are
-  // applied to the fill and rim, then the original spine poses them and settles them on the desk.
-  const chestRest = bodyGeo.attributes.rest.array;
-  let lastChest = '';
-  function shapeChest(c, long, artId, brush) {
-    const kind = c.inkPaw ? 'ink' : c.species === 'dog' ? 'dog' : long ? 'long' : '';
-    const key=kind+'/'+(brush?artId:'');
-    if(key===lastChest)return;
-    lastChest=key;
-    const fullness = kind === 'ink' ? 1 : kind === 'long' ? .78 : kind === 'dog' ? .45 : 0;
-    for (let i = 0; i < chestRest.length; i += 3) {
-      const x = chestRest[i], y = chestRest[i+1], z = chestRest[i+2];
-      const angle = Math.atan2(x,z), front = Math.max(0,Math.cos(angle));
-      const neck = smooth(.46,.88,y) * (1-smooth(.98,1.17,y));
-      const haunch = smooth(.02,.23,y) * (1-smooth(.66,.98,y));
-      let fringeDrop=0;
-      let width = 1 + fullness*((kind === 'ink' ? .15 : .095)*haunch + (kind === 'ink' ? .22 : .15)*neck);
-      let depth = 1 + fullness*front*(.10*haunch + .19*neck);
-      if(brush){
-        width+=brush.chestWidth*neck+brush.hip*haunch;
-        depth+=(brush.chestWidth*.62*neck+brush.hip*.30*haunch)*front;
-        if(brush.locks){
-          const level=y+.075*front+.018*Math.cos(6*angle);
-          // Four staggered planes of long guard hairs overlap both sides of the ruff.
-          const locks=[.645,.773,.902,1.025].reduce((sum,h)=>sum+smooth(h-.070,h,level)*(1-smooth(h,h+.024,level)),0);
-          width+=brush.locks*locks*(.26+.46*Math.abs(Math.sin(angle)));
-          fringeDrop=brush.locks*locks*.30;
-          depth+=brush.locks*.34*locks*front;
-        }
-      }
-      for (const rest of restPos) {
-        rest[i] = x*width; rest[i+1] = y-fringeDrop; rest[i+2] = z*depth;
-      }
-    }
-  }
-  const vertex = V();
-  function bendBody() {
-    buildSpine();
-    if (fullFigure) return;
-    for (const [n,mesh] of [bodyMesh,bodyRim].entries()) {
-      const shape = mesh.userData.size, buffer = mesh.geometry.attributes.position, rest = restPos[n];
-      for (let i=0;i<buffer.count;i++) {
-        const p = i*3, x = rest[p]*shape.x*proportions.girth, z = rest[p+2]*shape.z;
-        const y = rest[p+1]*shape.y;
-        place(x,y,z,vertex);
-        if (lying.floor && poseFrame.w > 0) {
-          const height = lying.floor(vertex.x+body.position.x, vertex.z+body.position.z)-body.position.y-n*.010;
-          const contact = Math.max(0,height - vertex.y) * poseFrame.w;
-          vertex.y += contact;
-          vertex.x += Math.sign(vertex.x - poseFrame.p.x)*contact*.22;
-        }
-        buffer.setXYZ(i,vertex.x,vertex.y,vertex.z);
-      }
-      buffer.needsUpdate = true;
-      if (lying.amount > .001) mesh.geometry.computeVertexNormals();
-      mesh.geometry.computeBoundingSphere();
-    }
-  }
+  // These frames are motion targets. All visible anatomy belongs to the GLB.
+  function bendBody(){buildSpine();}
   const collarFrame = frame();
   function placeCollar() {
     if (!collar.visible) return;
@@ -179,62 +83,6 @@
     collar.rotateZ(-.15*bend.x*(1-f.w)); collar.rotateX(.15*bend.z*(1-f.w));
     collar.scale.set(width*f.ks,1,width*f.kf);
     bell.rotation.z = .15*bend.x*(1-f.w);
-  }
-
-  const pawShape = new THREE.SphereGeometry(1,28,18);
-  const pawPoints = pawShape.attributes.position;
-  for (let i=0;i<pawPoints.count;i++) {
-    const x=pawPoints.getX(i), y=pawPoints.getY(i), z=pawPoints.getZ(i);
-    pawPoints.setXYZ(i,x*(1+.12*z),y<0 ? -.48*Math.sqrt(-y) : y,z+.055*(1-x*x)*(1-y*y));
-  }
-  pawShape.computeVertexNormals();
-  function makePaw(parent,order) {
-    const paw = new THREE.Mesh(pawShape,pawMat), rim = new THREE.Mesh(pawShape,pawRimMat);
-    paw.renderOrder = order+2; rim.renderOrder = order-2; parent.add(paw,rim);
-    return {paw,rim};
-  }
-  const hind = [-1,1].map(side => {
-    const {paw,rim} = makePaw(body,0);
-    paw.position.set(.435*side,.061,.397);
-    paw.userData = {rim,home:paw.position.clone()};
-    return paw;
-  });
-  const hindLegs = hind.map((_,i) => {
-    const leg = K.limb(body,{segments:18,radial:12,fill:fur.arms[i],outline:armRimMat,order:0,edge:.014});
-    K.mapFurTube(leg,12);
-    leg.all = [...leg.meshes,...leg.rims];
-    leg.all.forEach(mesh => { mesh.visible=false; });
-    leg.path = new THREE.QuadraticBezierCurve3(V(),V(),V());
-    return leg;
-  });
-  const toeFrame = new THREE.Matrix4(), toeSide = V(), toeUp = V(), toeAxis = V(), pawAngle = new THREE.Quaternion();
-  function pawBasis(direction,out,up=Y_UP) {
-    toeAxis.copy(direction).normalize();
-    toeSide.crossVectors(up,toeAxis);
-    if (toeSide.lengthSq()<1e-5) toeSide.set(1,0,0);
-    toeSide.normalize(); toeUp.crossVectors(toeAxis,toeSide).normalize();
-    return out.setFromRotationMatrix(toeFrame.makeBasis(toeSide,toeUp,toeAxis));
-  }
-  function copyPawRim(paw,rim,grow) {
-    rim.position.copy(paw.position); rim.quaternion.copy(paw.quaternion); rim.scale.copy(paw.scale).addScalar(grow);
-  }
-  function kickHind(offsets) {
-    const blend = lieAt(.15);
-    for (const [i,paw] of hind.entries()) {
-      const side = i*2-1, leg = hindLegs[i], pose = lying.hind?.[i], home = paw.userData.home;
-      place(home.x,home.y,home.z,paw.position);
-      if (pose) paw.position.lerp(pose.paw,blend);
-      paw.position.add(offsets[i]); paw.scale.set(.17,.10,.15);
-      paw.rotation.set(0,side*.25,0);
-      if (pose?.toes) paw.quaternion.slerp(pawBasis(pose.toes,pawAngle,pose.top||Y_UP),blend);
-      copyPawRim(paw,paw.userData.rim,.016);
-      const visible = !!pose && blend>.14 && !speciesParts.whale;
-      for (const mesh of leg.all) mesh.visible = visible;
-      if (!visible || fullFigure) continue;
-      place(side*.29,.33,.08,leg.path.v0);
-      leg.path.v1.copy(pose.knee); leg.path.v2.copy(paw.position); leg.path.v2.y+=.034;
-      leg.update((t,p)=>leg.path.getPoint(t,p),t=>.145-.051*t);
-    }
   }
 
   const headPivot = new THREE.Group(), neckAnchor = V(0,1.20,.06);
@@ -258,10 +106,36 @@
   bell.add(orb,bellLoop,seam); bell.position.set(0,-.074,collarR*.84+.016);
   collar.add(band,bell);
   const collarParts=[band,bell];
-  const {head,headMesh,headRim,chinMat,chinLine,face,ears,eyes,whiskers,placeEar,turnEar,setLid,setLick,setYawn} =
-    K.buildSculptedHead({headPivot,fur,rimMat,overlay,eyeMats,shineMat,lidMat,pupilMat,whiskerMat,noseMat,
-      mouthMat,blushMat,getSpeciesParts:()=>speciesParts});
-  const outfit={kind:null}, hats={};
+  // Pose targets carry no cat geometry. The visible eyes, whiskers, jaw
+  // and ears are part of the selected model and follow these controls.
+  const head = new THREE.Group();
+  head.position.set(0,.42,.04);
+  headPivot.add(head);
+  function turnEar(ear, outward, backward) {
+    ear.group.rotation.set(backward, 0, outward);
+  }
+
+  function placeEar(ear, amount) {
+    const width = Math.max(.65, amount);
+    // Longer pinnae splay away from the crown; a compact ear stays upright.
+    ear.tilt = .20 + (width - 1) * .53;
+    ear.group.position.set(ear.s * (.264 + (ear.spread || 0)), .209 + (ear.rise || 0), -.057);
+    ear.group.scale.set(width, .98 + .66 * (width - 1), .94);
+    turnEar(ear, -ear.s * ear.tilt, -.12);
+  }
+
+  const ears = [-1,1].map(s=>{
+    const group=new THREE.Group();
+    head.add(group);
+    const ear={s,group};placeEar(ear,1);return ear;
+  });
+  const eyes=[-1,1].map(s=>{
+    const group=new THREE.Object3D();
+    group.position.set(s*.235,.04,.43);
+    head.add(group);
+    return {s,group,iris:{scale:V(.155,.14,1)},pupil:{position:V(),scale:V(.049,.11,1)}};
+  });
+  const outfit={kind:null,slots:{},lift:0,fit:0,peeking:false}, hats={};
   {
     function hat(x,y,tilt,build) {
       const g=new THREE.Group();
@@ -292,16 +166,24 @@
       hatBand.position.y=.07;hatBand.renderOrder=18;
       return [hatBrim,crown,hatBand];
     });
-    hats.xmas=hat(.008,.337,-.12,()=>{
-      const knitted = oval('#a85159',-.012,.17,0,.292,.218,.256);
-      const cuff = piece(new THREE.CylinderGeometry(.282,.25,.095,36), '#d79180',0,.067,0);
-      const berry = oval('#993e4b',-.144,.366,.018,.074,.072,.068);
-      const berryLeaf = oval('#6b8a69',-.086,.394,.015,.033,.071,.025);
+    hats.xmas=hat(.008,.356,-.075,()=>{
+      // End the knit inside the folded brim. A full ellipsoid would peek
+      // out beneath it when the wearer looks up or turns to the side.
+      const knitted = piece(new THREE.SphereGeometry(1,32,16,0,2*Math.PI,0,1.78),'#a85159',0,.151,0);
+      knitted.scale.set(.27,.224,.25);
+      const profile = [[.22,.006],[.262,.006],[.279,.015],[.286,.036],
+        [.286,.098],[.279,.12],[.261,.129],[.228,.129]];
+      const cuff = piece(new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),40),'#d79180',0,0,0);
+      cuff.material.side=THREE.DoubleSide;
+      const berry = oval('#993e4b',-.126,.363,.031,.074,.072,.068);
+      const berryLeaf = oval('#70935f',-.061,.394,.042,.037,.078,.027);
       berryLeaf.rotation.z = -.91;
       const stitches = [];
-      for (let i=0; i<18; i++) {
-        const angle=i*Math.PI/9;
-        stitches.push(oval('#f4cbb3',.272*Math.cos(angle),.074,.271*Math.sin(angle),.009,.026,.009));
+      for (let i=0; i<20; i++) {
+        const angle=i*Math.PI/10;
+        const stitch=oval('#ffe0b9',.286*Math.cos(angle),.067,.286*Math.sin(angle),.009,.028,.009);
+        stitch.rotation.set(0,-angle,-.19,'YXZ');
+        stitches.push(stitch);
       }
       return [knitted,cuff,berry,berryLeaf,...stitches];
     });
@@ -377,19 +259,26 @@
       const pearlMoon = oval('#ffedbd', .095, .125, .065, .038, .038, .038);
       return [band, planet, orbit, pearlMoon];
     });
+    for(const id of Editions.ids){
+      if(id==='postal')continue; // The letter is a brooch mounted on the chest.
+      hats[id]=hat(-.257,.395,-.09,()=>[EditionArt.charm(id)]);
+      hats[id].userData.clip=true;
+    }
     hats.sakura=hat(-.27,.38,-.15,()=>{
       const flowers=[];
       const cluster=(cx,cy,r)=>{
         for(let n=0;n<5;n++){
           const angle=n*2*Math.PI/5;
-          const petal=oval('#f3a6b7',cx+r*.62*Math.cos(angle),cy+r*.62*Math.sin(angle),.028,r*.58,r*.35,r*.2);
+          const petal=oval('#f3a6b7',cx+r*.62*Math.cos(angle),cy+r*.62*Math.sin(angle),.068,r*.58,r*.35,r*.2);
           petal.rotation.z=angle;flowers.push(petal);
         }
-        flowers.push(oval('#f0c768',cx,cy,.05,r*.29,r*.29,r*.2));
+        flowers.push(oval('#f0c768',cx,cy,.090,r*.29,r*.29,r*.2));
       };
       cluster(0,.015,.105);cluster(.129,-.025,.072);
-      const leaf=oval('#659176',-.093,.07,0,.036,.08,.02);leaf.rotation.z=.85;
-      return [leaf,...flowers];
+      const leaf=oval('#659176',-.093,.07,.038,.036,.08,.02);leaf.rotation.z=.85;
+      const pin=oval('#bc8a46',.042,0,.018,.104,.022,.046);
+      pin.rotation.z=-.28;
+      return [pin,leaf,...flowers];
     });
   }
   const scarf = new THREE.Group(), wool = K.towardEye(K.flat('#b34545'),.075);
@@ -399,6 +288,7 @@
   const scarfTail = new THREE.Mesh(new THREE.PlaneGeometry(.106,.32,3,8),wool);
   wool.side=THREE.DoubleSide;
   scarfTail.position.set(.175,-.135,.84*collarR+.045);
+  scarf.name='Winter scarf';knot.name='Scarf knot';scarfTail.name='Scarf end';
   scarf.add(scarfLoop,knot,scarfTail); scarf.visible=false; collar.add(scarf);
   const clothRest = scarfTail.geometry.attributes.position.array.slice();
   function swingEnd(swing) {
@@ -422,9 +312,11 @@
   const idRule=new THREE.Mesh(new THREE.BoxGeometry(.085,.014,.009),K.flat('#61767b'));idRule.position.set(.039,-.326,.501);
   const cardBorder=new THREE.Mesh(new THREE.BoxGeometry(.267,.202,.022),K.flat('#4b656a'));cardBorder.position.set(0,-.32,.477);
   const clasp=new THREE.Mesh(new THREE.BoxGeometry(.042,.038,.021),K.flat('#ddbb70'));clasp.position.set(0,-.23,.496);
+  badgeCard.name='Office badge';strap.name='Badge strap';
   badgeCard.add(strap,cardBorder,idCard,idStripe,photo,idRule,clasp);
   collar.add(badgeCard);
   const plaid=new THREE.Group();
+  plaid.name='Tartan ruff';
   {
     // A cut-and-sewn ruffle: a close neckline, triangular folds and a
     // scalloped hem. The bow and its tartan lines follow the front fold.
@@ -434,6 +326,14 @@
       const tint=new THREE.Color(tone);for(let i=0;i<3;i++)dyes.push(tint.r,tint.g,tint.b);
     }
     function quad(a,b,c,d,color){triangle(a,b,c,color);triangle(a,c,d,color);}
+    function finishPanel(name){
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(cloth,3));
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(dyes,3));
+      const fabric=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
+      fabric.name=name;plaid.add(fabric);
+      cloth.length=dyes.length=0;
+    }
     const sectors=28;
     function edge(i,t){
       const a=(i/sectors-.5)*Math.PI*1.13,front=Math.max(0,Math.cos(a));
@@ -445,6 +345,7 @@
       quad(edge(i,0),edge(i+1,0),edge(i+1,.88),edge(i,.88),i%2?'#397361':'#28594d');
       quad(edge(i,.88),edge(i+1,.88),edge(i+1,1),edge(i,1),i%2?'#22463e':'#305748');
     }
+    finishPanel('Tartan panel');
     for(const side of [-1,1]){
       const at=(x,y,z)=>[side*x,y,.443+z];
       quad(at(.008,-.030,.014),at(.132,.029,0),at(.142,-.071,.008),at(.019,-.054,.024),'#b44647');
@@ -452,159 +353,16 @@
       quad(at(.021,-.033,.029),at(.134,-.017,.029),at(.135,-.027,.029),at(.021,-.044,.029),'#713c40');
       quad(at(.013,-.047,.015),at(.055,-.055,.012),at(.092,-.133,0),at(.040,-.112,.010),'#934347');
       const pom=new THREE.Mesh(new THREE.SphereGeometry(.033,12,8),K.flat(side<0?'#e9bd54':'#b6d4c5'));
+      pom.name=side<0?'Gold bead':'Jade bead';
       pom.position.set(side*.226,-.158,.343);plaid.add(pom);
     }
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(cloth,3));
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(dyes,3));
-    const fabric=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
-    plaid.add(fabric);
+    finishPanel('Tartan bow');
     const knot=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),K.flat('#ce6560'));
-    knot.position.set(0,-.040,.484);knot.scale.set(.03,.035,.023);plaid.add(knot);
+    knot.name='Tartan knot';knot.position.set(0,-.040,.484);knot.scale.set(.03,.035,.023);plaid.add(knot);
   }
   collar.add(plaid);
-  const tailCurve = new THREE.CatmullRomCurve3(Array.from({length:15},()=>V()),false,'centripetal');
-  const tail = K.limb(K.scene,{fill:fur.tail,outline:bodyOutline,segments:28,radial:14,capStart:false,edge:.029});
-  tail.rims.forEach(addPaperEdge);
-  const temporary = V(), unitWeight = value=>K.clamp(value,0,1);
-  let chainFresh = true;
-  // An ink stroke down each foreleg separates cream legs from the cream chest. It follows
-  // the real tube centres; its broad middle and tapered ends remain legible on the 240px card.
-  const forelegInk = K.flat('#55463c');
-  forelegInk.side = THREE.DoubleSide; forelegInk.depthWrite = false;
-  const creaseSteps=18, creaseCenter=V(), creaseNext=V(), creasePrev=V();
-  const creaseTangent=V(), creaseView=V(), creaseSide=V(), creaseFront=V();
-  function forelegStroke(upperArm) {
-    const geometry=new THREE.BufferGeometry(), indices=[];
-    geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array((creaseSteps+1)*6),3).setUsage(THREE.DynamicDrawUsage));
-    for(let i=0;i<creaseSteps;i++){const a=2*i;indices.push(a,a+1,a+2,a+2,a+1,a+3);}
-    geometry.setIndex(indices);
-    const mesh=new THREE.Mesh(geometry,forelegInk);
-    mesh.name='forelegStroke';mesh.frustumCulled=false;mesh.renderOrder=21;
-    upperArm.add(mesh);return mesh;
-  }
-  function placeForelegStroke(arm) {
-    const tube=arm.limb.body.geometry.attributes.position, out=arm.stroke.geometry.attributes.position;
-    const ring=(i, target)=>{
-      const a=18*i,b=a+9;
-      return target.set((tube.getX(a)+tube.getX(b))*.5,(tube.getY(a)+tube.getY(b))*.5,(tube.getZ(a)+tube.getZ(b))*.5);
-    };
-    for(let i=0;i<=creaseSteps;i++){
-      const n=5+i, t=i/creaseSteps;
-      ring(n,creaseCenter);ring(n-1,creasePrev);ring(n+1,creaseNext);
-      creaseTangent.subVectors(creaseNext,creasePrev).normalize();
-      creaseView.subVectors(K.camera.position,creaseCenter).normalize();
-      creaseSide.crossVectors(creaseTangent,creaseView).normalize();
-      creaseFront.crossVectors(creaseSide,creaseTangent).normalize();
-      if(creaseSide.x*arm.s>0)creaseSide.negate();
-      const a=18*n;
-      const radius=Math.hypot(tube.getX(a)-creaseCenter.x,tube.getY(a)-creaseCenter.y,tube.getZ(a)-creaseCenter.z);
-      creaseCenter.addScaledVector(creaseSide,(.60+.12*t)*radius).addScaledVector(creaseFront,.86*radius)
-        .addScaledVector(creaseView,.022);
-      const width=.019 * Math.min(1,t*5,(1-t)*9);
-      const x=creaseSide.x*width,y=creaseSide.y*width,z=creaseSide.z*width;
-      out.setXYZ(2*i,creaseCenter.x-x,creaseCenter.y-y,creaseCenter.z-z);
-      out.setXYZ(2*i+1,creaseCenter.x+x,creaseCenter.y+y,creaseCenter.z+z);
-    }
-    out.needsUpdate=true;
-  }
-  const arms = [-1,1].map((s,index) => {
-    const limb = K.limb(K.scene,{segments:24,radial:18,fill:fur.arms[index],outline:armRimMat,order:20,
-      edge:u => mix(-.023,.019,smooth(.1,.37,u))});
-    K.mapFurTube(limb,18);
-    return {s,limb,...makePaw(K.scene,20),stroke:forelegStroke(limb.body),shoulder:V(),
-      shoulderLocal:V(s*.31,.78,.15),path:new THREE.CatmullRomCurve3([V(),V(),V(),V()])};
-  });
-  const elbowPoint = V(), armDir = V(), pole = V(), palm = V(), palmRotation = new THREE.Quaternion();
-  function updateArm(arm,target,hang = 0,elbow = null,aim = null) {
-    attach(arm.shoulderLocal,arm.shoulder);
-    const {shoulder,paw,rim,path} = arm;
-    paw.position.copy(target);
-    paw.scale.set(activeColors.inkPaw ? .164 : .135,.085,speciesParts.whale ? .225 : activeColors.inkPaw ? .146 : .13);
-    armDir.subVectors(target,shoulder);
-    const length = Math.max(.0001,armDir.length());
-    armDir.divideScalar(length);
-    const w = lieAt(arm.shoulderLocal.y);
-    // Find the elbow in the plane of the shoulder, wrist and outward pole. Increasing
-    // the reach straightens the arm, while lounging rolls the elbow onto the desk.
-    pole.set(arm.s*(.52+.23*w),-.84,-.30).addScaledVector(armDir,-pole.dot(armDir)).normalize();
-    elbowPoint.lerpVectors(shoulder,target,.52).addScaledVector(pole,.09 + .17*Math.max(0,1-length/.96));
-    if (elbow && w) elbowPoint.lerp(elbow.at,unitWeight(elbow.k)*w);
-    if (lying.floor && w) elbowPoint.y = Math.max(elbowPoint.y,lying.floor(elbowPoint.x,elbowPoint.z) + .075*w);
-    const yaw = arm.s*.08 + armDir.x*.40;
-    paw.rotation.set(0,yaw,0);
-    if (w*hang>.01) {
-      palm.subVectors(target,elbowPoint).normalize();
-      paw.quaternion.slerp(pawBasis(palm,palmRotation),w*hang*.87);
-    }
-    if (aim?.k>0) paw.quaternion.slerp(pawBasis(aim.toes,palmRotation,aim.top||Y_UP),unitWeight(aim.k));
-    copyPawRim(paw,rim,.013);
-    if (speciesParts.whale) { speciesParts.placeFin(arm); return; }
-    if (fullFigure) return;
-    const [root,upper,joint,wrist] = path.points;
-    root.copy(shoulder);
-    upper.lerpVectors(shoulder,elbowPoint,.48).addScaledVector(pole,.017);
-    joint.copy(elbowPoint);
-    wrist.copy(target).addScaledVector(palm.set(0,.047,-.044).applyQuaternion(paw.quaternion),1);
-    arm.limb.update((u,out)=>path.getPoint(u,out),
-      u=>.134-.046*smooth(.13,.86,u)+.010*smooth(.65,.88,u));
-    if (arm.stroke.visible) placeForelegStroke(arm);
-  }
-
-  const tailGuide = new THREE.CubicBezierCurve3(V(),V(),V(),V());
-  const tailRest = new THREE.CatmullRomCurve3();
-  const tailKey = new THREE.CubicBezierCurve3(V(),V(),V(),V());
-  const desired = V(), alternative = V(), tailBase = V();
-  function updateTail(time,sway,sleep,thump=0,lift=0,lash=0,reach=0,reachTip=null,lie=0,wrap=0,dt=1/60) {
-    const dog = activeColors.species==='dog', whale=speciesParts.whale;
-    const p = tailGuide;
-    attach(tailBase.set(.41,.39,-.24),p.v0);
-    const curl = unitWeight(Math.max(wrap,sleep*.28));
-    p.v1.copy(p.v0).add(temporary.set(.51,-.28,-.17));
-    p.v2.copy(p.v0).add(temporary.set(dog?.90:.96,dog?-.22:.14,dog?-.29:-.16));
-    p.v3.copy(p.v0).add(temporary.set(dog?1.01:.64,dog?.12:.52,dog?-.36:-.10));
-    const plumeLength=coat.brush?.tailLength ?? 1, liftAtRest=coat.brush?.tailLift ?? 0;
-    p.v2.x=p.v0.x+(p.v2.x-p.v0.x)*plumeLength; p.v3.x=p.v0.x+(p.v3.x-p.v0.x)*plumeLength;
-    p.v2.y+=liftAtRest*.55; p.v3.y+=liftAtRest;
-    p.v2.x-=curl*.025; p.v2.y-=curl*.18; p.v2.z+=curl*.54;
-    p.v3.x-=curl*.51; p.v3.y-=curl*.53; p.v3.z+=curl*.69;
-    if (thump) {
-      p.v2.lerp(alternative.copy(p.v0).add(temporary.set(.68,-.32+lift*.49,lash*.20)),thump);
-      p.v3.lerp(alternative.copy(p.v0).add(temporary.set(1.01-lift*.16,-.32+lift*1.14,.30+lash*.35)),thump);
-    }
-    if (lie && lying.tail) {
-      tailRest.points[0]=tailBase; attach(temporary.set(.05,-.16,-.12),tailBase); tailBase.sub(body.position);
-      for (let n=0;n<lying.tail.length;n++) tailRest.points[n+1]=lying.tail[n];
-    }
-    if (reach && reachTip) {
-      const k = tailKey; k.v0.copy(p.v0); k.v3.copy(reachTip);
-      k.v1.copy(k.v0).add(temporary.set(.79,-.12,.20));
-      k.v2.copy(reachTip).add(temporary.set(.37,.13,-.12));
-    }
-    const pts = tailCurve.points, last=pts.length-1;
-    for (let i=0;i<=last;i++) {
-      const u=i/last;
-      p.getPoint(u,desired);
-      if (lie && lying.tail) desired.lerp(tailRest.getPoint(u,alternative).add(body.position),unitWeight(lie));
-      const pulse=u*u*(.016+.046*sway)*(1-thump)*(1-lie*.74);
-      desired.z+=pulse*Math.sin(time*2.6-4*u); desired.y+=pulse*.62*Math.cos(time*2-4*u);
-      if (reach && reachTip) desired.lerp(tailKey.getPoint(u,alternative),reach);
-      const instant=chainFresh||!i||reach>.96;
-      pts[i].lerp(desired,instant?1:-Math.expm1(-Math.max(0,dt)*(32-14*u)));
-    }
-    chainFresh=false;
-    if (whale) {
-      head.localToWorld(p.v0.set(.73,-.038,-.055)); p.v3.copy(pts[last]);
-      p.v1.lerpVectors(p.v0,p.v3,.42); p.v1.y-=.083;
-      p.v2.lerpVectors(p.v0,p.v3,.80); p.v2.y-=.063;
-      for(let i=0;i<last;i++)p.getPoint(i/last,pts[i]);
-    }
-    const thick = coat.brush?.tip ?? (dog?.047:activeColors.long?.038:.018);
-    if (!paintedTail) tail.update((u,out)=>tailCurve.getPoint(u,out),u=>proportions.tail*
-      (whale ? .207-.152*u : .094-.045*u+thick*Math.sin(Math.PI*u)));
-    speciesParts.placeTail(pts[last],pts[last-1]);
-  }
-  // The editable sculpt shares pigments with the local hand-painted body swatches.
+  const arms=[-1,1].map(s=>({s,shoulder:V(),shoulderLocal:V(s*.34,.88,.15)}));
+  // Portable palettes. A saved silhouette selects the same rig after export and import.
   const COATS = {};
   const irisByBreed = {black:'amber',grey:'copper',white:'blue',calico:'gold',siamese:'blue',devon:'gold',ragdoll:'#8a9eae'};
   for (const [id,p] of Object.entries(K.catCoatArt.profiles)) {
@@ -658,55 +416,18 @@
     maine:{width:1.01,height:1.09,ear:1.34,earY:.029,eyeGap:1.05,body:1.05,tail:1.46,mane:1.23},
     spaniel:{width:.96,height:1.07,ear:1.05,eyeGap:.97,body:1.02,tail:.90},
   };
-  const tuftMat=K.flat('#a58564');
-  const ruff=new THREE.Group();head.add(ruff);
-  const ruffMat=K.flat('#fff9ee');
-  const ruffGeo=new THREE.SphereGeometry(1,20,16);
-  for(let i=0;i<9;i++){
-    const angle=(i/8-.5)*Math.PI*.9,x=Math.sin(angle),front=Math.cos(angle);
-    const lock=new THREE.Mesh(ruffGeo,ruffMat);
-    lock.position.set(x*.439,-.24-front*.114,.12+front*.115);
-    lock.scale.set(.134,.137+front*.06,.087);
-    lock.rotation.z=-x*.63;ruff.add(lock);
-  }
-  const earTuftMat=K.flat('#ab8c74');
-  const earTufts=ears.map(e=>{
-    const lock=new THREE.Mesh(new THREE.ConeGeometry(.023,.11,9),earTuftMat);
-    lock.position.set(e.s*.048,.377,0);lock.rotation.z=-e.s*.29;e.group.add(lock);return lock;
-  });
   const EYES = {olive:'#bdba61', gold: '#dcb64a', green: '#93c255', blue: '#6eb2e6', amber: '#e59a32', copper: '#d9792f' };
-  const SHINES = {
-    none:[], classic:[[.039,.048,.029],[-.033,-.041,.014]], sparkle:[[.034,.046,.041],[-.038,-.043,.019],[.059,-.027,.010]],
-  };
   const COLLARS = {blue:'#5584c3',green:'#69a47a',red:'#ce6154',pink:'#df8faa'};
-  const coat = {cheek:0};
-  const look = {coat:'inkpaw',hair:'auto',pattern:'auto',gloves:'auto',eye:'auto',style:'2d',collar:'none',shine:'classic',
-    whiskers:true,blush:false,cable:true,board:'cream',opacity:1,custom:{},deskColors:{}};
-  const GLOVES = Object.fromEntries([['white','#f7f6f0','#b9b7ae'],['black','#1d1d1c','#4a4a46'],['pink','#f7c9d3','#d998a7']]
-    .map(([id,paw,toe])=>[id,{paw,toe}]));
-  const tufts=[];
-  for(const side of [-1,1]){
-    for(let j=0;j<3;j++){
-      const t=new THREE.Mesh(new THREE.ConeGeometry(.09-j*.011,.19,10),tuftMat);
-      t.position.set(side*(.49-j*.023),-.06-j*.065,.06);
-      t.rotation.z=side*(j*.12-2.17);head.add(t);tufts.push(t);
-    }
-  }
-  const speciesParts=K.createPetModels({head,body,headMesh,headRim,bodyMesh,bodyRim,ears,eyes,hind,arms,face,V});
-  const originalFace=new THREE.Group();originalFace.name='sculptedFace';
-  const hatGroups=new Set(Object.values(hats));
-  for(const existing of [...head.children])if(!hatGroups.has(existing))originalFace.add(existing);
-  head.add(originalFace);
-  const whaleAppendages=[...tail.meshes,...tail.rims,...speciesParts.fins,K.scene.getObjectByName('petTailTip')];
-  const seatedSculpt=[bodyMesh,bodyRim,...hind,...hind.map(p=>p.userData.rim),...hindLegs.flatMap(p=>p.all)];
-  const hiddenWithFullFigure=[...seatedSculpt,...arms.flatMap(a=>[a.paw,a.rim,...a.limb.meshes,...a.limb.rims])];
-  let fullFigure=false,paintedTail=false;
-  const art=K.createPetFigure(head,body,originalFace,hats,collar,(enabled,anchors,full)=>{
-    fullFigure=Boolean(enabled && full);
-    paintedTail=Boolean(enabled && (speciesParts.whale || full));
-    speciesParts.reanchor(anchors);
-    for(const object of whaleAppendages)object.traverse(part=>part.layers.set(enabled&&(speciesParts.whale||full)?1:0));
-    for(const object of hiddenWithFullFigure)object.traverse(part=>part.layers.set(enabled&&full?1:0));
+  // Native hosts can paint before sending the selected coat. The first
+  // resting paw feeds a persistent spring and must have a finite transform.
+  const coat = {cheek:0,stature:.93};
+  const look = {coat:'inkpaw',eye:'auto',collar:'none',board:'cream',custom:{},deskColors:{}};
+  const attachments=K.createPetAttachments();
+  // Collars and hats use the same visibility lifetime as the visible rig.
+  body.visible=false;
+  const art=K.createPetFigure(body,hats,collar,anchors=>{
+    body.visible=!!anchors;
+    attachments.reanchor(anchors);
   });
   let activeColors=COATS.inkpaw;
   const proportions={head:1,girth:1,eyes:1,tail:1};
@@ -714,20 +435,20 @@
     return look.coat==='custom' ? look.custom?.definition?.name || CatProfiles.defaultName(activeColors)
       : CatProfiles.translatedName(look.coat,language);
   }
-  function exportCat(name){
-    const iris=eyeMats.map(mat=>'#'+mat.color.getHexString());
+  function currentDefinition(name){
+    const iris=eyeMats.map(color=>'#'+color.getHexString());
     const label=look.coat==='custom' ? look.custom?.definition?.name || name : CatProfiles.presets[look.coat]?.name || name || CatProfiles.names[look.coat];
-    return {type:'keycat-cat',version:1,cat:CatProfiles.fromLook(label,activeColors,iris)};
+    return CatProfiles.fromLook(label,activeColors,iris);
   }
   function setLook(o) {
+    if(art.disposed)return;
     Object.assign(look, o);
     look.coat=CatProfiles.availableCoat(look.coat);
     const saved=look.custom?.definition;
     const base=saved ? CatProfiles.asLook(saved) : COATS.lihua;
-    const foundation=base.species==='dog'?COATS.spaniel:base.species==='whalegirl'?COATS.deepseekChan:base.species==='whale'?whaleBase:COATS.lihua;
+    const foundation=COATS[base.silhouette] || (base.species==='dog'?COATS.spaniel:base.species==='whalegirl'?COATS.deepseekChan:base.species==='whale'?whaleBase:COATS.lihua);
     const c=look.coat==='custom' ? {...foundation,...base,...look.custom,tabby:look.custom?.stripe||base.tabby} : COATS[look.coat]||COATS.inkpaw;
-    const long=look.hair==='long'||(look.hair!=='short'&&(!!c.long||['maine','ragdoll'].includes(look.coat)));
-    if(c.species !== activeColors.species) chainFresh=true;
+    const long=!!c.long||['maine','ragdoll'].includes(look.coat);
     activeColors={...c,long};
     for (const arm of arms) {
       if (c.species==='whale') arm.shoulderLocal.set(arm.s*.27,.94,.22);
@@ -735,31 +456,18 @@
     }
     for(const key of Object.keys(proportions))proportions[key]=c.shape?.[key]||1;
     const legacyCat=Object.entries(CatProfiles.presets).find(([,v])=>v.colors.fur===c.fur && v.colors.eyeL===c.eye);
-    const speciesId=c.species==='dog'?'spaniel':c.species==='whalegirl'?'deepseekChan':c.ragdollV?'ragdoll':c.inkPaw?'inkpaw':null;
-    const id=look.coat==='custom'?c.silhouette||legacyCat?.[0]||speciesId:look.coat;
+    const speciesId=c.species==='dog'?'spaniel':['whale','whalegirl'].includes(c.species)?'deepseekChan':c.ragdollV?'ragdoll':c.inkPaw?'inkpaw':null;
+    const id=look.coat==='custom'?c.silhouette||speciesId||legacyCat?.[0]:look.coat;
     const profile=silhouettes[id]||{};
     activeColors.silhouette=id;
     head.position.y=c.species==='whale'?-.14:.42;
     head.position.z=c.species==='whale'?.13:.04;
-    const stature={grey:.81,golden:.88,shaded:.90,devon:.94,inkpaw:.93,maine:1.04,spaniel:.85};
-    coat.stature=stature[id]||(c.species==='whale'?.84:1);
     head.scale.set(proportions.head*(profile.width||1),proportions.head*(profile.height||1),proportions.head);
     proportions.girth*=profile.body||1;
     proportions.tail*=profile.tail||1;
-    tuftMat.color.set(c.fur);
-    earTuftMat.color.set(c.point||c.fur);
-    for(const tuft of tufts) tuft.visible=long&&!c.ragdollV&&(!c.species||c.species==='cat');
-    ruff.visible=long&&(!c.species||c.species==='cat');ruffMat.color.set(c.light||c.fur);
-    ruff.scale.set(1,c.ragdollV?1.22:1.02,1);
-    face.children[0].scale.setScalar(c.ragdollV?1.48:1.2);
-    for(const tuft of earTufts)tuft.visible=(!!c.tufts||id==='maine')&&(!c.species||c.species==='cat');
-    const striped = c.tabby && (look.pattern === 'tabby' || (look.pattern === 'auto' && c.striped));
-    activeColors.striped=!!striped;
-    const solid = look.style === '3d';
-    coat.cheek = c.cheek || 0;
-    for (const shell of stickerShells) shell.visible = !solid && c.species !== 'whale';
-    for (const arm of arms) arm.stroke.visible = !solid && c.species !== 'whale';
-    K.setFur({ ...c, dark: c.tabby || c.fur, stripes: striped ? 1 : 0, shade: solid ? c.shade : 0 });
+    // Profiles store cheek as a switch. Recover the painted intensity on
+    // import so a stock coat does not suddenly acquire bright pink cheeks.
+    coat.cheek=c.cheek ? COATS[id]?.cheek || c.cheek : 0;
     // Big ears lean further out, set low and wide on the head as a Devon's are.
     for (const e of ears) {
       e.rise=profile.earY||0; e.spread=profile.earSpread||0;
@@ -768,89 +476,136 @@
       const defaultEar=COATS[id]?.ears||1;
       placeEar(e,Math.max(.68,Math.min(1.65,(profile.ear||1)*savedEar/defaultEar)));
     }
-    K.mouseProp.setStyle(look.style);
-    K.mouseProp.setCable(look.cable !== false);
     K.keyboard.setTheme(look.board,look.deskColors);
-    K.renderer.domElement.style.opacity = K.clamp(Number(look.opacity) || 1, 0.3, 1);
-    chinLine.visible = !solid && c.species!=='whale'&&c.species!=='whalegirl';
-    chinMat.uniforms.uColor.value.set(c.ink || c.arm);
-    rimMat.color.set(c.rim);
-    bodyOutline.color.set(c.species === 'whale' ? c.rim : c.arm);
-    if (c.species !== 'whale') bodyOutline.color.lerp(new THREE.Color(c.inkPaw ? '#2c1712' : '#392e2c'), c.inkPaw ? .96 : .70);
-    armRimMat.color.set(c.arm).lerp(bodyOutline.color,.65);
-    if (!solid && !c.inkPaw && new THREE.Color(c.fur).getHSL({}).l < .24) armRimMat.color.set('#f9f1df');
-    forelegInk.color.set(c.inkPaw?'#554138':c.arm).lerp(bodyOutline.color,.23);
-    const glove = GLOVES[look.gloves] || c;
-    activeColors.paw=glove.paw;
-    K.setPawFur(glove.paw, glove.toe || c.arm, c.pad || '#f19aa6');
-    pawRimMat.color.set(glove.toe || c.arm).lerp(bodyOutline.color,.65);
-    if (!solid && new THREE.Color(glove.paw).getHSL({}).l < .24) pawRimMat.color.set('#f9f1df');
-    whiskerMat.color.set(c.whisker);
-    noseMat.color.set(c.nose || c.fur);
-    mouthMat.color.set(c.mouth || c.fur);
-    speciesParts.apply(c,profile,long);
-    const irisTone = label => EYES[label] || (/^#[a-f0-9]{6}$/i.test(label)?label:EYES.gold);
-    const selected = look.eye==='auto' ? [c.eye,c.eyeR||c.eye] : look.eye==='odd' ? ['blue','gold'] : [look.eye,look.eye];
+    const species=c.species||'cat';
+    const irisTone=label=>EYES[label]||(/^#[a-f0-9]{6}$/i.test(label)?label:EYES.gold);
+    const selected=look.eye==='auto'?[c.eye,c.eyeR||c.eye]:look.eye==='odd'?['blue','gold']:[look.eye,look.eye];
     for(const [i,e] of eyes.entries()){
-      eyeMats[i].color.set(irisTone(selected[i]));
-      const pattern = SHINES[look.shine] || SHINES.classic;
-      e.shine.children.forEach((dot,j)=>{
-        const stamp=pattern[j]; dot.visible=Boolean(stamp);
-        if (stamp) {dot.position.set(e.s*stamp[0],stamp[1],.004);dot.scale.set(stamp[2],stamp[2],1);}
-      });
+      eyeMats[i].set(irisTone(selected[i]));
+      e.group.position.x=e.s*.235*(profile.eyeGap||1);
+      e.round=species!=='cat';e.softEye=!!c.ragdollV;
+      e.iris.scale.set(e.round?.127:.155,e.softEye?.127:.14,1);
     }
-    lidMat.color.set(c.lid||eyeMats[0].color);
-    whiskers.forEach(mesh=>{mesh.visible=look.whiskers && (!c.species||c.species==='cat');});
     if(Object.hasOwn(COLLARS,look.collar))collarMat.color.set(COLLARS[look.collar]);
-    // Imported characters retain their independent markings and additional geometry.
-    // A preset exported and imported again can use its painted silhouette and eye colours.
-    const baseLook=COATS[id];
-    const savedPreset=look.coat==='custom'&&baseLook;
-    const {matches,editedShape,shapeRatio}=CatProfiles.presetFit(look,id,c,baseLook);
-    const editedFullCoat=savedPreset&&window.PET_ART?.[id]?.anatomy&&c.fur!==baseLook.fur;
-    const idForArt=baseLook&&!editedFullCoat&&(id==='deepseekChan'||matches)?id:'';
-    const artwork=c.fur===baseLook?.fur?K.catCoatArt.select(idForArt,c):null;
-    coat.brush=artwork?.profile;shapeChest(c,long,id,coat.brush);K.paintBreedCoat(artwork);
-    if(artwork && look.gloves==='auto')K.setPawFur(artwork.palette.paw,glove.toe||c.arm,c.pad||'#f19aa6');
-    const defaultIris=baseLook?.eye;
-    const colors=[c.eye,c.eyeR||c.eye];
-    const baseEyeHex=[EYES[defaultIris]||defaultIris,EYES[baseLook?.eyeR]||baseLook?.eyeR||EYES[defaultIris]||defaultIris];
-    art.select(idForArt,{whiskers:look.whiskers,size:proportions.head,figureShape:id==='deepseekChan'&&editedShape?shapeRatio:null,glove:GLOVES[look.gloves]?.paw,eyes:eyeMats.map(m=>m.color),species:speciesParts.species,
-      retint:colors.map((color,i)=>+(look.eye!=='auto'||(savedPreset && color && (EYES[color]||color)!==baseEyeHex[i]))),
-      fur:c.fur,baseFur:baseLook?.fur||c.fur,style:look.style,shine:look.shine});
-    speciesParts.reanchor(art.attachmentAnchors);
-    setOutfit(outfit.kind);
+    const preset=COATS[id];
+    const figureShape=CatProfiles.figureShape(look,c,preset);
+    // Fixed clearance for the fluke and wide custom plumes, in frame units.
+    const crownGap=id==='deepseekChan'?Math.max(.3,8.7-75*((figureShape?.head??1)-1)):Infinity;
+    // Tail scale is relative to the breed's own sculpt. A stock plume
+    // needs no shift, even on the naturally broader Ragdoll.
+    const brush=id==='maine' || id==='ragdoll' ? 3.8*smooth(1.02,1.18,figureShape?.tail??1) : 0;
+    K.setFrameClearance(crownGap,brush);
+    const imported=look.coat==='custom';
+    const editedColors=imported && (!preset || ['fur','light','tabby','patchA','patchB','point','paw','inner','pad','nose'].some(
+      key=>c[key] && c[key]!==preset[key]));
+    const alteredPattern=imported && !!c.striped!==!!preset?.striped;
+    const changedHair=long!==!!(preset?.long || id==='maine');
+    const profileCoat=editedColors || alteredPattern ?
+      {...activeColors,alteredPattern,changedHair,base:preset}:null;
+    const baseEyes=[preset?.eye,preset?.eyeR||preset?.eye].map(irisTone);
+    coat.brush=K.catCoatArt.profiles[id];
+    attachments.replace(c.parts);
+    art.select(id||'inkpaw',{size:proportions.head,figureShape,
+      profileCoat,plush:changedHair?(long?1:-1):0,eyes:eyeMats,species,
+      retint:selected.map((color,i)=>+(look.eye!=='auto'||(imported && color && irisTone(color)!==baseEyes[i]))),
+      fur:c.fur,baseFur:preset?.fur||c.fur});
   }
 
-  function setOutfit(kind) {
-    outfit.kind=kind;
-    for(const [id,node] of Object.entries(hats)){
-      node.visible = id===kind || (id==='top' && kind==='topOffice');
-      if (node.visible && node.userData.build) {node.add(...node.userData.build());delete node.userData.build;}
+  const neckDetails={cny:scarf,plaid,office:badgeCard};
+  art.onDispose(()=>{
+    attachments.replace([]);
+    // Late fashion and music messages can follow pagehide. Retire the
+    // reusable mounts as well as the meshes currently hanging from them.
+    for(const hat of Object.values(hats)){
+      hat.visible=false;
+      DeskConcepts.dispose(hat);
+      hat.clear();
     }
-    if(fullFigure)art.fitHeadwear();
-    scarf.visible=kind==='cny'; plaid.visible=kind==='plaid';
-    badgeCard.visible=['office','topOffice'].includes(kind);
-    const showBand=Object.hasOwn(COLLARS,look.collar) && !scarf.visible;
-    collarParts.forEach(part=>{part.visible=showBand;});
-    collar.visible=showBand||plaid.visible||scarf.visible||badgeCard.visible;
+    DeskConcepts.dispose(collar);
+    collar.visible=false;
+    collar.clear();
+  });
+  let choice,holiday,hasCollar,ribbon,headTravel=0,pinLift=0;
+  function updateSlots(headphones=null,eyewear=null) {
+    const previous=outfit.slots.neck;
+    outfit.slots=K.life.wearSlots(choice,holiday,hasCollar,headphones,eyewear);
+    const {neck,torso}=outfit.slots;
+    // The fitted scarf and the original badge borrow their ornament
+    // meshes from these templates. Wait until both leave the neck.
+    if(previous!==neck && neckDetails[previous])DeskConcepts.release(neckDetails[previous]);
+    scarf.visible=neck==='cny';plaid.visible=neck==='plaid';
+    badgeCard.visible=neck==='office';
+    // Blue wears this colour on her bow. Never draw an animal strap or
+    // a swinging pet bell across a human neckline.
+    for(const part of collarParts)part.visible=neck==='collar' && !ribbon;
+    collar.visible=!!neck && (neck!=='collar' || !ribbon);
+    K.shopItems?.wear(torso?.id);
     placeCollar();
+  }
+  function headwear() {
+    const {headphones}=outfit.slots;
+    const {crown,sideClip}=headphones && headTravel<1 ?
+      K.life.wearSlots(choice,holiday,hasCollar) : outfit.slots;
+    outfit.paired=!!(crown && sideClip);
+    const fade=smooth(0,1,headTravel);
+    outfit.lift=.19*fade;
+    for(const [id,node] of Object.entries(hats)){
+      node.visible=id===crown || id===sideClip;
+      if(!node.visible){
+        if(node.children.length){DeskConcepts.release(node);node.clear();}
+        continue;
+      }
+      if(!node.children.length)node.add(...node.userData.build());
+      node.traverse(part=>{
+        const mat=part.material;
+        if(!mat)return;
+        mat.opacity=1-fade;
+        mat.transparent=fade>0;
+      });
+    }
+    art.fitHeadwear();
+  }
+  function setOutfit(selected,festival) {
+    if(art.disposed)return false;
+    const band=Object.hasOwn(COLLARS,look.collar),human=activeColors.species==='whalegirl';
+    if(choice===selected && holiday===festival && hasCollar===band && ribbon===human)return false;
+    choice=selected;holiday=festival;hasCollar=band;ribbon=human;
+    outfit.kind=choice==='none'?null:choice==='auto'?holiday:choice.split('+')[0];
+    updateSlots(outfit.slots.headphones,outfit.slots.eyewear);
+    headwear();
+    return true;
   }
   function placeHead() {
     place(neckAnchor.x,neckAnchor.y,neckAnchor.z,headPivot.position);
-    headRim.renderOrder=lying.amount>.50 ? .5 : -1;
   }
-  const outlineParts = arms.flatMap(arm=>[arm.paw,arm.rim,...arm.limb.meshes,...arm.limb.rims]);
   K.cat = {
+    setAccessories(headphones,glasses,dt){
+      if(art.disposed)return;
+      const eyewear=glasses?'readingGlasses':null;
+      pinLift=smooth(0,.42,glasses);
+      const changed=outfit.slots.headphones!==headphones;
+      if(changed || outfit.slots.eyewear!==eyewear)updateSlots(headphones,eyewear);
+      const next=K.clamp(headTravel+(headphones?1:-1)*dt/.19,0,1);
+      if(changed || next!==headTravel){
+        headTravel=next;
+        headwear();
+      }
+    },
+    stepWear(t,dt){
+      if(art.disposed)return;
+      const covered=outfit.slots.torso?.tucksFur;
+      outfit.fit=K.clamp(outfit.fit+(covered?dt:-dt)/.32,0,1);
+      const pin=hats[outfit.slots.sideClip];
+      if(pin?.visible&&pin.userData.clip)
+        pin.children[0].userData.swing(t,head.rotation.y+head.rotation.z,pinLift);
+    },
     get hatVisible(){return Object.values(hats).some(node=>node.visible);},
-    look,coat,art,proportions,outfit,swingScarf:swingEnd,displayName,exportCat,setLook,setOutfit,
-    home:HOME,body,bend,lying,NECK_S:neckAnchor.y,headPivot,head,eyes,ears,whiskers,arms,hind,blushMat,
-    attach,frameAt,lieAt,bendBody,placeCollar,placeHead,turnEar,setYawn,setLid,setLick,kickHind,
-    radiusAt,updateArm,updateTail,tailPoints:tailCurve.points,tailTip:out=>out.copy(tailCurve.points.at(-1)),
-    get species(){return speciesParts.species;},
-    get petMeshes(){return art.hitMeshes || speciesParts.petMeshes();},
-    portraitRoots:[body,...tail.meshes,...tail.rims,...speciesParts.fins,K.scene.getObjectByName('petTailTip'),...outlineParts],
-    dragMeshes:[bodyMesh,tail.body,...arms.flatMap(arm=>[arm.limb.body,arm.paw]),...speciesParts.fins,...hind],
+    look,coat,art,proportions,outfit,swingScarf:swingEnd,displayName,currentDefinition,setLook,setOutfit,
+    home:HOME,body,bend,lying,NECK_S:neckAnchor.y,headPivot,head,eyes,ears,arms,blushMat,
+    attach,frameAt,lieAt,bendBody,placeCollar,placeHead,turnEar,
+    radiusAt,tailTip(out){return art.tailImpact(out)?out:null;},
+    get species(){return activeColors.species||'cat';},
+    get petMeshes(){return art.hitMeshes;},
   };
   // Native panels and the embedded preview receive the selected coat from their host.
   if (!window.inkPawWaitForCoat && !K.deskPreview) setLook({});

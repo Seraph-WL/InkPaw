@@ -3,6 +3,9 @@ const {chromium} = require('./chromium-file-scene.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
+const InkDesk = require('../companion/web/inkdesk.js');
+const review = process.argv[2];
+if (review) require('node:fs').mkdirSync(review,{recursive:true});
 const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', name)).href;
 
 (async () => {
@@ -14,11 +17,11 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     const scene = await context.newPage(), settings = await context.newPage();
     for(const page of [scene,settings])page.on('pageerror', e=>errors.push(e.message));
     await scene.addInitScript(()=>{window.webkit={messageHandlers:{cat:{postMessage(m){
-      if(m.catFile)window.exported=m.catFile;
       if(m.catPreview)window.preview=m.catPreview;
     }}}};});
     await settings.addInitScript(()=>{window.webkit={messageHandlers:{settings:{postMessage(m){
       if(m.tune||m.preset)window.tuningChange=m;
+      if(m.test)window.testSound=m.test;
       if(m.export)window.exported=JSON.parse(m.export);
       if(m.careAction)(window.actions??=[]).push(m.careAction);
     }}}};});
@@ -26,7 +29,7 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     await scene.waitForFunction(()=>!!window.cat);
     await settings.goto(file('settings.html'));
     await settings.evaluate(()=>{
-      const prefs={coat:'inkpaw',catCount:1,coat2:'orange',scale:1,opacity:1,hoverOpacity:.45,keySound:'off',keyVolume:.35,cup:true,cable:true,board:'cream',sleepAfter:60,style:'2d',hair:'auto',wardrobe:'auto',eye:'auto',collar:'none',isMac:true,keyboardAccess:true,tune:{}};
+      const prefs={coat:'inkpaw',catCount:1,coat2:'orange',scale:1,opacity:1,hoverOpacity:.45,keySound:'off',keyVolume:.35,cup:true,board:'cream',sleepAfter:60,wardrobe:'auto',eye:'auto',collar:'none',isMac:true,keyboardAccess:true,tune:{}};
       window.initCare(prefs);
     });
     const stage=settings.frameLocator('#scene-mount iframe');
@@ -45,6 +48,32 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     await settings.locator('#quick-through').check();
     assert.deepEqual(await settings.evaluate(()=>[care.scale,care.through]),[1.35,true]);
     await settings.locator('[data-tab=桌面]').click();
+    await settings.locator('[data-segment=theme]').click();
+    const exampleDesk=require('../plaza/index.json').find(i=>i.kind==='desk');
+    const desk=InkDesk.work('海雾 🌿',exampleDesk.desk);
+    await settings.fill('#desk-source',InkDesk.encode(desk));
+    await settings.click('#desk-apply');
+    await child.waitForFunction(color=>K.keyboard.resolve('KeyA').base.getHexString()===color.slice(1),desk.desk.colors.top);
+    assert.deepEqual(await settings.evaluate(()=>care.deskColors),desk.desk.colors);
+    assert.equal(await settings.evaluate(()=>care.deskKit.keyboard),desk.desk.kit);
+    const changed=InkDesk.work('果茶',{...desk.desk,kit:'reef',ornament:'jelly',colors:{...desk.desk.colors,mouse:'#01abef'}});
+    await settings.setInputFiles('#desk-file',{name:'desk.inkdesk.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(changed))});
+    await child.waitForFunction(()=>K.mouseProp.hitMeshes[0].material.color.getHexString()==='01abef' && K.cup.model.name==='drink-reef');
+    assert.equal(await settings.evaluate(()=>care.deskKit.ornament),'jelly');
+    if (review) await settings.screenshot({path:path.join(review,'settings-desk.png')});
+    for(const invalid of ['IPD1-xxx',JSON.stringify(changed).replace('#01abef','javascript:foo')]){
+      await settings.fill('#desk-source',invalid);
+      await settings.click('#desk-apply');
+      assert.match(await settings.innerText('#desk-result'),/无效/);
+      assert.deepEqual(await settings.evaluate(()=>care.deskColors),changed.desk.colors);
+    }
+    await settings.evaluate(data=>{
+      const transfer=new DataTransfer();
+      transfer.items.add(new File([data],'desk.inkdesk.json'));
+      document.body.dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true}));
+    },JSON.stringify(desk));
+    await settings.waitForFunction(kit=>care.deskKit.keyboard===kit,desk.desk.kit);
+    assert.deepEqual(await settings.evaluate(()=>care.deskColors),desk.desk.colors);
     await settings.locator('[data-segment=window]').click();
     assert.equal(await settings.locator('[data-field=scale] input').inputValue(),'1.35');
     assert(await settings.locator('[data-field=through] input').isChecked());
@@ -52,7 +81,6 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     await settings.locator('[data-tab=习性]').click();await settings.locator('[data-care=pomodoro]').click();
     const sprawl=settings.locator('#habit-sprawlAfter');
     const row=settings.locator('.row').filter({has:sprawl});
-    await settings.locator('.tune-group').filter({has:sprawl}).locator('summary').click();
     const checkSprawl=async(value,def,canReset=false)=>{
       assert.equal(await sprawl.inputValue(),String(value));
       assert.equal(await row.locator('.default-marker').textContent(),'默认 '+def+' 分钟');
@@ -98,15 +126,17 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     await settings.locator('#search').fill('布偶');
     await settings.locator('#search-results button').click();
     assert.equal(await settings.locator('.pet-grid button:focus strong').textContent(),'布偶猫');
-    await scene.evaluate(()=>{cat.freeze();cat.options({coat:'inkpaw'});cat.step(.15);cat.exportCat('墨爪');});
-    const original=await scene.evaluate(()=>exported);
-    assert.equal(original.cat.inkpawPattern,'inkpaw');
-    assert.equal(original.cat.marks.tuxedo,true);
+    const def=await scene.evaluate(()=>{cat.freeze();cat.options({coat:'inkpaw'});cat.step(.15);return K.cat.currentDefinition('墨爪');});
+    assert.equal(def.inkpawPattern,'inkpaw');
+    assert.equal(def.marks.tuxedo,true);
     await settings.getByRole('button',{name:'留影与手账'}).click();
-    const upload=()=>settings.locator('#profileFile').setInputFiles({name:'墨爪.keycat.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
+    assert.equal(await settings.locator('#export-cat,#import-cat,.release-notes,.pet-guide').count(),0);
+    assert(await settings.locator('#import').isVisible());
+    const original={type:'inkpaw-profile',version:1,settings:{coat:'custom',custom:{definition:def},catShelf:[def]}};
+    const upload=()=>settings.locator('#profileFile').setInputFiles({name:'桌面.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
     await settings.evaluate(original=>{
       const dataTransfer=new DataTransfer();
-      dataTransfer.items.add(new File([JSON.stringify(original)],'墨爪.keycat.json',{type:'application/json'}));
+      dataTransfer.items.add(new File([JSON.stringify(original)],'桌面.json',{type:'application/json'}));
       document.body.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
     },original);
     await settings.waitForFunction(()=>care.catShelf?.length===1);
@@ -127,28 +157,78 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     assert.equal(custom.fur,'#654321');
     assert.equal(custom.definition.shape.girth,1.16);
     assert.equal(custom.definition.inkpawPattern,'inkpaw');
-    await scene.evaluate(custom=>{cat.options({coat:'custom',custom});cat.preview(2);cat.exportCat('小墨')},custom);
-    const preview=await scene.evaluate(()=>window.preview), copy=await scene.evaluate(()=>exported);
+    await settings.locator('#save-cat').click();
+    assert.equal(await settings.evaluate(()=>care.catShelf.length),2);
+    const copy=await scene.evaluate(custom=>{cat.options({coat:'custom',custom});cat.preview(2);return K.cat.currentDefinition();},custom);
+    const preview=await scene.evaluate(()=>window.preview);
     assert(preview.image.startsWith('data:image/png;base64,') && preview.image.length>1500);
-    assert.equal(copy.cat.colors.fur,'#654321');assert.equal(copy.cat.name,'小墨');
-    assert.deepEqual(copy.cat.shape,custom.definition.shape);
-    assert.equal(copy.cat.inkpawPattern,'inkpaw');
+    assert.equal(copy.colors.fur,'#654321');assert.equal(copy.name,'小墨');
+    assert.deepEqual(copy.shape,custom.definition.shape);
+    assert.equal(copy.inkpawPattern,'inkpaw');
     await settings.getByRole('button',{name:'桌面工坊'}).click();
     await settings.evaluate(()=>applyPrefs({board:'custom',deskColors:{top:'#fedcba',cup:'#ab4581'},keySound:'bubble'}));
     await settings.getByRole('button',{name:'系统与连接'}).click();
     await settings.getByRole('button',{name:'脾气与专注'}).click();
+    await settings.locator('#habit-pomoFocus').fill('35');
+    await settings.locator('#habit-clockSize').fill('130');
     const initial=await settings.evaluate(()=>({...values}));
-    await settings.locator('#presets button').filter({hasText:'暴躁'}).click();
+    await settings.locator('#presets button').filter({hasText:'急性子'}).click();
     assert.notDeepEqual(await settings.evaluate(()=>({...values})),initial);
+    assert.deepEqual(await settings.evaluate(()=>[values.pomoFocus,values.clockSize,values.typeRate]),[35,130,6]);
     await settings.locator('#undo-preset').click();
     assert.deepEqual(await settings.evaluate(()=>({...values})),initial);
-    await settings.locator('#search').fill('小鼠标移动灵敏度');
+    const presetValues=[];
+    for(const label of ['随和','高冷','粘人','急性子','机灵']){
+      await settings.locator('#presets button').filter({hasText:label}).click();
+      presetValues.push(await settings.evaluate(()=>[values.needyAfter,values.blinkBack,values.typeRate,values.curiousSpeed]));
+    }
+    assert.deepEqual(presetValues,[[3,60,9,1400],[0,25,8,2000],[2,95,9,1400],[3,35,6,1400],[3,80,9,900]]);
+    await settings.locator('#habit-annoyOn').uncheck();
+    assert.deepEqual(await settings.evaluate(()=>tuningChange),{tune:{annoyOn:false,slamOn:false}});
+    await settings.locator('#habit-annoyOn').check();
+    assert.deepEqual(await settings.evaluate(()=>tuningChange),{tune:{annoyOn:true,slamOn:true}});
+    await settings.locator('#habit-curiousOn').uncheck();
+    assert.deepEqual(await settings.evaluate(()=>tuningChange),{tune:{curiousOn:false}});
+    await settings.locator('#habit-nightOn').uncheck();
+    assert(await settings.locator('#habit-nightAt').isDisabled());
+    await settings.locator('#presets button').filter({hasText:'粘人'}).click();
+    await settings.locator('#habit-needyAfter').uncheck();
+    assert.equal(await settings.evaluate(()=>values.needyAfter),0);
+    await settings.locator('#habit-needyAfter').check();
+    assert.equal(await settings.evaluate(()=>values.needyAfter),2);
+    await settings.locator('#search').fill('呼噜音量');
     await settings.locator('#search-results button').click();
-    assert(await settings.locator('#habit-mouseGain').isVisible());
-    await settings.locator('#habit-mouseGain').fill('125');
-    const sensitivity=settings.locator('.row').filter({has:settings.locator('#habit-mouseGain')});
-    await sensitivity.getByRole('button',{name:'恢复默认'}).click();
-    assert.equal(await settings.locator('#habit-mouseGain').inputValue(),'65');
+    const keyVolume=settings.locator('#desk-sound [data-field=keyVolume] input');
+    const keySound=settings.locator('#desk-sound [data-field=keySound] select');
+    await keySound.selectOption('off');
+    assert(await keyVolume.isDisabled());
+    await keySound.selectOption('blue');
+    assert(await keyVolume.isEnabled());
+    await keyVolume.fill('0.65');
+    await keySound.selectOption('off');
+    assert(await keyVolume.isDisabled());
+    assert.equal(await keyVolume.inputValue(),'0.65');
+    await keySound.selectOption('typewriter');
+    assert.equal(await keyVolume.inputValue(),'0.65');
+    await keySound.selectOption('bubble');
+    const volume=settings.locator('#desk-sound #habit-purrVolume');
+    assert(await volume.isVisible() && await volume.isDisabled());
+    await settings.locator('[data-field=sound] input').check();
+    await volume.fill('75');
+    assert.deepEqual(await settings.evaluate(()=>tuningChange),{tune:{purrVolume:75}});
+    await settings.locator('#preview-voice').click();
+    assert.equal(await settings.evaluate(()=>testSound),'voice');
+    await settings.locator('#search').fill('番茄钟大小');
+    await settings.locator('#search-results button').click();
+    assert(await settings.locator('#sleep-settings #habit-clockSize:focus').isVisible());
+    await settings.locator('#reset').click();
+    assert.deepEqual(await settings.evaluate(()=>care.tune),{purrVolume:75});
+    assert(await settings.locator('#habit-nightAt').isEnabled());
+    const profileRetained=await settings.evaluate(()=>{
+      const old={hair:'long',pattern:'solid',style:'3d',shine:'none',whiskers:true,blush:true,gloves:'white',cable:true,hoverFade:false};
+      return decodeProfile({type:'inkpaw-profile',version:1,settings:{...old,catCount:4,wardrobe:'topOffice',tune:{hoverFade:false,clockSize:140}}});
+    });
+    assert.deepEqual(profileRetained,{wardrobe:'topOffice',tune:{clockSize:140}});
     await settings.getByRole('button',{name:'系统与连接'}).click();
     await settings.locator('#record-shortcut').click();await settings.keyboard.press('Control+Shift+J');
     await settings.getByRole('button',{name:'留影与手账'}).click();
@@ -162,8 +242,10 @@ const file = name => pathToFileURL(path.resolve(__dirname, '../companion/web', n
     await settings.reload();assert(await settings.locator('#export').isVisible());
     const stats=await context.newPage();
     await stats.goto(file('stats.html'));
-    const earned=await stats.evaluate(()=>{const date=dayKey(new Date());return summary({bond:0,days:{[date]:{keys:4,fishFlags:3}},wardrobe:{totalKeys:301}}).fish;});
+    const earned=await stats.evaluate(()=>{const date=dayKey(new Date());return summary({bond:0,days:{[date]:{keys:4,fishFlags:3}},wardrobe:{totalKeys:301}}).tiles;});
     assert.equal(earned,4);
+    assert.equal(await stats.locator('#stripe').count(),0);
+    if(review) await stats.locator('#journal').screenshot({path:path.join(review,'journal.png')});
     assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
     console.log('通过选猫搜索、花纹往返、私有照片取色、体型与头像渲染、收藏去重、快捷键录制、整套配置迁移和设置页恢复。外部请求为零。');
   } finally {await browser.close();}

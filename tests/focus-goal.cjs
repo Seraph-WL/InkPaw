@@ -56,7 +56,7 @@ const url = name => pathToFileURL(path.resolve(__dirname, '../companion/web', na
     const day = '2026-12-16', first = await page.evaluate(() => saved);
     assert.deepEqual(first.days[day].goals,['修完登录页样式']);
     assert.equal(first.days[day].focus,1);
-    assert.equal(first.wardrobe.activityFish,2);
+    assert.equal(first.wardrobe.activityTiles,2);
     await at('04');
     assert.equal(await goal.textContent(),next);
     assert.equal(await goal.locator('b').count(),0);
@@ -77,7 +77,7 @@ const url = name => pathToFileURL(path.resolve(__dirname, '../companion/web', na
     });
     assert.deepEqual(memory.days[day].goals,['修完登录页样式',next]);
     assert.equal(memory.days[day].focus,3);
-    assert.equal(memory.wardrobe.activityFish,2);
+    assert.equal(memory.wardrobe.activityTiles,2);
     const sanitized = await page.evaluate(day => {
       cat.options({persist:true,pomodoro:false});
       cat.step(.05);

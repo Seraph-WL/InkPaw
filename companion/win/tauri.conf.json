@@ -19,6 +19,8 @@
       "nsis"
     ],
     "resources": {
+      "../NOTICE.txt": "NOTICE.txt",
+      "../web/THREE_LICENSE": "THREE_LICENSE",
       "../../packages/inkpaw-mcp/cli.js": "inkpaw-mcp/cli.js",
       "../../packages/inkpaw-mcp/package.json": "inkpaw-mcp/package.json"
     },
@@ -27,13 +29,30 @@
       "icons/icon.png"
     ],
     "copyright": "InkPaw. Third-party notices in NOTICE.txt.",
-    "createUpdaterArtifacts": false,
+    "createUpdaterArtifacts": true,
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": [
-          "SimpChinese"
-        ]
+        "languages": ["English", "SimpChinese", "TradChinese", "Japanese", "Korean"],
+        "displayLanguageSelector": false,
+        "sidebarImage": "installer-art/sidebar.bmp",
+        "headerImage": "installer-art/header.bmp",
+        "uninstallerHeaderImage": "installer-art/header.bmp",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "installer-hooks.nsh"
+      },
+      "allowDowngrades": false
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNGMzZBQjBCRTg1QjM1RjUKUldUMU5Wdm9DNnMyUDc3eVJDVXhKN2VMZjhpWXR4WDh4b2JiZ2NXOUxRNlhGV2svMEIwRlNpb1UK",
+      "requireSignedVersion": true,
+      "endpoints": [
+        "https://github.com/Seraph-WL/InkPaw/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

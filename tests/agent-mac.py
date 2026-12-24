@@ -15,7 +15,7 @@ let obs = try OBSServer()
 let agent = try OBSServer(agent: { fields in
     print(String(decoding: try! JSONEncoder().encode(fields), as: UTF8.self))
 })
-print(agent.port, agent.token, obs.port, obs.token)
+print(agent.port, agent.token, obs.port, obs.token, agent.relayToken)
 _ = readLine()
 agent.stop()
 obs.stop()
@@ -23,8 +23,8 @@ obs.stop()
 
 
 def exercise(server):
-    port, token, obs_port, obs_token = server.stdout.readline().split()
-    assert token != obs_token
+    port, token, obs_port, obs_token, relay = server.stdout.readline().split()
+    assert len({token,obs_token,relay})==3
     bound = subprocess.check_output(
         ["lsof", "-nP", "-a", "-p", str(server.pid), "-iTCP", "-sTCP:LISTEN", "-Fn"], text=True)
     assert sorted(line for line in bound.splitlines() if line.startswith("n")) == sorted(
@@ -64,7 +64,13 @@ def exercise(server):
                 {"state": "desk", "note": "other"}, {"state": "coding", "tool": "x" * 65},
                 {"state": "say", "note": "x" * 281}]:
         request(400, bad)
-    request(200, {"state": "waiting", "prompt": "discard"})
+    scoped={"source":"codex","state":"thinking","session":"a"*24}
+    for denied in [{"state":"say","note":"hidden"},{"state":"desk","note":"sage"},
+                   {**scoped,"note":"extra"},{**scoped,"source":"Claude Code"},
+                   {**scoped,"session":"file:///example"},{**scoped,"state":"say"}]:
+        request(400,denied,bearer=relay)
+    request(200,scoped,bearer=relay)
+    request(200,{"state":"waiting","source":"untrusted","session":"raw","prompt":"discard"})
 
     def cli(stdin, *args):
         run = subprocess.run(["node", ROOT / "packages/inkpaw-mcp/cli.js", *args],
@@ -88,7 +94,7 @@ def exercise(server):
     events, _ = server.communicate("\n", timeout=5)
     assert server.returncode == 0
     assert [json.loads(line) for line in events.splitlines()] == [
-        {"state": "waiting"}, coding, {"state": "say", "note": bubble},
+        scoped, {"state": "waiting"}, coding, {"state": "say", "note": bubble},
         {"state": "desk", "note": "mint"}, {"state": "thinking"}]
 
 

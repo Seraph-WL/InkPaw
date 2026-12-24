@@ -31,6 +31,7 @@ enum FullscreenCheck {
         let suite = "local.inkpaw.fullscreen-check." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("exact", forKey: "inputMode")
         let app = AppDelegate(defaults: defaults)
         app.statusReports = false
         app.cats = [CatPanel(app: app, index: 0), CatPanel(app: app, index: 1)]
@@ -72,8 +73,30 @@ enum FullscreenCheck {
             throw Failure(message: "Expected hidden cats \(expected), got \(app.fullscreenHiddenCats)")
         }
         try await waitForHidden(secondary == nil ? [0, 1] : [0])
+        let desktop = app.main.panel.frame.origin
+        app.cats[1].enterPeek()
+        app.setFullscreenOptions(hide: nil, peek: true)
+        try expect(!defaults.bool(forKey: "hideFullscreen") && app.fullscreenHiddenCats.isEmpty,
+                   "enabling fullscreen peek disables hide")
+        try expect(app.main.peek?.automatic == true && app.cats[1].peek?.automatic == false,
+                   "only the unpeeked pet on a fullscreen display auto-peeks")
+        try expect(app.cats.allSatisfy { $0.panel.isVisible && !$0.panel.isKeyWindow },
+                   "fullscreen peeks stay visible without activating")
+        app.toggleVisible()
+        try expect(app.cats.allSatisfy { !$0.panel.isVisible }, "manual hide overrides peeking")
+        app.toggleVisible()
         surface.setFrame(display.insetBy(dx: 75, dy: 75), display: true)
+        for _ in 0..<25 where app.main.peek != nil {
+            try await Task.sleep(nanoseconds: 60_000_000)
+            app.refreshFullscreenVisibility()
+        }
+        try expect(app.main.peek == nil && app.main.panel.frame.origin == desktop && app.cats[1].peek != nil,
+                   "leaving fullscreen restores the automatic peek alone")
+        app.cats[1].leavePeek()
+        app.setFullscreenOptions(hide: true, peek: nil)
+        try expect(!defaults.bool(forKey: "fullscreenPeek"), "enabling hide disables fullscreen peek")
         try await waitForHidden([])
+        print("PASS fullscreen peek, manual peek, manual visibility and original desktop origin")
         print("PASS live Window Server bounds and return to windowed mode across \(NSScreen.screens.count) connected display(s)")
         if secondary != nil {
             surface.setFrame(display, display: true)
@@ -85,8 +108,14 @@ enum FullscreenCheck {
         }
         try expect(!app.main.panel.isVisible && app.cats[1].panel.isVisible, "only fullscreen display hides")
         app.handleKey(0, down: true)
-        let responding = try await app.cats[1].webView.evaluateJavaScript("K.keyboard.resolve('KeyA').down")
-        try expect(responding as? Bool == true, "second cat still responds to a key")
+        // A key goes down on paw contact, a few animation frames after the event.
+        var responding = false
+        for _ in 0..<25 {
+            try await Task.sleep(nanoseconds: 40_000_000)
+            responding = try await app.cats[1].webView.evaluateJavaScript("K.keyboard.resolve('KeyA').down") as? Bool == true
+            if responding { break }
+        }
+        try expect(responding, "second cat still responds to a key")
         app.handleKey(0, down: false)
         let server = try OBSServer()
         app.obs = server

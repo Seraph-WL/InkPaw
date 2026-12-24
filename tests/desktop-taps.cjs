@@ -56,6 +56,11 @@ const {chromium}=require('./chromium-file-scene.cjs');
     await page.evaluate(()=>{cat.reset();cat.step(.3);cat.options({through:true});});
     const hint=page.locator('#through-hint');
     assert.match(await hint.innerText(),/按住 (⌥|Alt)/);
+    const opacity=await page.evaluate(()=>[1,.35,0,.45].map(hoverOpacity=>{
+      cat.options({hoverOpacity});
+      return Number(K.renderer.domElement.style.opacity);
+    }));
+    assert.deepEqual(opacity,[1,.35,0,.45]);
     await capture('pass-through');
     await page.evaluate(()=>{cat.tap('lamp');cat.unlock(true);});
     assert.match(await hint.innerText(),/松开 (⌥|Alt)/);
@@ -72,6 +77,28 @@ const {chromium}=require('./chromium-file-scene.cjs');
     assert.equal(await page.evaluate(()=>{cat.step(.3);return cat.inspect().pose;}),'drink');
     await page.evaluate(()=>{cat.step(2.6);});
     await capture('cup');
+    // The rear edge of each of these caps projects above the case.
+    // Exercise the same public hit test and the click path used by the host.
+    await page.evaluate(()=>{
+      cat.options({deskKit:{layout:'108'},inputMode:'exact',privacy:false});
+      cat.reset();cat.step(.8);
+    });
+    for(const code of ['ControlLeft','Space','NumpadDecimal']){
+      const [x,y,hit]=await page.evaluate(code=>{
+        const p=K.keyboard.keyTop(K.keyboard.resolve(code),K.V()).project(K.camera);
+        const x=(1+p.x)*innerWidth/2,y=(1-p.y)*innerHeight/2;
+        return [x,y,cat.hitTest(x,y,true)];
+      },code);
+      assert.equal(hit,'desk',code+' cap');
+      await page.mouse.click(x,y);
+      const tapped=await page.evaluate(code=>{
+        const key=K.keyboard.resolve(code);
+        let pressed=false;
+        for(let i=0;i<35;i++){cat.step(1/60);pressed||=key.down;}
+        return pressed && !key.down;
+      },code);
+      assert(tapped,code+' press and release');
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS desktop taps, drag threshold, double tap, lamp, hold-to-unlock and drink');
   } finally {await browser.close();}

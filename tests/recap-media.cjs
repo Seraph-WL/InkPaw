@@ -1,12 +1,13 @@
 // Run with the same PLAYWRIGHT_MODULE / CHROME_PATH as the scene checks, and ffmpeg on PATH.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const {execFileSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const web = path.resolve(__dirname, '../companion/web');
+const {chromium} = require('./chromium-file-scene.cjs');
+const web = process.env.INKPAW_TEST_WEB || path.resolve(__dirname, '../companion/web');
 const url = name => pathToFileURL(path.join(web, name)).href;
 
 function decoded(bytes) {
@@ -73,11 +74,12 @@ async function checkRecap(browser) {
   await page.evaluate(() => {
     const date = dayKey(new Date());
     initStats({firstMet:date, bond:36, wardrobe:{totalKeys:602}, days:{
-      [date]:{keys:4,pets:2,napSec:89,pushes:0,breaks:1,focus:1,goals:['修完登录页样式'],blinks:1,fishFlags:7}
+      [date]:{keys:4,pets:2,napSec:89,pushes:0,breaks:1,focus:1,goals:['修完登录页样式'],blinks:1,tileFlags:7,glyphs:[{ch:"墨",source:"keys"},{ch:"锦",source:"focus"},{ch:"茶",source:"keys"}]}
     }}, 'en','en',{coat:'spaniel'});
   });
+  assert.equal(await page.locator('#today-stamp').innerText(),'锦');
   assert.equal(await page.locator('#reward-count').innerText(),'5');
-  assert.equal(await page.locator('#reward-unit').innerText(),'bone biscuits');
+  assert.equal(await page.locator('#reward-unit').innerText(),'Tiles');
   assert.equal(await page.locator('#level').innerText(),'Friends');
   assert.equal(await page.locator('#chart li').count(),7);
   assert.equal(await page.locator('#grid div').count(),6);
@@ -91,7 +93,7 @@ async function checkRecap(browser) {
   assert.equal(dst,3);
   await page.evaluate(() => initStats(data,'ja','en',{coat:'deepseekChan'}));
   assert.equal(await page.locator('h1').innerText(),'今日の手帳');
-  assert.equal(await page.locator('#reward-unit').innerText(),'貝がら');
+  assert.equal(await page.locator('#reward-unit').innerText(),'個');
   await page.evaluate(() => initStats(data,'zh','en'));
   assert.equal(await page.locator('h1').innerText(),'今日陪伴手账');
   assert.equal(await page.locator('#sessions').innerText(),'1');
@@ -106,7 +108,9 @@ async function checkRecap(browser) {
   });
   assert(expanded);
   assert.equal(await page.locator('#goals span').innerText(),'修完登录页样式');
-  assert.equal(await page.locator('#fish svg').count(),5);
+  assert.deepEqual(await page.locator('#tiles .glyph-tile').allTextContents(),['墨','锦','茶']);
+  assert.equal(await page.locator('#tiles .rare').count(),2);
+  assert.equal(await page.locator('#tiles .tile-more').innerText(),'+2');
   const saved = await page.evaluate(async () => {
     const dot = document.createElement('canvas'); dot.width = dot.height = 4;
     const g = dot.getContext('2d'); g.fillStyle = '#ff00ff'; g.fillRect(0,0,4,4);
@@ -137,6 +141,7 @@ async function checkRecording(browser) {
   });
   await page.goto(url('index.html') + '?dev&nopointer');
   await page.waitForFunction(() => window.cat?.freeze && !K.cat.art?.pending);
+  assert(await page.evaluate(() => K.cat.art.mesh?.visible && !K.cat.art.error), 'Missing pet in recording');
   await page.evaluate(() => {
     cat.freeze(); cat.options({privacy:true,sound:false});
     cat.record(3);
@@ -152,9 +157,16 @@ async function checkRecording(browser) {
   assert(count >= 44 && count <= 47, 'Recorded frames ' + count);
   assert.notDeepEqual(rgba.subarray(0,stride), rgba.subarray(8*stride,9*stride));
   assert(bytes.includes(Buffer.from('NETSCAPE2.0')));
-  const metadata = JSON.parse(execFileSync('ffprobe', ['-v','error','-ignore_loop','1','-i','pipe:0','-show_entries','frame=pkt_duration_time,duration_time','-of','json'], {input:bytes,encoding:'utf8'}));
-  assert.equal(metadata.frames.length,count);
-  for (const f of metadata.frames) assert.equal(Number(f.duration_time ?? f.pkt_duration_time),.07);
+  // Some ffprobe GIF readers seek back to the header for frame timing.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkpaw-recording-'));
+  try {
+    const file = path.join(dir, 'desk.gif');
+    fs.writeFileSync(file, bytes);
+    const metadata = JSON.parse(execFileSync('ffprobe', ['-v','error','-ignore_loop','1','-i',file,
+      '-show_entries','frame=pkt_duration_time,duration_time','-of','json'], {encoding:'utf8'}));
+    assert.equal(metadata.frames.length,count);
+    for (const f of metadata.frames) assert.equal(Number(f.duration_time ?? f.pkt_duration_time),.07);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
   console.log('Native save bridge returned a playable three-second scene recording', count, 'frames at 70 ms,', bytes.length, 'bytes');
   await page.close();
 }

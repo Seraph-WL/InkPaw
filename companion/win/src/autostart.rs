@@ -6,6 +6,20 @@ pub enum Mode {
     RunKey,
 }
 
+/// Use the existing, user-visible tray toggle's registration. Never change
+/// an existing command, and never re-register on a subsequent launch.
+pub fn initial(store: &mut super::Store, development: bool) -> Mode {
+    if development { return Mode::Off; }
+    let mode = current();
+    if store.claim_login_default() && mode == Mode::Off {
+        match set(Mode::RunKey) {
+            Ok(()) => return current(),
+            Err(error) => super::log(&format!("login item unavailable: {error}")),
+        }
+    }
+    mode
+}
+
 #[cfg(windows)]
 mod registry {
     use super::Mode;

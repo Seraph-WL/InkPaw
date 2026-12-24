@@ -11,7 +11,8 @@ const {chromium}=require('./chromium-file-scene.cjs');
   try {
     const page=await browser.newPage({viewport:{width:340,height:345}});
     await page.addInitScript(()=>{let seed=432;Math.random=()=>(seed=seed*48271%2147483647)/2147483647;});
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
+    const web=process.env.INKPAW_TEST_WEB || path.resolve(__dirname,'../companion/web');
+    await page.goto(pathToFileURL(path.join(web,'index.html')).href+'?dev&nopointer');
     await page.waitForFunction(()=>window.cat?.step && K.cat.art.mesh?.name==='InkPawFullFigure');
     const rows=await page.evaluate(()=>{
       cat.freeze();cat.options({persist:false,coat:'inkpaw',sleepAfter:60,tune:{nightOn:false,breakAfter:50}});

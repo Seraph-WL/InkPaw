@@ -144,7 +144,7 @@ const web=path.resolve(__dirname,'../companion/web');
         for(const [i,[id,label]] of entries.entries()){
           cat.reset();const item=id.startsWith('outfit-')?id.slice(7):null;
           const coat=item?outfitCoats[item]:id;
-          cat.options({coat,language:'zh',privacy:true,eye:'auto',persist:false,wardrobe:'none',style:'2d',board:'cream',hair:'auto',cup:true,role:'both'});await K.cat.art.pending;
+          cat.options({coat,language:'zh',privacy:true,eye:'auto',persist:false,wardrobe:'none',board:'cream',cup:true,role:'both'});await K.cat.art.pending;
           assertArtwork(coat);cat.state.nextBlink=cat.state.nextAct=1e6;cat.step(.32);
           if(item)K.cat.setOutfit(item);
           let box;

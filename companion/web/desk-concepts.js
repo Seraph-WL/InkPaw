@@ -2,6 +2,7 @@
 'use strict';
 const DeskConcepts=(()=>{
   const designs={
+    ...Editions.designs,
     radio:{name:'海雾电台',detail:'海盐绿 · 黄铜调谐盘',keyboard:'海雾调谐键盘',mouse:'电台旋钮鼠标',
       top:'#f7ecd0',modifier:'#8fc1ac',accent:'#ee8655',case:'#315951',mouseColor:'#c6debd',cup:'#edb677',drink:'#85503a',foam:'#f3d19a'},
     rover:{name:'月面勘探',detail:'月岩灰 · 橙色防撞架',keyboard:'月面探测键盘',mouse:'履带探测鼠标',
@@ -17,6 +18,25 @@ const DeskConcepts=(()=>{
   };
   function print(g,w,h,id,mouse=false){
     g.save();g.scale(w/600,h/120);
+    if(Editions.ids.includes(id)){
+      const d=designs[id];
+      g.fillStyle=mouse?d.mouseColor:d.case;g.fillRect(0,0,600,120);
+      g.fillStyle=d.accent;
+      if(mouse){
+        g.fillRect(58,0,14,120);g.fillRect(82,0,6,120);
+        g.fillRect(510,0,16,120);
+      }else{
+        g.fillRect(0,7,600,4);g.fillRect(0,109,600,4);
+        EditionArt.border(g,id);
+        g.fillStyle=d.case;g.fillRect(258,12,84,96);
+        g.fillStyle='#efbf67';g.fillRect(267,24,66,72);
+        g.fillStyle=d.case;
+        for(const [x,y,r] of [[300,69,14],[281,55,6],[292,43,6],[308,43,6],[319,55,6]]){
+          g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
+        }
+      }
+      g.restore();return;
+    }
     const rect=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h);};
     const path=(d,color,width=0)=>{const p=new Path2D(d);if(width){g.strokeStyle=color;g.lineWidth=width;g.stroke(p);}else{g.fillStyle=color;g.fill(p);}};
     const ellipse=(x,y,rx,ry,color)=>{g.fillStyle=color;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();};
@@ -111,12 +131,23 @@ const DeskConcepts=(()=>{
       box(0,.025,edge+.199,w+.012,.024,.043,trim);
       const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;
       print(canvas.getContext('2d'),canvas.width,canvas.height,id);
-      const material=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(canvas)});
+      const map=new THREE.CanvasTexture(canvas);
+      // Three only releases the GPU copy. Retire the per-design artwork
+      // immediately even if a render list still holds this frame.
+      map.addEventListener('dispose',()=>{canvas.width=canvas.height=0;});
+      const material=new THREE.MeshBasicMaterial({map});
       const face=new THREE.Mesh(new THREE.PlaneGeometry(w-.035,.193),material);
       face.position.set(0,.113,edge+.138);face.rotation.x=-Math.atan2(.162,.125);group.add(face);
     }
     const board=device==='board', edge=board?depth/2:0;
-    if(board)panel(width+.025,edge,designs[id].case,({radio:'#bdad83',rover:'#6d8792',vinyl:'#dda28f',sleeper:'#c9aa69',soda:'#a1c994',reef:'#77aaac'})[id]);
+    if(board)panel(width+.025,edge,designs[id].case,({radio:'#bdad83',rover:'#6d8792',vinyl:'#dda28f',sleeper:'#c9aa69',soda:'#a1c994',reef:'#77aaac'})[id]||'#e5ac52');
+    if(Editions.ids.includes(id)){
+      const r=board?.108:.058,x=board?-width*.38:-.016,y=board?.181:.112,z=board?edge+.046:-.049;
+      const bezel=disc(x,y,z,r,r,.019,'#ce9440');
+      bezel.rotation.x=board?.34:.56;
+      EditionArt.enamel(group,id,r,x,y+.013,z+.007).rotation.x=bezel.rotation.x-Math.PI/2;
+      if(board)for(const s of [0,1,2])disc(width*.36+.077*s,.179,z,.026,.026,.023,[designs[id].accent,'#e5ac52',designs[id].modifier][s]);
+    }
     if(id==='radio'){
       if(board){
         for(const x of [-width*.445,width*.445]){
@@ -190,11 +221,24 @@ const DeskConcepts=(()=>{
     }
     return group;
   }
+  // Desk props and wearable ornaments own their meshes. A pair of
+  // earpieces or a strand of petals can share a material within one prop.
+  function release(group){
+    const owned=new Set();
+    group.traverse(o=>{
+      if(!o.isMesh)return;
+      owned.add(o.geometry);
+      for(const m of [].concat(o.material)){
+        owned.add(m);
+        if(m.map)owned.add(m.map);
+      }
+    });
+    for(const resource of owned)resource.dispose();
+  }
   function dispose(group){
     if(!group)return;
-    group.parent?.remove(group);const materials=new Set();
-    group.traverse(o=>{if(o.geometry){o.geometry.dispose();materials.add(o.material);}});
-    for(const m of materials){m.map?.dispose();m.dispose();}
+    group.parent?.remove(group);
+    release(group);
   }
-  return {designs,print,model,dispose};
+  return {designs,print,model,dispose,release};
 })();

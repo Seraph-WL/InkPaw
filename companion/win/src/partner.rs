@@ -58,6 +58,26 @@ pub fn reply(input: &Value) -> Result<String, String> {
 
 #[cfg(windows)]
 fn post(url: &Url, key: &str, body: &[u8]) -> Result<Vec<u8>, String> {
+    request(url, Some((key, body)))
+}
+
+#[cfg(windows)]
+pub fn lyrics(title: &str, artist: &str) -> Option<String> {
+    let mut url = Url::parse("https://lrclib.net/api/get").ok()?;
+    url.query_pairs_mut()
+        .append_pair("track_name", title)
+        .append_pair("artist_name", artist);
+    let result: Value = serde_json::from_slice(&request(&url, None).ok()?).ok()?;
+    if result["instrumental"] == true {
+        return None;
+    }
+    result["syncedLyrics"].as_str().map(str::to_owned)
+}
+
+#[cfg(windows)]
+fn request(url: &Url, post: Option<(&str, &[u8])>) -> Result<Vec<u8>, String> {
+    let (key, body) = post.unwrap_or_default();
+    let start = std::time::Instant::now();
     use std::{ffi::c_void, ptr};
     use windows::core::{w, HSTRING, PCWSTR};
     use windows::Win32::Networking::WinHttp::*;
@@ -99,7 +119,12 @@ fn post(url: &Url, key: &str, body: &[u8]) -> Result<Vec<u8>, String> {
             PCWSTR::null(),
             0,
         ))?;
-        WinHttpSetTimeouts(session.0, 8_000, 12_000, 20_000, 45_000).map_err(network)?;
+        if post.is_some() {
+            WinHttpSetTimeouts(session.0, 8_000, 12_000, 20_000, 45_000)
+        } else {
+            WinHttpSetTimeouts(session.0, 500, 700, 500, 1300)
+        }
+        .map_err(network)?;
         let connection = Handle::new(WinHttpConnect(
             session.0,
             &HSTRING::from(url.host_str().unwrap()),
@@ -113,7 +138,11 @@ fn post(url: &Url, key: &str, body: &[u8]) -> Result<Vec<u8>, String> {
         };
         let request = Handle::new(WinHttpOpenRequest(
             connection.0,
-            w!("POST"),
+            if post.is_some() {
+                w!("POST")
+            } else {
+                w!("GET")
+            },
             &HSTRING::from(target),
             PCWSTR::null(),
             PCWSTR::null(),
@@ -134,8 +163,8 @@ fn post(url: &Url, key: &str, body: &[u8]) -> Result<Vec<u8>, String> {
         .map_err(network)?;
         WinHttpSendRequest(
             request.0,
-            Some(&headers),
-            Some(body.as_ptr().cast()),
+            post.map(|_| headers.as_slice()),
+            post.map(|_| body.as_ptr().cast()),
             body.len() as u32,
             body.len() as u32,
             0,
@@ -157,9 +186,9 @@ fn post(url: &Url, key: &str, body: &[u8]) -> Result<Vec<u8>, String> {
         }
         let mut bytes = Vec::new();
         let mut chunk = [0u8; 8192];
-        let start = std::time::Instant::now();
         loop {
-            if start.elapsed() > std::time::Duration::from_secs(55) {
+            if start.elapsed() > std::time::Duration::from_secs(if post.is_some() { 55 } else { 3 })
+            {
                 return Err("network".into());
             }
             let mut read = 0;

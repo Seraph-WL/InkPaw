@@ -7,12 +7,25 @@
 <key>CFBundleIdentifier</key><string>local.inkpaw.desktop</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.9.0</string>
-<key>CFBundleVersion</key><string>44</string>
-<key>InkPawDisplayVersion</key><string>0.9.0-dev.44</string>
+<key>CFBundleVersion</key><string>58</string>
+<key>InkPawDisplayVersion</key><string>0.9.0-dev.58</string>
+<key>SUFeedURL</key><string>https://github.com/Seraph-WL/InkPaw/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>gJVsL0Y+vG375JL0+5RmkVbJ5lrjJPxHq7DoNXNKlZA=</string>
+<key>SURequireSignedFeed</key><true/>
+<key>SURequireFeedBundleIdentifier</key><true/>
+<key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SUAllowsKeyRotationBeforeExtraction</key><false/>
+<key>SUAllowsPackageUpdates</key><false/>
+<key>SUShowReleaseNotes</key><false/>
+<key>SUEnableSystemProfiling</key><false/>
+<!-- InkPaw schedules explicit checks and handles Sparkle's callbacks in Settings. -->
+<key>SUEnableAutomaticChecks</key><false/>
 <key>CFBundleIconFile</key><string>InkPaw</string>
 <key>LSUIElement</key><true/>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>实时歌词使用音乐或 Spotify 的当前曲目与播放进度来同步显示。</string>
 <key>NSLocalNetworkUsageDescription</key><string>在您创建或加入好友邀请后，墨爪在局域网内传输加密的猫咪动作。</string>
 <key>NSInputMonitoringUsageDescription</key><string>墨爪使用即时物理键位，让猫爪拍到对应的键帽。键位不会保存。</string>
 </dict></plist>

@@ -1,5 +1,10 @@
 // Shared by native menus and WebViews. Columns in order are zh, en, ja, zh-TW and ko.
 globalThis.InkPawCatalog = `
+导入桌搭|Import desk|デスクを読み込む|匯入桌搭|데스크 가져오기
+应用|Apply|適用|套用|적용
+选择 .inkdesk.json|Choose .inkdesk.json|.inkdesk.json を選択|選擇 .inkdesk.json|.inkdesk.json 선택
+粘贴 IPD1- 分享码或桌搭 JSON|Paste IPD1- code or desk JSON|IPD1- コードまたは JSON を貼り付け|貼上 IPD1- 分享碼或桌搭 JSON|IPD1- 코드 또는 JSON 붙여넣기
+桌搭格式无效，请检查文件或分享码。|Check the desk file or share code.|ファイルか共有コードを確認してください。|桌搭格式無效，請檢查檔案或分享碼。|파일이나 공유 코드를 확인하세요.
 保存时点头|Nod on save|保存のうなずき|儲存時點頭|저장할 때 끄덕이기
 复制和粘贴|Copy and paste|コピーと貼り付け|複製和貼上|복사 및 붙여넣기
 全部动作|All actions|すべての動作|全部動作|모든 동작
@@ -24,9 +29,6 @@ globalThis.InkPawCatalog = `
 趴着歇会儿|Rest on paws|伏せてひと休み|趴著歇會兒|엎드려 쉬기
 侧身蜷睡|Curl up on one side|横向きで丸くなる|側身蜷睡|옆으로 웅크려 자기
 枕爪入睡|Nap on paws|前足を枕に眠る|枕爪入睡|앞발을 베고 자기
-键鼠工坊|Keyboard & mouse studio|キーボードとマウス工房|鍵鼠工坊|키보드와 마우스 공방
-桌上小物|Desktop curios|デスクの小物|桌上小物|책상 소품
-新增夜行卧铺、柚子汽水和潮汐潜航。杯子、小物和键鼠可以分开搭配。|Try Midnight Sleeper, Yuzu Soda and Tidal Dive. Mix and match cups, curios, keyboards and mice.|夜行寝台・ゆずソーダ・潮の潜航が加わりました。カップや小物はキーボード、マウスと自由に組み合わせられます。|新增夜行臥鋪、柚子汽水和潮汐潛航。杯子、小物和鍵鼠可以分開搭配。|야간 침대차, 자몽 소다, 조류 잠수정이 추가됐어요. 컵과 소품, 키보드와 마우스를 자유롭게 조합해 보세요.
 夜行卧铺|Midnight Sleeper|夜行寝台|夜行臥鋪|야간 침대차
 午夜蓝 · 黄铜车窗|Midnight blue · brass windows|ミッドナイトブルー・真鍮の車窓|午夜藍 · 黃銅車窗|미드나이트 블루 · 황동 창틀
 卧铺车厢键盘|Sleeper carriage keyboard|寝台車キーボード|臥鋪車廂鍵盤|침대차 키보드
@@ -55,8 +57,6 @@ globalThis.InkPawCatalog = `
 敲键时信号灯转为琥珀色。|The signal turns amber when you type.|キーを押すと信号が黄色に変わります。|敲鍵時訊號燈轉為琥珀色。|키를 누르면 신호등이 주황색으로 바뀌어요.
 上下滚动鼠标，纸风车会顺着方向转。|Scroll up or down to spin the pinwheel in either direction.|上下にスクロールすると、風車の回る向きが変わります。|上下滾動滑鼠，紙風車會順著方向轉。|마우스 휠을 위아래로 돌리면 바람개비도 같은 방향으로 돌아요.
 点一下鼠标，瓶里的水母会向上游。|Click to make the jellyfish swim up.|クリックすると瓶の中のクラゲが泳ぎ上がります。|點一下滑鼠，瓶裡的水母會向上游。|마우스를 클릭하면 병 속 해파리가 위로 헤엄쳐요.
-
-在桌面与声音里选择键数，或换上海雾电台、月面勘探、樱桃唱片主题键鼠。|Choose a key count or try the Seafoam Radio, Lunar Survey and Cherry Vinyl desk sets in Desk & sound.|「デスクとサウンド」でキー数や、海霧ラジオ・月面探査・チェリー・レコードのセットを選べます。|在桌面與聲音裡選擇鍵數，或換上海霧電臺、月面勘探、櫻桃唱片主題鍵鼠。|책상과 소리에서 키 개수를 고르거나 해무 라디오, 달 탐사, 체리 레코드 테마를 적용해 보세요.
 键盘布局|Keyboard layout|キーボード配列|鍵盤佈局|키보드 배열
 系统默认布局|System default|システム既定の配列|系統預設佈局|시스템 기본 배열
 海雾电台|Seafoam Radio|海霧ラジオ|海霧電臺|해무 라디오
@@ -88,16 +88,7 @@ globalThis.InkPawCatalog = `
 宠物短鸣|Pet chirp|ペットの鳴き声|寵物短鳴|짧은 울음소리
 双宠见面时应答|Call when pets meet|ペット同士のあいさつ|雙寵見面時應答|두 마리가 만날 때 인사하기
 试听宠物短鸣|Play pet chirp|鳴き声を試す|試聽寵物短鳴|울음소리 미리 듣기
-宠物插画|Illustrated pets|手描き風のペット|寵物插畫|펫 일러스트
-十九种桌宠使用全身卡通插画，新增蓝色大肥鱼。黑白猫保留外卷的小耳朵、窄白鼻梁和单侧鼻斑，布偶保留双色面纹和蓝灰眼。|Choose from nineteen full-body cartoon pets, including DeepSeek-chan. The black-and-white cat keeps its curled ears, narrow blaze and off-center nose spot. The Ragdoll keeps its bicolor mask and blue-grey eyes.|全身を描いた19種類のペットに、DeepSeekちゃんが加わりました。白黒猫は小さな巻き耳、細い白い鼻筋、片側の鼻の模様を、ラグドールはバイカラーの顔の模様と青灰色の目を残しました。|十九種桌寵使用全身卡通插畫，新增藍色大肥魚。黑白貓保留外卷的小耳朵、窄白鼻樑和單側鼻斑，布偶保留雙色面紋和藍灰眼。|19종의 반려동물에 전신 일러스트를 적용하고 파란 통통이를 추가했어요. 젖소 고양이의 말린 귀와 가느다란 흰 콧등, 한쪽 코의 반점, 랙돌의 투톤 무늬와 청회색 눈을 살렸어요.
-
-用陪伴奖励挑选口粮、玩具和装扮。在桌面预览里可以试试生气和心情气泡。|Spend your rewards on food, toys and outfits. Try the annoyed face and mood bubble in the desk preview.|ごほうびでごはん、おもちゃ、衣装を選べます。プレビューで怒った顔や気持ちの吹き出しを試せます。|用陪伴獎勵挑選口糧、玩具和裝扮。在桌面預覽裡可以試試生氣和心情氣泡。|함께 모은 보상으로 사료와 장난감, 의상을 골라 보세요. 미리 보기에서 화내기와 감정 말풍선도 볼 수 있어요.
-小鱼干衣柜|Fish treat shop|おさかなクローゼット|小魚乾衣櫃|생선 간식 옷장
-桌面与声音|Desk & sound|デスクとサウンド|桌面與聲音|책상과 소리
-习性与提醒|Habits & reminders|習性とリマインダー|習性與提醒|습관과 알림
 工具|Tools|ツール|工具|도구
-相册与迁移|Photos & backups|写真とバックアップ|相簿與遷移|앨범과 데이터 이전
-系统与直播|System & streaming|システムと配信|系統與直播|시스템과 방송
 键盘互动|Keyboard input|キーボード連携|鍵盤互動|키보드 연동
 搜索设置|Search settings|設定を検索|搜尋設定|설정 검색
 桌面预览|Desk preview|デスクプレビュー|桌面預覽|책상 미리 보기
@@ -105,14 +96,12 @@ globalThis.InkPawCatalog = `
 展开预览|Expand preview|プレビューを開く|展開預覽|미리 보기 펼치기
 收起|Collapse|閉じる|收起|접기
 展开|Expand|開く|展開|펼치기
-当前桌宠|Current pet|現在のペット|目前桌寵|현재 펫
 摸摸头|Pet|なでる|摸摸頭|머리 쓰다듬기
 转身|Turn around|振り向く|轉身|뒤돌기
 侧耳倾听|Listen closely|耳を澄ます|側耳傾聽|귀 기울이기
 抬起左爪|Lift left paw|左の前足を上げる|抬起左爪|왼발 들기
 抬头仰望|Look up|見上げる|抬頭仰望|올려다보기
 卷尾轻摆|Sweep tail|しっぽを揺らす|卷尾輕擺|꼬리 살랑이기
-快打|Type fast|速く打つ|快打|빠른 타이핑
 晃鼠标|Wiggle mouse|マウスを振る|晃滑鼠|마우스 흔들기
 桌宠快捷设置|Quick controls|クイック設定|桌寵快捷設定|빠른 설정
 桌宠大小|Pet size|ペットの大きさ|桌寵大小|펫 크기
@@ -128,12 +117,9 @@ globalThis.InkPawCatalog = `
 声音|Sound|サウンド|聲音|소리
 性格|Personality|性格|性格|성격
 撤销上次性格切换|Undo personality change|性格の変更を元に戻す|撤銷上次性格切換|마지막 성격 변경 취소
-睡眠与专注|Sleep & focus|睡眠と集中|睡眠與專注|수면과 집중
 番茄钟|Focus timer|ポモドーロ|番茄鐘|뽀모도로
 开始番茄钟|Start focus timer|ポモドーロを開始|開始番茄鐘|뽀모도로 시작
 结束番茄钟|Stop focus timer|ポモドーロを終了|結束番茄鐘|뽀모도로 종료
-反应灵敏度|Reaction settings|反応の調整|反應靈敏度|반응 민감도
-试试看|Try an action|動きを試す|試試看|체험하기
 生气|Get annoyed|怒る|生氣|화내기
 好奇|Get curious|興味津々|好奇|호기심
 摔键盘|Smash keyboard|キーボードを叩きつける|摔鍵盤|키보드 내리치기
@@ -144,7 +130,6 @@ globalThis.InkPawCatalog = `
 打哈欠|Yawn|あくび|打哈欠|하품하기
 呼噜踩奶|Purr & knead|ごろごろ・ふみふみ|呼嚕踩奶|골골송과 꾹꾹이
 提醒休息|Break reminder|休憩のお知らせ|提醒休息|휴식 알림
-全部恢复默认|Reset all habits|習性をすべて初期化|全部恢復預設|모두 기본값으로 복원
 照片与动图|Photos & GIFs|写真とGIF|照片與動圖|사진과 GIF
 拍照姿势|Photo pose|撮影ポーズ|拍照姿勢|촬영 자세
 坐好|Sitting|おすわり|坐好|얌전히 앉기
@@ -156,11 +141,6 @@ globalThis.InkPawCatalog = `
 照片和动图保存在「图片 / 墨爪键盘猫」。|Photos and GIFs are saved in Pictures / 墨爪键盘猫.|写真とGIFは「ピクチャ / 墨爪键盘猫」に保存されます。|照片和動圖儲存在「圖片 / 墨爪键盘猫」。|사진과 GIF는 사진 / 墨爪键盘猫 폴더에 저장돼요.
 今日小结|Daily recap|今日のまとめ|今日小結|오늘의 동행 일지
 查看今日小结|Open daily recap|今日のまとめを開く|檢視今日小結|오늘의 일지 보기
-单只猫咪|Pet profile|ペットのプロフィール|單隻貓咪|고양이 한 마리
-导出当前猫咪|Export current pet|現在のペットを書き出す|匯出目前貓咪|현재 고양이 내보내기
-导入猫咪|Import pet|ペットを読み込む|匯入貓咪|고양이 가져오기
-用 .keycat.json 保存花纹和体型，或换到另一台电脑。|Save markings and proportions in a .keycat.json file to use on another computer.|模様や体形を .keycat.json に保存して、別の端末でも使えます。|用 .keycat.json 儲存花紋和體型，或換到另一臺電腦。|무늬와 체형을 .keycat.json 파일로 저장해 다른 컴퓨터로 옮길 수 있어요.
-整套设置|Full backup|設定のバックアップ|整套設定|전체 설정
 带上相识日期和每日小结|Include shared history and daily totals|出会った日と毎日の集計も含める|帶上相識日期和每日小結|처음 만난 날짜와 일일 기록 포함
 导出设置|Export settings|設定を書き出す|匯出設定|설정 내보내기
 导入设置|Import settings|設定を読み込む|匯入設定|설정 가져오기
@@ -178,11 +158,6 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 录制快捷键|Record shortcut|ショートカットを登録|錄製快捷鍵|녹화 단축키
 恢复默认|Reset|初期値に戻す|恢復預設|기본값 복원
 开发版|Development build|開発版|開發版|개발 버전
-开发记录|Development notes|開発履歴|開發記錄|변경 기록
-
-新增完整桌面预览，可以试动作、选花色和调整桌宠。拍动图、今日小结和番茄钟均可从设置打开。|Preview pets and actions, record GIFs, open recaps and start a focus timer from settings.|設定で動作や毛色を確認し、GIF撮影・まとめ・タイマーを開けます。|新增完整桌面預覽，可以試動作、選花色和調整桌寵。拍動圖、今日小結和番茄鐘均可從設定開啟。|책상 미리 보기에서 동작을 확인하고 털색과 외모를 바꿔 보세요. 설정에서 GIF 촬영, 오늘의 일지, 뽀모도로도 열 수 있어요.
-衣柜与直播|Wardrobe & streaming|クローゼットと配信|衣櫃與直播|옷장과 방송
-新增小鱼干衣柜、桌面主题、本地键盘音效和本机 OBS 浏览器源。猫咪花纹和体型支持单独导入和导出。|Added the treat shop, desk themes, offline key sounds and local OBS support. Pet profiles are portable.|衣装、テーマ、キー音、ローカルOBS配信を追加。模様と体形を書き出せます。|新增小魚乾衣櫃、桌面主題、本地鍵盤音效和本機 OBS 瀏覽器源。貓咪花紋和體型支援單獨匯入和匯出。|생선 간식 옷장, 책상 테마, 키보드 효과음, 로컬 OBS 브라우저 소스가 추가됐어요. 고양이 무늬와 체형만 따로 가져오거나 내보낼 수 있어요.
 衣柜|Wardrobe|クローゼット|衣櫃|옷장
 桌面|Desk|デスク|桌面|책상
 习性|Habits|習性|習性|습관
@@ -207,10 +182,6 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 缅因猫|Maine Coon|メインクーン|緬因貓|메인쿤
 自定义|Custom|カスタム|自訂|사용자 지정
 自定义毛色|Custom coat|毛色のカスタム|自訂毛色|털색 직접 설정
-毛长|Coat length|毛の長さ|毛長|털 길이
-跟随猫咪|Breed default|品種に合わせる|跟隨貓咪|고양이에 맞춤
-短毛|Shorthair|短毛|短毛|단모
-长毛|Longhair|長毛|長毛|장모
 眼睛|Eyes|目|眼睛|눈
 跟随毛色|Match coat|毛色に合わせる|跟隨毛色|털색에 맞춤
 金色|Gold|金色|金色|금색
@@ -218,19 +189,8 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 蓝色|Blue|青|藍色|파란색
 琥珀色|Amber|琥珀色|琥珀色|호박색
 鸳鸯眼|Odd eyes|オッドアイ|鴛鴦眼|오드아이
-毛色花纹|Coat pattern|毛柄|毛色花紋|털 무늬
 纯色|Solid|単色|純色|단색
-虎斑条纹|Tabby stripes|トラ柄|虎斑條紋|줄무늬
-眼睛高光|Eye highlights|目のハイライト|眼睛高光|눈빛 반사
 无|None|なし|無|없음
-经典|Classic|クラシック|經典|클래식
-闪亮|Sparkle|きらきら|閃亮|반짝임
-爪尖配色|Paw colors|足先の色|爪尖配色|발끝 색상
-白色|White|白|白色|흰색
-黑色|Black|黒|黑色|검은색
-粉色|Pink|ピンク|粉色|분홍색
-腮红|Blush|チーク|腮紅|볼터치
-胡须|Whiskers|ひげ|鬍鬚|수염
 节日装扮|Seasonal outfits|季節の衣装|節日裝扮|기념일 의상
 装扮|Outfit|衣装|裝扮|꾸미기
 跟随节日|Match the season|季節に合わせる|跟隨節日|기념일에 맞춤
@@ -249,9 +209,6 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 蓝色铃铛|Blue bell|青い鈴|藍色鈴鐺|파란 방울
 粉色铃铛|Pink bell|ピンクの鈴|粉色鈴鐺|분홍 방울
 绿色铃铛|Green bell|緑の鈴|綠色鈴鐺|초록 방울
-画风|Art style|画風|畫風|그림체
-平涂插画|Flat illustration|フラットイラスト|平塗插畫|평면 일러스트
-柔光立体|Soft 3D|柔らかな立体|柔光立體|부드러운 입체감
 桌面上的猫|Number of pets|ペットの数|桌面上的貓|책상 위 고양이
 第二只猫|Second pet|2匹目|第二隻貓|두 번째 고양이
 两只猫怎么玩|How pets interact|ペット同士の遊び方|兩隻貓怎麼玩|두 마리의 놀이 방식
@@ -290,10 +247,8 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 肉垫|Soft paw|肉球|肉墊|발바닥
 泡泡|Bubbles|泡|泡泡|거품
 音乐盒|Music box|オルゴール|音樂盒|오르골
-第二只猫出场时对叫|Greeting duet when a second pet joins|2匹目の登場時に鳴き交わす|第二隻貓出場時對叫|두 번째 고양이가 등장하면 서로 인사하기
 键盘音量|Key volume|キー音量|鍵盤音量|키보드 음량
 摸头呼噜声|Purr when petted|なでたときに喉を鳴らす|摸頭呼嚕聲|머리를 쓰다듬을 때 골골송
-鼠标线|Mouse cable|マウスケーブル|滑鼠線|마우스 선
 桌上的杯子|Desk mug|デスクのカップ|桌上的杯子|책상 위 컵
 闲置多久睡着|Sleep after inactivity|何もしないと眠るまでの時間|閒置多久睡著|쉬면 잠들기까지
 不睡|Never|眠らない|不睡|잠들지 않음
@@ -347,58 +302,13 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 等待系统允许键盘互动|Waiting for input permission|入力監視の許可待ち|等待系統允許鍵盤互動|키보드 연동 권한 대기 중
 键盘互动已连接|Keyboard input connected|キーボード連携中|鍵盤互動已連線|키보드 연동됨
 等待桌宠连接|Waiting for the pet|ペットの接続待ち|等待桌寵連線|펫 연결 대기 중
-演示反应|Try reaction|反応を試す|演示反應|반응 미리 보기
 默认|Default|初期値|預設|기본값
-每项都是默认值。|Using the default settings.|すべて初期設定です。|每項都是預設值。|모든 항목이 기본값이에요.
 已按你的喜好调过。|Using your custom settings.|カスタム設定を使用中です。|已按你的喜好調過。|취향에 맞게 조정했어요.
-不耐烦（尾巴捶桌）|Annoyance and tail thumps|不機嫌・しっぽで机を叩く|不耐煩（尾巴捶桌）|짜증 (꼬리로 책상 치기)
-会不耐烦|Allow annoyance|不機嫌になる|會不耐煩|짜증 내기
-开启后，宠物烦躁时会用尾巴拍桌。|Turn off angry reactions and tail thumps.|オフにすると怒ったり、しっぽで机を叩いたりしません。|開啟後，寵物煩躁時會用尾巴拍桌。|짜증이 나면 꼬리로 책상을 쳐요.
-打字多快会烦|Typing speed threshold|不機嫌になる入力速度|打字多快會煩|짜증 나는 타이핑 속도
-键/秒|keys/s|キー/秒|鍵/秒|키/초
-连续约两秒超过这个速度才会开始积累烦躁，停手就不再增加。|Irritation builds only while typing above this speed for about two seconds or longer.|この速さを約2秒以上超えると不機嫌になり始め、手を止めるとそれ以上増えません。|連續約兩秒超過這個速度才會開始積累煩躁，停手就不再增加。|약 2초 연속 이 속도를 넘으면 짜증이 쌓이기 시작해요. 멈추면 더 쌓이지 않아요.
-只有持续快打才摔键盘|Only toss the keyboard during sustained fast typing|速い入力が続いたときだけキーボードを投げる|只有持續快打才摔鍵盤|계속 빠르게 입력할 때만 키보드 내리치기
-关闭后，普通速度连续打字半分钟也会触发。|Turn off to include 30 seconds of normal typing.|オフにすると普通の速さでも30秒間打ち続けると投げます。|關閉後，普通速度連續打字半分鐘也會觸發。|끄면 보통 속도로 30초간 타이핑해도 반응해요.
-几个键一起按算乱拍|Simultaneous keys to startle|驚く同時押しの数|幾個鍵一起按算亂拍|마구 누르기로 보는 키 개수
 个|count|個|個|개
-约 0.1 秒内连按这么多键算一次乱拍。偶尔一次只增加少量烦躁。|One burst within about 0.1 seconds adds a little irritation.|約0.1秒間にこの数のキーを押すと、少しだけ不機嫌になります。|約 0.1 秒內連按這麼多鍵算一次亂拍。偶爾一次只增加少量煩躁。|약 0.1초 안에 이만큼 누르면 한 번으로 쳐요. 가끔 한 번은 살짝만 짜증 내요.
-摸头多久会烦|Petting tolerance|なでられる時間の限界|摸頭多久會煩|쓰다듬으면 짜증 나기까지
 秒|s|秒|秒|초
-超过这段时间还在摸头，宠物会逐渐烦躁。每升一级，耐心增加四分之一。|Petting beyond this point bothers the cat. Each bond level adds 25% tolerance.|この時間を超えると嫌がります。親密度が上がるごとに25%長くなります。|超過這段時間還在摸頭，寵物會逐漸煩躁。每升一級，耐心增加四分之一。|이 시간보다 오래 쓰다듬으면 짜증이 쌓여요. 한 단계 오를 때마다 인내심이 25% 늘어요.
-被吵醒有多烦|Annoyance when woken|起こされたときの不機嫌さ|被吵醒有多煩|잠에서 깼을 때 짜증
-键鼠动作吵醒宠物时增加的烦躁值。|Input that wakes a sleeping cat adds this much annoyance.|キーやマウスで起こすと、この分だけ不機嫌になります。|鍵鼠動作吵醒寵物時增加的煩躁值。|키보드나 마우스로 깨울 때 쌓이는 짜증의 양이에요.
-烦到多少开始捶桌|Tail-thump threshold|机を叩き始めるしきい値|煩到多少開始捶桌|책상을 치기 시작하는 짜증 수준
-消气速度|Calming rate|機嫌が戻る速さ|消氣速度|화가 풀리는 속도
-%/秒|%/s|%/秒|%/秒|%/초
-安静两秒后开始按这个速度消气。|After two quiet seconds, annoyance decreases at this rate.|2秒静かにすると、毎秒この割合で機嫌が戻ります。|安靜兩秒後開始按這個速度消氣。|2초간 조용하면 이 속도로 진정해요.
-连续快打半分钟后会举起键盘摔一下|Smash after half a minute of fast typing|速く打ち続けて30秒でキーボードを叩きつける|連續快打半分鐘後會舉起鍵盤摔一下|빠르게 30초 연속 입력하면 키보드를 들어 내리쳐요
-捶桌节奏|Thump rate|机を叩く速さ|捶桌節奏|책상 치는 속도
-下/秒|hits/s|回/秒|下/秒|회/초
-好奇（快速移动鼠标）|Curiosity and fast pointer movement|好奇心・マウスの速い動き|好奇（快速移動滑鼠）|호기심 (빠른 마우스 이동)
-会好奇|React with curiosity|興味を示す|會好奇|호기심 보이기
-快速移动指针时，宠物会抬耳追视，瞳孔变圆。|Fast pointer movement makes the cat perk up and dilate its pupils.|マウスを速く動かすと、耳を立て、瞳を大きくして見つめます。|快速移動指標時，寵物會抬耳追視，瞳孔變圓。|포인터를 빠르게 움직이면 귀를 세우고 눈을 동그랗게 뜨며 따라봐요.
-鼠标多快会好奇|Pointer speed threshold|興味を示すマウス速度|滑鼠多快會好奇|호기심을 자극하는 마우스 속도
-点/秒|points/s|ポイント/秒|點/秒|포인트/초
-好奇时瞳孔多大|Curious pupil width|興味があるときの瞳孔幅|好奇時瞳孔多大|호기심이 생겼을 때 동공 크기
-100% 对应平时的瞳孔宽度。|Relative to the usual pupil width.|普段の瞳孔幅に対する倍率です。|100% 對應平時的瞳孔寬度。|평소 동공 너비가 100%예요.
-好奇持续多久|Curiosity duration|興味が続く時間|好奇持續多久|호기심 지속 시간
-指针停下后，宠物保持注视的时间。|How long the cat keeps watching after the pointer stops.|マウスが止まってから見つめ続ける時間です。|指標停下後，寵物保持注視的時間。|포인터가 멈춘 뒤에도 계속 바라보는 시간이에요.
-桌面互动|Desk interactions|デスクでの動き|桌面互動|책상에서 놀기
-跟着手柄玩（兼容手柄）|Respond to a compatible controller|対応ゲームパッドに反応|跟著手柄玩（相容手柄）|게임패드 따라 하기 (호환 기기)
-小鼠标移动灵敏度|Desk mouse sensitivity|デスクマウスの感度|小滑鼠移動靈敏度|미니 마우스 이동 민감도
-按猫的视角移动鼠标|Move mouse from the pet’s perspective|ペットから見た向きにマウスを動かす|按貓的視角移動滑鼠|고양이 시점에서 마우스 움직이기
 番茄钟大小|Timer size|タイマーの大きさ|番茄鐘大小|뽀모도로 크기
 呼噜音量|Purr volume|喉を鳴らす音量|呼嚕音量|골골송 음량
-穿透时指针经过猫会变淡|Fade on hover during click-through|透過時にカーソルを重ねると薄くする|穿透時指標經過貓會變淡|클릭 통과 중 포인터가 닿으면 고양이가 흐려져요
-亲近|Close|なかよし|親近|친밀함
-摸头多久开始呼噜|Time before purring|喉を鳴らすまでの時間|摸頭多久開始呼嚕|쓰다듬으면 골골거리기까지
-长按摸头后，前爪会交替踩奶。打开呼噜音效就能听见声音。|Purring alternates the front paws. Enable purr audio to hear it.|喉を鳴らしながら前足を交互にふみふみします。音は設定で有効にできます。|長按摸頭後，前爪會交替踩奶。開啟呼嚕音效就能聽見聲音。|머리를 길게 누르면 앞발로 번갈아 꾹꾹이를 해요. 골골송을 켜면 소리도 들려요.
-回应慢眨眼的概率|Chance of returning a slow blink|ゆっくりまばたきを返す確率|回應慢眨眼的機率|천천히 눈을 깜빡일 때 응답 확률
-双击头部可以对它眨眼。亲密度越高，收到回应的机会越大。|Double-click the head to slow-blink. Closer pets respond more often.|頭をダブルクリックするとゆっくりまばたき。仲良くなるほど返してくれます。|雙擊頭部可以對它眨眼。親密度越高，收到回應的機會越大。|머리를 두 번 클릭하면 눈인사를 건네요. 친해질수록 답할 확률이 높아져요.
-只用鼠标多久来找存在感|Mouse-only time before seeking attention|マウス操作が続いてから甘えてくるまで|只用滑鼠多久來找存在感|마우스만 쓸 때 관심을 끌기까지
 分钟|min|分|分鐘|분
-只动鼠标一段时间后，它会自己碰一下键盘。设为 0 可关闭。|The cat taps a key or the space bar and looks up. Set to 0 to disable.|キーかスペースを叩いてこちらを見ます。0で無効にできます。|只動滑鼠一段時間後，它會自己碰一下鍵盤。設為 0 可關閉。|마우스만 계속 쓰면 스스로 키보드를 건드려요. 0으로 설정하면 꺼져요.
-睡觉|Sleep|睡眠|睡覺|수면
 睡多久后霸占键盘|Time before sprawling on the keyboard|キーボードに寝そべるまでの時間|睡多久後霸佔鍵盤|잠든 뒤 키보드를 차지하기까지
 入睡后再等这么久，它就会挪到键盘上。设为 0 可关闭。|After sleeping this long, the pet sprawls on the keyboard. Set to 0 to disable.|眠ってからこの時間が経つとキーボードに寝そべります。0で無効です。|入睡後再等這麼久，它就會挪到鍵盤上。設為 0 可關閉。|잠든 후 이 시간이 지나면 키보드 위로 옮겨 가요. 0으로 설정하면 꺼져요.
 照顾你|Wellbeing|休憩の見守り|照顧你|건강 챙기기
@@ -407,30 +317,16 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 深夜催睡|Late-night reminders|夜更かしのお知らせ|深夜催睡|늦은 밤 취침 알림
 超过设定时间还在操作电脑，宠物会打哈欠、提醒你休息。|After this hour, the pet grows sleepy and occasionally reminds you to rest.|指定時刻以降も作業していると、あくびをして休むように促します。|超過設定時間還在操作電腦，寵物會打哈欠、提醒你休息。|설정한 시각이 지나도 컴퓨터를 사용하면 하품하며 쉬라고 알려줘요.
 几点算深夜|Late-night hour|夜更かしと見なす時刻|幾點算深夜|취침 알림 시각
-专注多久|Focus duration|集中時間|專注多久|집중 시간
-从菜单启动计时。专注期间宠物会安静待在桌边。|Start the timer from the menu. The pet stays calm during focus time.|メニューから開始できます。集中中は静かに見守ります。|從選單啟動計時。專注期間寵物會安靜待在桌邊。|메뉴에서 타이머를 시작하세요. 집중하는 동안 곁에서 조용히 기다려요.
-休息多久|Break duration|休憩時間|休息多久|휴식 시간
 高冷|Aloof|クール|高冷|도도함
 喜欢独处，摸一会儿就会走神。|Independent, tires of petting and seldom responds.|自立派。なで過ぎると嫌がり、返事は控えめです。|喜歡獨處，摸一會兒就會走神。|혼자 있는 걸 좋아하고 조금만 쓰다듬어도 한눈을 팔아요.
 粘人|Affectionate|甘えんぼ|粘人|애교쟁이
 爱被摸头，也常主动来找你。|Loves petting, purrs quickly and often seeks you out.|なでられるのが大好き。すぐに喉を鳴らし、よく甘えてきます。|愛被摸頭，也常主動來找你。|머리를 쓰다듬어 주면 좋아하고 자주 먼저 다가와요.
-暴躁|Grumpy|短気|暴躁|다혈질
-容易着急，要安静一会儿才肯消气。|Easy to annoy and slow to calm down.|すぐに怒って、機嫌が戻るまで少しかかります。|容易著急，要安靜一會兒才肯消氣。|쉽게 조급해지고 조용히 쉬어야 화가 풀려요.
-胆小|Timid|臆病|膽小|겁쟁이
-鼠标一晃，就会睁大眼睛张望。|Easily startled awake and wide-eyed at sudden movements.|起こされやすく、少しの物音にも目を丸くします。|滑鼠一晃，就會睜大眼睛張望。|마우스가 움직이면 눈을 크게 뜨고 두리번거려요.
-小鱼干|Fish treats|おさかな|小魚乾|말린 생선
+小鱼干|Dried fish|煮干し|小魚乾|말린 생선
 骨头饼干|Bone biscuits|骨形ビスケット|骨頭餅乾|뼈다귀 쿠키
-贝壳|Shells|貝がら|貝殼|조개껍데기
-狗粮|Dog food|ドッグフード|狗糧|강아지 사료
-口粮|Food|ごはん|口糧|사료
 鸡肉脆粒|Chicken kibble|チキンのカリカリ|雞肉脆粒|바삭한 닭고기
 草地网球|Tennis ball|テニスボール|草地網球|잔디밭 테니스공
-所有桌宠共用余额|All pets share this balance|残高はすべてのペットで共通です|所有桌寵共用餘額|모든 펫이 잔액을 공유해요
 今天获得的奖励|Rewards earned today|今日もらったごほうび|今天獲得的獎勵|오늘 받은 보상
-余额不足。|Insufficient balance.|残高が足りません。|餘額不足。|잔액이 부족해요.
-小鱼干余额|Fish treat balance|おさかな残高|小魚乾餘額|말린 생선 잔액
 按键进度|Typing progress|キー入力の進み具合|按鍵進度|키 입력 진행률
-下一条小鱼干的按键进度|Progress to the next treat|次のおさかなまでの進捗|下一條小魚乾的按鍵進度|다음 말린 생선까지의 진행률
 正在读取衣柜…|Loading wardrobe…|クローゼットを読み込み中…|正在讀取衣櫃…|옷장을 불러오는 중…
 兑换头饰|Redeem accessories|アクセサリー交換|兌換頭飾|머리 장식 교환
 常备装扮|Everyday outfits|いつもの衣装|常備裝扮|기본 의상
@@ -439,12 +335,9 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 完成休息|Take a break|休憩を完了|完成休息|휴식 완료
 完成番茄专注|Complete a focus session|集中タイムを完了|完成番茄專注|집중 세션 완료
 成功对眨眼|Exchange a slow blink|まばたきを交わす|成功對眨眼|눈인사 성공
-项圈与桌面主题|Collars & desk themes|首輪とデスクテーマ|項圈與桌面主題|목걸이와 책상 테마
 已得|Earned|獲得済み|已得|획득
 已选用|Equipped|装備中|已選用|선택됨
 穿戴|Wear|装備する|穿戴|착용
-条小鱼干|fish treats|おさかな|條小魚乾|말린 생선
-今天获得的小鱼干|Treats earned today|今日もらったおさかな|今天獲得的小魚乾|오늘 받은 말린 생선
 你们的关系 ·|Your bond ·|なかよし度 ·|你們的關係 ·|우리 사이 ·
 这一周的按键次数|Keystrokes this week|今週のキー入力|這一週的按鍵次數|이번 주 키 입력 횟수
 保存成图片|Save image|画像を保存|儲存成圖片|이미지로 저장
@@ -475,7 +368,6 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 多久睡着|Sleep after|眠るまでの時間|多久睡著|잠들기까지
 声音（摸它时呼噜）|Purr when petted|なでたときに喉を鳴らす|聲音（摸它時呼嚕）|소리 (쓰다듬으면 골골거려요)
 调节反应…|Adjust reactions…|反応を調整…|調節反應…|반응 조절…
-隐私模式（不显示键名）|Privacy mode (hide key labels)|プライバシーモード（キー名を隠す）|隱私模式（不顯示鍵名）|개인정보 보호 (키 이름 숨기기)
 鼠标穿透（按住 Option 临时解锁）|Click-through (hold Option to interact)|クリック透過（Option 長押しで一時解除）|滑鼠穿透（按住 Option 臨時解鎖）|클릭 통과 (Option을 누르면 일시 해제)
 鼠标穿透（按住 Alt 临时解锁）|Click-through (hold Alt to interact)|クリック透過（Alt 長押しで一時解除）|滑鼠穿透（按住 Alt 臨時解鎖）|클릭 통과 (Alt를 누르면 일시 해제)
 回到右下角|Reset to bottom right|右下に戻す|回到右下角|오른쪽 아래로 이동
@@ -485,17 +377,14 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 启用键盘互动…（输入监控）|Enable keyboard input…|キーボード連携を有効にする…|啟用鍵盤互動…（輸入監控）|키보드 연동 켜기… (입력 모니터링)
 授权后重新启动|Restart after granting access|許可したら再起動|授權後重新啟動|권한 허용 후 다시 시작
 退出墨爪键盘猫|Quit InkPaw|墨爪を終了|退出墨爪鍵盤貓|InkPaw 종료
-花纹|Coat pattern|毛柄|花紋|무늬
 大小|Size|大きさ|大小|크기
 特小|Extra small|極小|特小|매우 작게
 小|Small|小|小|작게
 中|Medium|中|中|보통
 大|Large|大|大|크게
 特大|Extra large|特大|特大|매우 크게
-立体效果（3D）|3D shading|立体表示（3D）|立體效果（3D）|입체 효과 (3D)
 眼睛颜色|Eye color|目の色|眼睛顏色|눈 색상
 鸳鸯眼（一蓝一金）|Odd eyes (blue and gold)|オッドアイ（青と金）|鴛鴦眼（一藍一金）|오드아이 (파랑과 금색)
-手套颜色|Paw colors|足先の色|手套顏色|장갑 색상
 陪着它|Add a companion|仲間を加える|陪著它|친구 추가
 它的毛色|Second pet’s coat|2匹目の毛色|它的毛色|친구의 털색
 怎么相处|How they interact|過ごし方|怎麼相處|함께 지내는 방식
@@ -512,20 +401,15 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 墨爪键盘猫 需要「输入监控」权限才能跟着你敲键盘|Allow Input Monitoring for InkPaw to follow your typing|タイピングに反応させるには墨爪の入力監視を許可してください|墨爪鍵盤貓 需要「輸入監控」權限才能跟著你敲鍵盤|타이핑을 따라 하려면 InkPaw에 입력 모니터링 권한이 필요해요
 打开系统设置|Open System Settings|システム設定を開く|開啟系統設定|시스템 설정 열기
 稍后|Later|あとで|稍後|나중에
-请选择墨爪设置或猫咪配色 JSON|Choose an InkPaw backup or pet JSON file.|墨爪の設定またはペットのJSONを選んでください。|請選擇墨爪設定或貓咪配色 JSON|InkPaw 설정 또는 고양이 색상 JSON을 선택하세요
 文件里没有可应用的设置|No compatible settings in this file.|適用できる設定がありません。|檔案裡沒有可應用的設定|적용할 설정이 없어요
 已导入设置并合并每日小结。|Settings imported and daily counts merged.|設定を読み込み、毎日の集計を統合しました。|已匯入設定併合並每日小結。|설정을 가져와 일일 기록을 합쳤어요.
 已导入设置。|Settings imported.|設定を読み込みました。|已匯入設定。|설정을 가져왔어요.
-小鱼干还不够。|You need more fish treats.|おさかなが足りません。|小魚乾還不夠。|말린 생선이 부족해요.
-条|fish|匹|條|마리
-形象底模|Body model|ベースモデル|形象底模|기본 모델
 猫|Cat|猫|貓|고양이
 狗|Dog|犬|狗|강아지
 鲸|Whale|クジラ|鯨|고래
-狸奴|狸奴|狸奴|狸奴|리누
-狸奴 2|狸奴 2|狸奴 2|狸奴 2|리누 2
+狸奴|Linu|狸奴|狸奴|리누
 英国可卡犬|English Cocker Spaniel|イングリッシュ・コッカー・スパニエル|英國可卡犬|잉글리시 코커스패니얼
-蓝色大肥鱼|DeepSeek-chan|DeepSeekちゃん|藍色大肥魚|파란 통통이
+蓝色大肥鱼|Big Blue Fish|ぷくぷく青魚|藍色大肥魚|파란 통통이
 鲸鱼娘|Whale girl|クジラ娘|鯨魚娘|고래 소녀
 形象底模支持 cat、dog、whale 或 whalegirl|Supported body models: cat, dog, whale and whalegirl.|ベースモデルは cat・dog・whale・whalegirl に対応しています。|形象底模支援 cat、dog、whale 或 whalegirl|기본 모델은 cat, dog, whale 또는 whalegirl을 지원해요
 棕色虎斑猫|Brown tabby|ブラウンタビー|棕色虎斑貓|갈색 태비 고양이
@@ -545,11 +429,8 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 竞速条纹鼠标|Racing stripes|レーシングストライプ|競速條紋滑鼠|레이싱 줄무늬 마우스
 复古轨迹球|Retro trackball|レトロなトラックボール|復古軌跡球|레트로 트랙볼
 我的鼠标图案|My mouse image|自分のマウス画像|我的滑鼠圖案|내 마우스 이미지
-键盘、鼠标与时钟|Keyboards, mice & clocks|キーボード・マウス・時計|鍵盤、滑鼠與時鐘|키보드, 마우스와 시계
 键盘材质|Keyboard finish|キーボード素材|鍵盤材質|키보드 소재
 鼠标造型|Mouse design|マウスの形|滑鼠造型|마우스 디자인
-桌面模式|Desk mode|操作モード|桌面模式|책상 모드
-键鼠 · 按设置跟随手柄|Keyboard & mouse (automatic controller)|キーボード・マウス（ゲームパッド自動切替）|鍵鼠 · 按設定跟隨手柄|키보드와 마우스 · 설정에 따라 게임패드 연동
 常驻手柄|Always show controller|ゲームパッドを常に表示|常駐手柄|항상 게임패드 표시
 经典番茄徽章|Classic timer badge|定番のタイマーバッジ|經典番茄徽章|클래식 토마토 배지
 我的时钟图案|My clock image|自分の時計画像|我的時鐘圖案|내 시계 이미지
@@ -562,29 +443,11 @@ OBS 浏览器源地址|OBS source URL|OBSソースのアドレス|OBS 瀏覽器�
 图片无法解码。|This image could not be decoded.|画像を読み取れませんでした。|圖片無法解碼。|이미지를 읽을 수 없어요.
 图片过于复杂，请裁切后再选。|Crop the image and try again.|画像をトリミングして再度お試しください。|圖片過於複雜，請裁切後再選。|이미지가 너무 복잡해요. 잘라서 다시 선택하세요.
 请选取不超过 8 MB 的设置文件|Choose a backup under 8 MB.|8 MB以下の設定ファイルを選んでください。|請選取不超過 8 MB 的設定檔案|8MB 이하의 설정 파일을 선택하세요
-自定义形象规则与模板|Custom pet format & templates|カスタムペットの仕様とテンプレート|自訂形象規則與模板|맞춤 외모 규칙과 템플릿
-复制模板|Copy template|テンプレートをコピー|複製模板|템플릿 복사
-复制生成提示词|Copy design prompt|生成用プロンプトをコピー|複製生成提示詞|생성 프롬프트 복사
-当前形象 JSON 模板|Current pet JSON template|選択中のペットのJSONテンプレート|目前形象 JSON 模板|현재 외모 JSON 템플릿
-已复制模板。|Template copied.|テンプレートをコピーしました。|已複製模板。|템플릿을 복사했어요.
-已复制提示词。|Prompt copied.|プロンプトをコピーしました。|已複製提示詞。|프롬프트를 복사했어요.
-内容已选中，可使用系统复制快捷键。|Text selected. Use your system copy shortcut.|選択済みです。ショートカットでコピーしてください。|內容已選中，可使用系統複製快捷鍵。|내용을 선택했어요. 시스템 복사 단축키를 사용하세요.
-文件用 UTF-8 保存为 名字.keycat.json，小于 64 KB。type 固定为 keycat-cat，version 为数字 1。cat.name 最长 40 字。|Save a UTF-8 file named pet.keycat.json under 64 KB. Use type keycat-cat, numeric version 1, and a cat.name of up to 40 characters.|UTF-8、64 KB未満の 名前.keycat.json で保存します。type は keycat-cat、version は数値1、cat.name は40文字までです。|檔案用 UTF-8 儲存為 名字.keycat.json，小於 64 KB。type 固定為 keycat-cat，version 為數字 1。cat.name 最長 40 字。|UTF-8로 이름.keycat.json에 저장하세요. 크기는 64KB 미만, type은 keycat-cat, version은 숫자 1, cat.name은 최대 40자예요.
-species 选择 cat、dog、whale 或 whalegirl。蓝色大肥鱼使用 whalegirl 和 silhouette: deepseekChan。旧文件未指定底模时默认使用猫。colors.fur 必填，颜色用 #RRGGBB。左右瞳色分别为 eyeL、eyeR。|Set species to cat, dog, whale or whalegirl. Use whalegirl with silhouette deepseekChan for DeepSeek-chan. Older profiles without a model default to cat. Use #RRGGBB colors, including colors.fur and separate eyeL and eyeR values.|species は cat・dog・whale・whalegirl に対応します。DeepSeekちゃんは whalegirl と silhouette: deepseekChan を使います。ベースモデルが未指定の旧形式は猫になります。colors.fur は必須、色は #RRGGBB、左右の目は eyeL と eyeR です。|species 選擇 cat、dog、whale 或 whalegirl。藍色大肥魚使用 whalegirl 和 silhouette: deepseekChan。舊檔案未指定底模時預設使用貓。colors.fur 必填，顏色用 #RRGGBB。左右瞳色分別為 eyeL、eyeR。|species는 cat, dog, whale, whalegirl 중 하나예요. 파란 통통이는 whalegirl과 silhouette 값 deepseekChan을 사용해요. 기본 모델이 없는 이전 파일은 고양이로 표시해요. colors.fur는 필수이며 색상은 #RRGGBB, 왼쪽과 오른쪽 눈은 eyeL과 eyeR이에요.
-shape 的 head 为 0.85–1.2，girth 为 0.88–1.18，ears 为 0.75–1.5，eyes 为 0.8–1.3，tail 为 0.7–1.5。1 为原始比例。花纹开关使用 true 或 false。|Shape ranges: head 0.85–1.2, girth 0.88–1.18, ears 0.75–1.5, eyes 0.8–1.3 and tail 0.7–1.5. The original scale is 1. Markings use true or false.|shape の範囲は head 0.85–1.2、girth 0.88–1.18、ears 0.75–1.5、eyes 0.8–1.3、tail 0.7–1.5。1が元の比率です。模様は true または false で指定します。|shape 的 head 為 0.85–1.2，girth 為 0.88–1.18，ears 為 0.75–1.5，eyes 為 0.8–1.3，tail 為 0.7–1.5。1 為原始比例。花紋開關使用 true 或 false。|shape에서 head는 0.85–1.2, girth는 0.88–1.18, ears는 0.75–1.5, eyes는 0.8–1.3, tail은 0.7–1.5예요. 1이 원래 비율이에요. 무늬는 true 또는 false를 사용하세요.
-可选 parts 最多 20 件。挂点可选 head、body、leftEar、rightEar、tail，几何体可选 sphere、box、cone、cylinder。部件需要六位十六进制 color。|Add up to 20 parts on head, body, leftEar, rightEar or tail. Use sphere, box, cone or cylinder and a six-digit hex color.|parts は20個まで。取り付け先は head・body・leftEar・rightEar・tail、形状は sphere・box・cone・cylinder。色は6桁の16進数です。|可選 parts 最多 20 件。掛點可選 head、body、leftEar、rightEar、tail，幾何體可選 sphere、box、cone、cylinder。部件需要六位十六進位制 color。|parts는 최대 20개까지 추가할 수 있어요. 부착 위치는 head, body, leftEar, rightEar, tail 중에서, 도형은 sphere, box, cone, cylinder 중에서 골라요. color는 여섯 자리 16진수로 지정하세요.
-position、size、rotation 都是 [x,y,z]。X 向屏幕右，Y 向上，Z 向前。位置每轴 −1.5 至 1.5，完整尺寸每轴 0.02 至 1.6，旋转每轴 −180° 至 180°。头部挂点的原点在头中心，body 在座位中心。|Use [x,y,z] for position, size and rotation. Axes point right, up and forward. Position: −1.5 to 1.5. Full size: 0.02 to 1.6. Rotation: ±180°. Head and body origins are at the head and seat centres.|position・size・rotation は [x,y,z]。軸は右・上・手前です。位置は各軸−1.5〜1.5、サイズは0.02〜1.6、回転は±180°。原点は頭の中心または着座位置の中心です。|position、size、rotation 都是 [x,y,z]。X 向螢幕右，Y 向上，Z 向前。位置每軸 −1.5 至 1.5，完整尺寸每軸 0.02 至 1.6，旋轉每軸 −180° 至 180°。頭部掛點的原點在頭中心，body 在座位中心。|position, size, rotation은 [x,y,z] 형식이에요. X는 화면 오른쪽, Y는 위, Z는 앞쪽이에요. 축별 위치는 −1.5~1.5, 전체 크기는 0.02~1.6, 회전은 −180°~180°예요. 머리 부착점의 원점은 머리 중앙이고 body는 앉는 자리 중앙이에요.
-敲键、鼠标、眨眼和休息由底模驱动。部件随挂点运动。导入只读取 JSON 的几何与配色数据，模型、脚本和远程纹理不在文件格式内。|The base model animates typing, mouse use, blinking and rest. Parts follow their anchors. Import accepts geometry and color data, with no scripts or remote textures.|タイピング・マウス操作・まばたき・休憩はベースモデルが行い、部品は取り付け先と一緒に動きます。読み込み対象はJSONの形状と色です。|敲鍵、滑鼠、眨眼和休息由底模驅動。部件隨掛點運動。匯入只讀取 JSON 的幾何與配色資料，模型、指令碼和遠端紋理不在檔案格式內。|기본 모델이 키 입력, 마우스, 눈 깜빡임, 휴식을 담당해요. 부품은 부착점을 따라 움직여요. JSON에서 도형과 색상만 읽고 모델, 스크립트, 원격 텍스처는 지원하지 않아요.
 在输入监控里允许这份「墨爪键盘猫」，即可让猫响应其他应用的物理按键。|Enable this copy of InkPaw in Input Monitoring to react to physical keys in other apps.|他のアプリでのキー入力に反応させるには、入力監視でこの墨爪を許可してください。|在輸入監控裡允許這份「墨爪鍵盤貓」，即可讓貓響應其他應用的物理按鍵。|입력 모니터링에서 이 InkPaw 앱을 허용하면 다른 앱에서 누른 실제 키에도 고양이가 반응해요.
 基础形象|Base model|ベースモデル|基礎形象|기본 외모
-闹钟外观|Clock designs|時計のデザイン|鬧鐘外觀|알람 시계 디자인
-连续打字半分钟后会举起键盘摔一下|Smash the keyboard after half a minute of continuous typing|30秒続けてタイピングするとキーボードを叩きつける|連續打字半分鐘後會舉起鍵盤摔一下|30초 연속 입력하면 키보드를 들어 내리쳐요
 在另一台设备导入备份即可接着养。两台都用过时，把最新备份导回第一台，同一天的按键会合并。自定义键鼠和钟面图片随设置一起带走。|Import the backup on another device. If you use both, import the latest backup back on the first to merge daily typing counts. Custom desk images travel with your settings.|別の端末にバックアップを読み込んで引き継げます。両方を使ったら最新のバックアップを元の端末にも読み込むと、同じ日の入力回数が統合されます。カスタム画像も一緒に移せます。|在另一臺裝置匯入備份即可接著養。兩臺都用過時，把最新備份導回第一臺，同一天的按鍵會合並。自訂鍵鼠和鐘面圖片隨設定一起帶走。|다른 기기에서 백업을 가져와 이어서 키워 보세요. 두 기기를 모두 썼다면 최신 백업을 처음 기기로 가져오세요. 같은 날의 키 입력을 합치고 맞춤 키보드, 마우스, 시계 이미지도 함께 옮겨요.
-形象与桌面|Pets & desk studio|ペットとデスク|形象與桌面|외모와 책상
-新增狸花、英国可卡犬、可导入的桌面素材，以及私密联机和自选 AI 伙伴。|New tabbies, an English Cocker Spaniel, custom desk images, private pairing and an optional AI companion.|キジトラ、イングリッシュ・コッカー・スパニエル、デスク画像の読み込み、プライベート接続、AIパートナーを追加しました。|新增狸花、英國可卡犬、可匯入的桌面素材，以及私密連線和自選 AI 夥伴。|리화, 잉글리시 코커스패니얼, 책상 소재 가져오기, 비공개 친구 연결, AI 친구 선택 기능이 추가됐어요.
 使用中|In use|使用中|使用中|사용 중
 使用|Use|使う|使用|사용
-单只形象文件不能超过 64 KB。|A single pet profile must be 64 KB or smaller.|ペット単体のファイルは64 KB以下にしてください。|單隻形象檔案不能超過 64 KB。|펫 한 마리의 파일 크기는 64KB를 넘을 수 없어요.
 案头陪伴工坊|Desk companion studio|デスクの相棒工房|案頭陪伴工坊|책상 친구 공방
 桌宠与装扮|Pets & outfits|ペットとおしゃれ|桌寵與裝扮|펫과 의상
 我的伙伴|My companions|うちの仲間|我的夥伴|내 친구들
@@ -610,7 +473,6 @@ position、size、rotation 都是 [x,y,z]。X 向屏幕右，Y 向上，Z 向前
 完整桌面存档|Full desk backup|デスクの完全バックアップ|完整桌面備份|전체 책상 백업
 导出存档|Export backup|バックアップを書き出す|匯出備份|백업 내보내기
 恢复存档|Restore backup|バックアップを復元|還原備份|백업 복원
-旧版单宠文件|Legacy pet files|旧形式のペットファイル|舊版單寵檔案|이전 버전 펫 파일
 常规与权限|General & permissions|一般と権限|常規與權限|일반 및 권한
 OBS 直播源|OBS source|OBS配信ソース|OBS 直播源|OBS 방송 소스
 好友联机|Join a friend|友だちとつなぐ|好友連線|친구와 연결
@@ -620,12 +482,10 @@ AI 伙伴|AI companion|AIパートナー|AI 夥伴|AI 친구
 浅色壁纸|Light wallpaper|明るい壁紙|淺色桌布|밝은 배경
 深色壁纸|Dark wallpaper|暗い壁紙|深色桌布|어두운 배경
 挑选或微调桌边陪你打字的小伙伴|Choose a typing companion and fine-tune their look.|一緒にタイピングする仲間を選んで、見た目を調整しましょう。|挑選或微調桌邊陪你打字的小夥伴|함께 타이핑할 친구를 고르고 외모를 꾸며 보세요.
-用敲键攒下的小鱼干，换点小零食与桌边小物|Trade treats earned by typing for snacks and desk décor.|キー入力で集めたおさかなを、おやつや小物と交換。|用敲鍵攢下的小魚乾，換點小零食與桌邊小物|타이핑으로 모은 말린 생선을 간식과 책상 소품으로 바꿔 보세요.
 自由搭配键鼠套装、茶杯、窗口穿透与本地音效|Mix keyboard sets and cups, then adjust click-through and sounds.|キーボード、マウス、カップ、クリック透過や効果音を自由に設定。|自由搭配鍵鼠套裝、茶杯、視窗穿透與本地音效|키보드, 마우스, 찻잔을 고르고 클릭 통과와 효과음을 설정하세요.
 定个合拍的性格，开启番茄钟让它监督你休息|Pick a personality and use the focus timer for break reminders.|相性のいい性格を選んで、ポモドーロで休憩をお知らせ。|定個合拍的性格，開啟番茄鐘讓它監督你休息|잘 맞는 성격을 고르고 뽀모도로로 휴식 알림을 받으세요.
 留下可爱瞬间、查看今日手账，或把伙伴打包带去新电脑|Capture a moment, open today’s journal or move to a new computer.|かわいい瞬間や今日の記録を残したり、新しいパソコンへお引っ越し。|留下可愛瞬間、檢視今日手帳，或把夥伴打包帶去新電腦|귀여운 순간을 남기고 일지를 보거나 친구를 새 컴퓨터로 옮겨 보세요.
 管理输入监控权限、OBS 透明直播源、好友联机与 AI 伙伴|Manage input permissions, transparent OBS sources, friends and AI.|入力監視の権限、OBSの透過配信、友だちやAIとの接続を管理。|管理輸入監控權限、OBS 透明直播源、好友連線與 AI 夥伴|입력 권한, OBS 투명 소스, 친구 연결과 AI를 관리하세요.
-绘本插画|Storybook|絵本風|繪本插畫|그림책
 精选案头套装|Featured desk sets|おすすめセット|精選案頭套裝|추천 책상 세트
 折耳燕尾服|Folded ears, tuxedo|折れ耳のハチワレ|折耳燕尾服|접힌 귀 턱시도
 暖橘虎斑|Ginger tabby|茶トラ|暖橘虎斑|치즈 태비
@@ -643,7 +503,6 @@ AI 伙伴|AI companion|AIパートナー|AI 夥伴|AI 친구
 雪白短毛|Snowy shorthair|雪色の短毛|雪白短毛|순백 단모
 卷毛短毛|Curly shorthair|巻き毛の短毛|捲毛短毛|곱슬 단모
 银白英短|Silver British|シルバーのブリティッシュ|銀白英短|실버 브리티시
-古画狸奴|Painted cat|古画の猫|古畫狸奴|옛 그림 속 고양이
 节奏反馈|Rhythm only|リズムのみ|節奏反饋|리듬 반응
 精确键位|Exact keys|正確なキー位置|精確鍵位|정확한 키 위치
 已暂停|Paused|一時停止中|已暫停|일시 정지됨
@@ -654,7 +513,6 @@ AI 伙伴|AI companion|AIパートナー|AI 夥伴|AI 친구
 穿透（按住 Option 临时解锁）|Click through (hold Option to interact)|クリック透過（Optionで一時解除）|穿透（按住 Option 臨時解鎖）|클릭 통과 (Option으로 일시 해제)
 墨爪记 · 日报|InkPaw · Daily|墨爪記 · 日報|墨爪記 · 日報|InkPaw · 하루
 今日陪伴手账|Daily journal|今日の手帳|今日陪伴手帳|오늘의 동행 일지
-今日入账|Earned today|今日のごほうび|今日入賬|오늘 받은 보상
 共同敲键|Keystrokes|キー入力|共同敲鍵|키 입력
 摸头呼噜|Head pats|なでなで|摸頭呼嚕|쓰다듬기
 案头打盹|Naps|お昼寝|案頭打盹|낮잠
@@ -666,14 +524,10 @@ AI 伙伴|AI companion|AIパートナー|AI 夥伴|AI 친구
 分|min|分|分|분
 添水|Offer water|水をあげる|添水|물 주기
 已添水|Water served|水を用意しました|已添水|물을 줬어요
-还没开吃，口粮已保留|Interrupted before eating. Portion kept.|食べ始めていないため、1食分を残しました|還沒開吃，口糧已保留|먹기 전에 멈춰서 사료가 남아 있어요
 等它忙完再试试。|Please wait until your pet is ready.|落ち着いてからもう一度お試しください。|等它忙完再試試。|조금 있다가 다시 시도하세요.
 正在开饭，吃第一口时消耗一份|One portion is used at the first bite|最初のひと口で1食分を消費します|正在開飯，吃第一口時消耗一份|첫입에 한 끼가 차감돼요
-已入包，点投喂开饭|Stored. Select Feed to serve.|購入済み。「あげる」で食事を開始|已入包，點投餵開飯|보관했어요. 먹이기를 눌러 주세요
 移动鼠标逗它，点击或打字结束|Move to tease. Click or type to stop.|マウスで遊び、クリックか入力で終了|移動滑鼠逗它，點選或打字結束|마우스로 놀아 주세요. 클릭하거나 입력하면 끝나요
 点穿戴即可换装|Select Wear to equip|「着せる」で着替えます|點穿戴即可換裝|착용을 눌러 옷을 갈아입혀 주세요
-兑换并穿戴|Redeem & wear|交換して着せる|兌換並穿戴|교환 후 착용
-兑换中…|Redeeming…|交換中…|兌換中…|교환 중…
 已穿戴|Equipped|着用中|已穿戴|착용 중
 点逗玩开始|Select Play to start|「遊ぶ」で開始|點逗玩開始|놀기를 눌러 시작하세요
 试用|Try|試す|試用|체험
@@ -681,23 +535,18 @@ AI 伙伴|AI companion|AIパートナー|AI 夥伴|AI 친구
 在桌面预览中试用|Try in the desk preview|デスクプレビューで試す|在桌面預覽中試用|책상 미리 보기에서 체험
 货架|Shelves|商品棚|貨架|진열대
 全部|All|すべて|全部|전체
-猫粮|Food|ごはん|貓糧|사료
 玩具|Toys|おもちゃ|玩具|장난감
 摆件|Desk décor|置き物|擺件|장식
 衣服头饰|Outfits|服・帽子|衣服頭飾|의상
 我的物品|My items|持ち物|我的物品|내 물건
-购买|Buy|購入|購買|구매
 投喂|Feed|あげる|投餵|먹이기
 逗玩|Play|遊ぶ|逗玩|놀기
 摆上|Place|置く|擺上|배치
 已拥有|Owned|所持|已擁有|보유 중
 已摆放|On desk|設置中|已擺放|배치됨
-已购入|Purchased|購入済み|已購入|구매함
 已投喂|Fed|ごはんをあげました|已投餵|먹였어요
 开始逗玩|Playing|遊んでいます|開始逗玩|노는 중
 已收起|Put away|片づけました|已收起|치웠어요
-尚无已购物品|Your inventory is empty|購入した品はありません|尚無已購物品|아직 구매한 물건이 없어요
-小鱼脆粮|Fish-shaped kibble|おさかなカリカリ|小魚脆糧|생선 모양 사료
 鲑鱼肉泥|Salmon pâté|サーモンペースト|鮭魚肉泥|연어 무스
 羽穗逗猫棒|Feather teaser|羽根じゃらし|羽穗逗貓棒|깃털 낚싯대
 海盐毛线球|Seabreeze yarn|潮色の毛糸玉|海鹽毛線球|바다 소금 털실 공
@@ -706,25 +555,29 @@ AI 伙伴|AI companion|AIパートナー|AI 夥伴|AI 친구
 每次投喂用一份|One portion per feed|1回につき1食|每次投餵用一份|한 번에 한 끼
 可重复玩|Reusable toy|くり返し遊べます|可重複玩|여러 번 사용 가능
 正在读取…|Loading…|読み込み中…|正在讀取…|불러오는 중…
-再买一份|Buy another|もう1食購入|再買一份|한 끼 더 사기
 还差|Need|あと|還差|부족
 输入隐私|Input privacy|入力のプライバシー|輸入隱私|입력 개인정보 보호
 暂停或恢复|Pause or resume|一時停止・再開|暫停或恢復|일시 정지 또는 재개
 请使用托盘菜单|Use the tray menu|トレイメニューから操作|請使用系統匣選單|트레이 메뉴 이용
 识别到密码框时自动捂眼。部分网页或自定义输入框可能漏检，请在输入敏感内容前暂停监听。|Your pet covers its eyes in detected password fields. Some websites and custom fields may be missed. Pause before sensitive input.|パスワード欄を検出すると目を隠します。検出できない欄もあるので、重要な入力の前は一時停止してください。|偵測到密碼欄時自動遮眼。部分網頁或自訂欄位可能漏判，輸入敏感資料前請暫停監聽。|비밀번호 입력란을 감지하면 눈을 가려요. 일부 사이트나 맞춤 입력란은 감지되지 않으니 중요한 입력 전에는 일시 정지하세요.
 只传左右区域和节拍，不显示具体按键。|Only side and rhythm are shared. Key names stay hidden.|左右とリズムのみを伝え、キー名は表示しません。|僅傳送左右區域和節拍，不顯示實際按鍵。|좌우 영역과 리듬만 전달하고 키 이름은 숨겨요.
-按实际键位落爪。可在桌面工坊隐藏键名。|Paws follow actual keys. Hide key labels in the desk studio.|実際のキーを押します。デスク工房でキー名を隠せます。|依實際鍵位落爪，可在桌面工坊隱藏鍵名。|실제 키를 따라 눌러요. 책상 공방에서 키 이름을 숨길 수 있어요.
 已停止键鼠监听，伙伴安静休息。|Keyboard and mouse input paused. Your companion is resting.|キーとマウスの監視を停止して休憩中です。|已停止鍵鼠監聽，夥伴安靜休息。|키보드와 마우스 입력 감지를 멈추고 쉬고 있어요.
 一句话目标|Focus goal|今回の目標|一句話目標|한 줄 목표
 修完登录页样式|Finish the login page|ログイン画面を仕上げる|完成登入頁面樣式|로그인 화면 마무리하기
 听歌陪伴|Music companion|音楽のおとも|聽歌陪伴|음악 친구
-跟着音乐打拍子|Move to music|音楽に合わせて動く|跟著音樂打拍子|음악에 맞춰 움직이기
-佩戴复古耳机|Retro headphones|レトロなヘッドホン|佩戴復古耳機|레트로 헤드폰 착용
-切歌时显示曲名|Show track changes|曲の切り替え時に曲名を表示|切歌時顯示曲名|곡이 바뀌면 제목 표시
+佩戴耳机|Wear headphones|ヘッドホンをつける|佩戴耳機|헤드폰 착용
+预览听歌动作|Preview listening|音楽に乗る動きをプレビュー|預覽聽歌動作|음악 듣기 동작 미리 보기
+耳机|Headphones|ヘッドホン|耳機|헤드폰
+听歌时佩戴|Worn during playback|音楽の再生中に着用|聽歌時佩戴|음악 재생 중 착용
+焦糖复古耳机|Caramel classics|キャラメルレトロヘッドホン|焦糖復古耳機|캐러멜 레트로 헤드폰
+薄荷星翼耳机|Mint star wings|ミントスターウィング|薄荷星翼耳機|민트 별날개 헤드폰
+樱花耳机|Cherry blossoms|さくらヘッドホン|櫻花耳機|벚꽃 헤드폰
+黑胶唱片耳机|Vinyl headphones|レコードヘッドホン|黑膠唱片耳機|바이닐 헤드폰
+网易云音乐暂停后可能仍占用音频通道。允许辅助功能后，墨爪可读取播放菜单，及时停下。|NetEase Cloud Music can keep its audio stream open after pausing. Accessibility access lets InkPaw check its Play/Pause menu and stop promptly.|NetEase Cloud Music は一時停止後も音声出力を維持することがあります。アクセシビリティを許可すると、再生メニューを確認してすぐに動きを止めます。|網易雲音樂暫停後可能仍佔用音訊通道。允許輔助使用後，墨爪可讀取播放選單，及時停下。|NetEase Cloud Music은 일시 정지 후에도 오디오 출력을 유지할 수 있어요. 손쉬운 사용을 허용하면 재생 메뉴를 확인해 바로 멈출 수 있어요.
+打开辅助功能设置|Open Accessibility settings|アクセシビリティ設定を開く|打開輔助使用設定|손쉬운 사용 설정 열기
 仅读取播放器状态，不使用麦克风。节拍由动画生成，部分播放器可能不发送播放通知。|Uses player updates, never the microphone. Beats are animated. Some players do not send updates.|マイクは使わず、再生通知に合わせて動きます。リズムは演出です。通知非対応のプレーヤーもあります。|僅讀取播放器狀態，不使用麥克風。節拍由動畫產生，部分播放器可能不發送播放通知。|마이크 없이 재생 알림만 읽어요. 박자는 애니메이션이며 알림을 보내지 않는 플레이어도 있어요.
 编程伴侣|Coding companion|開発パートナー|程式夥伴|코딩 친구
 接收本机编程状态|Receive local coding status|この端末の開発状況を受信|接收本機程式開發狀態|로컬 코딩 상태 받기
-只接受带令牌的本机请求。模拟敲键不计入统计。关闭后令牌失效。|Only local requests with a token are accepted. Simulated keys do not count. Turning this off revokes the token.|トークン付きのローカル要求だけを受け付けます。模擬入力は集計されません。オフにするとトークンは失効します。|只接受帶權杖的本機請求。模擬敲鍵不計入統計。關閉後權杖失效。|토큰이 있는 로컬 요청만 받아요. 가상 입력은 집계하지 않으며 끄면 토큰이 만료돼요.
 本地脚本路径|Local script path|スクリプトのパス|本機指令碼路徑|로컬 스크립트 경로
 需要 Node.js。配置含私人令牌，请仅粘贴到个人配置文件。|Requires Node.js. Paste only into personal config files. Includes a private token.|Node.js が必要です。秘密トークンを含むため、個人用設定だけに貼り付けてください。|需要 Node.js。設定含私人權杖，請僅貼到個人設定檔。|Node.js가 필요해요. 개인 토큰이 포함되어 있으니 개인 설정 파일에만 붙여 넣으세요.
 可选对话接口|Optional chat provider|チャット連携（任意）|選用對話介面|선택 사항 · 대화 서비스
@@ -734,4 +587,391 @@ AI 伙伴|AI companion|AIパートナー|AI 夥伴|AI 친구
 复制 MCP|Copy MCP|MCP をコピー|複製 MCP|MCP 복사
 未能启动本机连接，请重试。|Local connection failed. Try again.|接続できません。再試行してください。|無法啟動本機連線，請重試。|로컬 연결에 실패했어요. 다시 시도하세요.
 已复制|Copied|コピー済み|已複製|복사됨
+所有伙伴共用|Shared by all companions|すべての仲間で共有|所有夥伴共用|모든 친구가 함께 사용해요
+活字还不够。|You need more Tiles.|活字が足りません。|活字還不夠。|활자가 아직 부족해요.
+收集活字，给伙伴换点零食与桌边小物|Collect Tiles for treats and little desk treasures|活字を集めて、仲間のおやつや机の小物と交換しよう|收集活字，給夥伴換點零食與桌邊小物|활자를 모아 친구의 간식이나 책상 소품으로 바꿔 보세요
+还没开吃，零食已保留|No bite yet. Your treat is safe.|まだ食べていないので、おやつは残っています|還沒開吃，零食已保留|아직 먹지 않아 간식을 보관했어요
+零食|Treats|おやつ|零食|간식
+换取|Exchange|交換する|換取|교환하기
+已换取|Exchanged|交換しました|已換取|교환했어요
+还没有收进物品|No items yet|まだ持ち物はありません|還沒有收進物品|아직 모은 물건이 없어요
+再换一份|Get another|もう一つ交換|再換一份|하나 더 교환
+活字|Tiles|活字|活字|활자
+今日字盘|Today’s tray|今日の活字|今日字盤|오늘의 활자판
+今日活字印|Today’s stamp|今日の活字印|今日活字印|오늘의 활자 도장
+已点亮|Collected|収集済み|已點亮|수집
+尚未收进|Not collected yet|まだ集めていません|尚未收進|아직 모으지 못했어요
+16 枚朱红稀印字|16 rare vermilion Tiles|朱の希少な活字 16個|16 枚朱紅稀印字|희귀한 주홍빛 활자 16개
+120 枚墨色常字|120 classic ink Tiles|墨の通常活字 120個|120 枚墨色常字|일반 먹빛 활자 120개
+敲满 300 键落字|300 keystrokes|300回のキー入力|敲滿 300 鍵落字|키 입력 300회
+磷虾干|Dried krill|乾燥オキアミ|磷蝦乾|말린 크릴새우
+今日收进|Collected today|今日集めた活字|今日收進|오늘 모은 활자
+零食收好了，点投喂开饭|Treat saved. Select Feed to serve.|おやつをしまいました。「あげる」で食事を開始|零食收好了，點投餵開飯|간식을 보관했어요. 먹이기를 눌러 주세요
+收好摆件|Put away|片づける|收好擺件|소품 치우기
+换取并穿戴|Exchange & wear|交換して着せる|換取並穿戴|교환 후 착용
+换取中…|Exchanging…|交換中…|換取中…|교환 중…
+图鉴|Collection|図鑑|圖鑑|도감
+点击字块查看字义|Select a Tile to see its meaning|活字を選んで意味を見よう|點選字塊查看字義|활자를 선택해 뜻을 살펴보세요
+尚未收进 · 敲键或日常陪伴时偶遇|Not collected yet · Find it while typing or spending time together|未収集 · キー入力や日々のふれあいで出会えます|尚未收進 · 敲鍵或日常陪伴時偶遇|아직 모으지 못했어요 · 키를 누르거나 함께 시간을 보내다 보면 만날 수 있어요
+敲键或专注，收进第一枚|Type or focus for your first Tile|入力や集中で最初の活字を|敲鍵或專注，收進第一枚|입력하거나 집중해 첫 활자를 모아 보세요
+书房光阴|In the study|書斎のひととき|書房光陰|서재의 시간
+自然风物|Nature|自然の風景|自然風物|자연 풍경
+松弛日常|Quiet moments|くつろぎの日々|悠閒日常|여유로운 일상
+状态节奏|Mood & rhythm|気分とリズム|狀態節奏|기분과 리듬
+桌边小兽|Desk companions|机のそばの仲間|桌邊小獸|책상 옆 친구
+朱红稀印字|Rare vermilion Tile|朱の希少な活字|朱紅稀印字|희귀한 주홍빛 활자
+桂月夜|Osmanthus Moon|桂の月夜|桂月夜|계수나무 달밤
+靛蓝 · 金桂与满月|Indigo · Golden blooms under a full moon|藍色・金木犀と満月|靛藍 · 金桂與滿月|남빛 · 금목서와 보름달
+桂花乌龙盏|Oolong bowl|桂花烏龍の茶碗|桂花烏龍盞|금목서 우롱 찻잔
+桂花月簪|Moon pin|月桂のかんざし|桂花月簪|달빛 비녀
+月夜耳机|Moon headphones|月夜のヘッドホン|月夜耳機|달밤 헤드폰
+望月灯|Moonwatch lamp|月見灯|望月燈|달맞이등
+鱼灯巷|Lantern Lane|金魚灯りの小路|魚燈巷|물고기 등불 골목
+朱砂 · 金鳞与流苏|Vermilion · Gold scales and tassels|朱色・金の鱗と房飾り|朱砂 · 金鱗與流蘇|주홍빛 · 금빛 비늘과 술
+朱漆元宵杯|Festival cup|朱塗りの祭り杯|朱漆元宵杯|주칠 축제 잔
+金鱼发夹|Goldfish clip|金魚の髪留め|金魚髮夾|금붕어 머리핀
+鱼灯耳机|Goldfish headphones|金魚のヘッドホン|魚燈耳機|금붕어 헤드폰
+游鱼花灯|Fish lantern|泳ぐ金魚の提灯|游魚花燈|헤엄치는 물고기 등
+樱吹雪|Petal Drift|桜吹雪|櫻吹雪|벚꽃 눈보라
+青瓷 · 樱花与春风|Celadon · Cherry blossoms on the breeze|青磁・桜と春風|青瓷 · 櫻花與春風|청자빛 · 벚꽃과 봄바람
+樱雪青瓷杯|Celadon cup|桜の青磁カップ|櫻雪青瓷杯|벚꽃 청자 잔
+玻璃花簪|Glass flower pin|ガラスの花かんざし|玻璃花簪|유리꽃 비녀
+花吹雪耳机|Petal headphones|花吹雪ヘッドホン|花吹雪耳機|꽃보라 헤드폰
+花瓣灯|Petal lamp|花びらの灯り|花瓣燈|꽃잎 조명
+雪松邮局|Cedar Post|雪杉郵便局|雪松郵局|설송 우체국
+松绿 · 初雪与信笺|Pine · First snow and letters|松葉色・初雪と便り|松綠 · 初雪與信箋|솔잎빛 · 첫눈과 편지
+雪松可可杯|Cocoa mug|雪杉ココアマグ|雪松可可杯|설송 코코아 잔
+信封胸针|Letter brooch|封筒のブローチ|信封胸針|편지 브로치
+羊羔绒耳机|Fleece headphones|ボアヘッドホン|羊羔絨耳機|양털 헤드폰
+雪景球|Snow globe|スノードーム|雪景球|스노 글로브
+夏日汽水铺|Summer Soda|夏のソーダ屋|夏日汽水舖|여름 소다 가게
+湖蓝 · 柠檬与气泡|Aqua · Lemon and bubbles|湖水色・レモンと泡|湖藍 · 檸檬與氣泡|물빛 · 레몬과 거품
+柠檬冰饮杯|Lemon cooler|冷たいレモンソーダ|檸檬冰飲杯|레몬 에이드 잔
+柠檬边夹|Lemon clip|レモンの髪留め|檸檬邊夾|레몬 머리핀
+气泡耳机|Fizz headphones|泡のヘッドホン|氣泡耳機|버블 헤드폰
+冰汽水灯|Soda lamp|ソーダランプ|冰汽水燈|소다 조명
+万圣南瓜屋|Pumpkin Cottage|ハロウィンの家|萬聖南瓜屋|핼러윈 호박집
+暮紫 · 南瓜与星火|Violet · Pumpkins and sparks|夕紫・かぼちゃと火花|暮紫 · 南瓜與星火|보랏빛 · 호박과 불꽃
+南瓜香料杯|Pumpkin spice mug|パンプキンマグ|南瓜香料杯|호박 향신료 머그
+小南瓜夹|Pumpkin clip|かぼちゃの髪留め|小南瓜夾|호박 머리핀
+夜巡耳机|Night watch headphones|夜回りヘッドホン|夜巡耳機|밤 산책 헤드폰
+南瓜灯|Jack-o’-lantern|かぼちゃランタン|南瓜燈|호박등
+复古咖啡馆|Retro Café|レトロ喫茶|復古咖啡館|레트로 카페
+胡桃木 · 手冲与奶泡|Walnut · Pour-over and milk foam|胡桃色・ドリップとミルクの泡|胡桃木 · 手沖與奶泡|호두나무빛 · 드립과 우유 거품
+榛果拿铁杯|Hazelnut latte|ヘーゼルラテ|榛果拿鐵杯|헤이즐넛 라테 잔
+咖啡豆夹|Coffee bean clip|珈琲豆の髪留め|咖啡豆夾|커피콩 머리핀
+胡桃木耳机|Walnut headphones|胡桃のヘッドホン|胡桃木耳機|호두나무 헤드폰
+手冲暖灯|Coffee lamp|珈琲の灯り|手沖暖燈|커피 무드등
+深海研究所|Deep Sea Lab|深海研究所|深海研究所|심해 연구소
+深海蓝 · 水母与波光|Deep blue · Jellyfish and ripples|紺碧・クラゲと波光|深海藍 · 水母與波光|쪽빛 · 해파리와 윤슬
+水母玻璃杯|Jellyfish glass|クラゲのグラス|水母玻璃杯|해파리 유리잔
+水母发夹|Jellyfish clip|クラゲの髪留め|水母髮夾|해파리 머리핀
+声呐耳机|Sonar headphones|ソナーヘッドホン|聲納耳機|소나 헤드폰
+浮游水母灯|Jellyfish lamp|クラゲの灯り|浮游水母燈|해파리 조명
+主题系列|Themes|テーマ|主題系列|테마
+本季精选|Season pick|季節のおすすめ|本季精選|계절 추천
+我的收藏|My collection|コレクション|我的收藏|내 컬렉션
+键盘|Keyboard|キーボード|鍵盤|키보드
+点单件试搭，播放音乐时自动换上耳机。|Select a piece to try it. Headphones appear during music playback.|個別にお試しできます。音楽再生中はヘッドホンに切り替わります。|點單件試搭，播放音樂時自動換上耳機。|하나씩 눌러 보세요. 음악을 들을 때 헤드폰을 써요.
+键盘、鼠标和杯子免费。换取后永久拥有下排三件。|The keyboard, mouse and cup are free. Exchange Tiles to keep all three pieces in the bottom row.|キーボード・マウス・カップは無料。下の3点は一度交換するとずっと使えます。|鍵盤、滑鼠和杯子免費。換取後永久擁有下排三件。|키보드와 마우스, 컵은 무료예요. 아래 세 가지는 한 번 교환하면 계속 쓸 수 있어요.
+整套试搭|Try set|セットを試す|整套試搭|세트 미리보기
+应用整套|Use set|セットを使う|套用整套|세트 적용
+用桌面三件套|Use desk trio|デスク3点を使う|用桌面三件組|책상 3종 적용
+应用单件|Use piece|これを使う|套用單件|하나만 적용
+换取三件|Get all 3|3点を交換|換取三件|3종 교환
+请选择墨爪完整桌面存档。|Choose a full InkPaw desktop backup.|墨爪のデスクトップ全体のバックアップを選んでください。|請選擇墨爪完整桌面存檔。|InkPaw 전체 데스크톱 백업을 선택해 주세요.
+金狸奴|Golden Linu|金狸奴|金狸奴|황금 리누
+古画褐虎斑|Brown tabby in ink|古画の茶トラ|古畫褐虎斑|옛 그림 속 갈색 줄무늬
+古画金虎斑|Golden tabby in ink|古画の金トラ|古畫金虎斑|옛 그림 속 금빛 줄무늬
+汇总今日落字、敲键节律与专注记录，可保存为活版明信片。|Save today’s Tiles, typing rhythm and focus sessions as a letterpress postcard.|今日集めた活字、打鍵のリズム、集中の記録を活版風のポストカードにして保存できます。|彙整今日落字、敲鍵節奏與專注紀錄，可儲存為活版明信片。|오늘 모은 활자와 타이핑 리듬, 집중 기록을 활판 엽서로 저장해 보세요.
+当前快捷键|Current shortcut|現在のショートカット|目前的快速鍵|현재 단축키
+配套耳机与摆件 →|Matching headphones & décor →|おそろいのヘッドホンと置き物 →|配套耳機與擺件 →|어울리는 헤드폰과 장식 →
+开启听歌陪伴|Enable music companion|音楽のおともをオンにする|開啟聽歌陪伴|음악 동반 모드 켜기
+听歌展示|Music display|音楽の表示|聽歌顯示|음악 표시
+只飘音符|Notes only|音符のみ|只飄音符|음표만
+切歌曲名|Track titles|曲名|切歌曲名|곡 제목
+实时歌词|Live lyrics|同期歌詞|即時歌詞|실시간 가사
+开启后仅用当前歌名与歌手向公开歌词库（LRCLIB）查询同步歌词并缓存在本机，不上传其他信息；无歌词或纯音乐时自动退回显示曲名。|Only the track title and artist are sent to LRCLIB, a public lyrics library. Synced lyrics are cached locally. Instrumentals and tracks without lyrics show the title instead.|曲名とアーティスト名のみを公開歌詞データベース（LRCLIB）に送信し、同期歌詞を端末に一時保存します。歌詞がない曲やインスト曲では曲名を表示します。|開啟後僅用目前歌名與歌手向公開歌詞庫（LRCLIB）查詢同步歌詞並快取於本機，不上傳其他資訊。無歌詞或純音樂時會自動顯示曲名。|공개 가사 서비스 LRCLIB에 곡 제목과 가수 이름만 전송하며 동기화된 가사는 기기에 임시 저장해요. 가사가 없거나 연주곡이면 제목을 표시해요.
+交替踏爪|Pat with alternate paws|前足を交互に動かす|交替踏爪|앞발 번갈아 두드리기
+摇尾巴|Wag tail|しっぽを振る|搖尾巴|꼬리 흔들기
+拍网球|Bat a tennis ball|テニスボールを転がす|拍網球|테니스공 치기
+轻拍桌面|Tap the desk|机を軽くたたく|輕拍桌面|책상 톡톡 치기
+抬起左手|Lift left hand|左手を上げる|抬起左手|왼손 들기
+轻摆尾鳍|Sway tail fin|尾びれを揺らす|輕擺尾鰭|꼬리지느러미 살랑이기
+轻抖耳鳍|Twitch ear fins|耳びれをぴくっと動かす|輕抖耳鰭|귀 지느러미 움찔하기
+甩动尾鳍|Flick tail fin|尾びれを振る|甩動尾鰭|꼬리지느러미 흔들기
+手背蹭脸|Rub cheek with hand|手の甲でほおをこする|手背蹭臉|손등으로 볼 문지르기
+枕臂入睡|Nap on arms|腕を枕に眠る|枕臂入睡|팔을 베고 자기
+伸手轻拍|Reach out and tap|手を伸ばして軽くタッチ|伸手輕拍|손을 뻗어 톡 치기
+尾鳍按空格|Tap space with tail fin|尾びれでスペースキー|尾鰭按空格|꼬리지느러미로 스페이스 바 누르기
+拍毛线球|Bat a ball of yarn|毛糸玉を転がす|拍毛線球|털실 공 치기
+专注时长|Focus duration|集中時間|專注時長|집중 시간
+休息时长|Break duration|休憩時間|休息時長|휴식 시간
+允许烦躁时捶桌与摔键盘|Allow desk thumps and keyboard slams when upset|イライラしたときに机やキーボードを叩く|煩躁時可捶桌或摔鍵盤|짜증이 나면 책상을 치거나 키보드를 내리치기
+快速晃鼠标时好奇张望|Look around when the mouse moves quickly|マウスを素早く動かすとキョロキョロする|快速移動滑鼠時好奇張望|마우스를 빠르게 흔들면 두리번거리기
+只用鼠标久了主动来找存在感|Ask for attention after a while with only mouse input|マウスだけの操作が続くとかまってほしがる|長時間只用滑鼠時主動討關注|마우스만 오래 쓰면 관심을 끌러 오기
+手柄模式|Controller mode|ゲームパッドのモード|控制器模式|게임패드 모드
+键鼠|Keyboard & mouse|キーボードとマウス|鍵盤和滑鼠|키보드와 마우스
+跟随手柄|Switch on controller input|ゲームパッド操作時に切り替え|使用控制器時切換|게임패드 입력 시 전환
+设为 100% 时，指针经过也不会变淡。|At 100%, hovering won’t dim your pet.|100% にすると、ポインタを重ねても半透明になりません。|設為 100% 時，指標移過也不會變淡。|100%로 설정하면 포인터를 올려도 흐려지지 않아요.
+按实际键位落爪，可隐藏按键提示。|Tap the exact keys you press. You can hide key labels.|押したキーと同じ位置を叩きます。キー名は非表示にできます。|依實際鍵位落爪，可隱藏按鍵提示。|실제로 누른 키를 짚어요. 키 이름은 숨길 수 있어요.
+单件混搭与自定义图案|Mix and match items & custom images|個別の組み合わせと画像の設定|單件混搭與自訂圖案|아이템 조합 및 사용자 이미지
+睡眠与番茄钟|Sleep & focus timer|睡眠とポモドーロ|睡眠與番茄鐘|수면과 뽀모도로
+日常互动偏好|Everyday interactions|日常のふれあい|日常互動偏好|일상 상호작용
+恢复默认性格与习惯|Reset personality and habits|性格と習慣を初期設定に戻す|還原預設性格與習慣|성격과 습관 초기화
+小剧场试看|Preview companion reactions|ミニシアターを試す|小劇場試看|작은 극장 미리 보기
+思考戴眼镜|Thinking glasses|考え中のメガネ|思考戴眼鏡|생각할 때 안경 쓰기
+敲杯等确认|Tap for approval|カップで確認待ち|敲杯等確認|컵을 톡톡 두드리기
+报错歪镜|Crooked glasses|エラーでずれるメガネ|報錯歪鏡|오류에 안경이 삐딱
+完工撒花|Confetti finish|完了の紙吹雪|完工撒花|완료 축하 꽃가루
+今日日报|Today|今日の日報|今日日報|오늘의 기록
+本周邮简|Weekly postcard|今週の便り|本週郵簡|이번 주 엽서
+本周主字|Tile of the week|今週の一字|本週主字|이번 주의 글자
+等本周第一枚活字|Waiting for this week’s first Tile|今週最初の活字を待っています|等本週第一枚活字|이번 주 첫 활자를 기다려요
+本周总敲键|Total keystrokes|今週のキー入力|本週總敲鍵|이번 주 키 입력
+最常陪伴时段|Busiest hour|いちばん一緒にいた時間帯|最常陪伴時段|가장 바빴던 시간대
+本周专注次数|Focus sessions|今週の集中回数|本週專注次數|이번 주 집중 횟수
+保存邮简分享图|Save postcard image|便りを画像で保存|儲存郵簡分享圖|엽서 이미지 저장
+全屏时转为桌边探头|Peek from the edge in full screen|フルスクリーンでは画面の端からのぞく|全螢幕時改為桌邊探頭|전체 화면에서 가장자리로 숨기
+小寒|Minor Cold|小寒|小寒|소한
+大寒|Major Cold|大寒|大寒|대한
+立春|Start of Spring|立春|立春|입춘
+雨水|Rain Water|雨水|雨水|우수
+惊蛰|Awakening of Insects|啓蟄|驚蟄|경칩
+春分|Spring Equinox|春分|春分|춘분
+清明|Pure Brightness|清明|清明|청명
+谷雨|Grain Rain|穀雨|穀雨|곡우
+立夏|Start of Summer|立夏|立夏|입하
+小满|Grain Buds|小満|小滿|소만
+芒种|Grain in Ear|芒種|芒種|망종
+夏至|Summer Solstice|夏至|夏至|하지
+小暑|Minor Heat|小暑|小暑|소서
+大暑|Major Heat|大暑|大暑|대서
+立秋|Start of Autumn|立秋|立秋|입추
+处暑|End of Heat|処暑|處暑|처서
+白露|White Dew|白露|白露|백로
+秋分|Autumn Equinox|秋分|秋分|추분
+寒露|Cold Dew|寒露|寒露|한로
+霜降|Frost’s Descent|霜降|霜降|상강
+立冬|Start of Winter|立冬|立冬|입동
+小雪|Minor Snow|小雪|小雪|소설
+大雪|Major Snow|大雪|大雪|대설
+冬至|Winter Solstice|冬至|冬至|동지
+你停下来想事情的时候，我替你把键盘捂暖了。|While you paused to think, I kept the keyboard warm for you.|考えごとをしてる間、キーボードをあっためておいたよ。|你停下來想事情的時候，我替你把鍵盤捂暖了。|네가 잠깐 생각에 잠긴 사이에 내가 키보드를 따뜻하게 데워 뒀어.
+把这周的敲键声折好，塞进信封，寄给你。|I folded up this week’s tap-tap-taps and tucked them in this envelope for you.|今週のカタカタの音を折りたたんで、封筒に入れて送るね。|把這週的敲鍵聲摺好，塞進信封，寄給你。|이번 주의 타닥타닥 소리를 곱게 접어 봉투에 담아 보낼게.
+我只是喜欢这盏灯……明天你也来开吧。|I just like this lamp… You’ll be back to turn it on tomorrow, right?|この灯りが好きなだけだよ……明日もつけに来てね。|我只是喜歡這盞燈……明天你也來開吧。|난 그냥 이 조명이 좋은 거야…… 내일도 켜러 올 거지?
+顺路来看看你而已，哪有天天在等。|I was just passing by. As if I’d wait here for you every day.|通りがかっただけだよ。毎日待ってるわけないでしょ。|順路來看看你而已，哪有天天在等。|지나가는 길에 들른 것뿐이야. 누가 매일 널 기다린대?
+下次按空格的时候，顺手也摸摸我，好吗？|Next time you tap the space bar, could you give me a little pat too?|今度スペースキーを押すとき、ついでになでてくれる？|下次按空白鍵的時候，順手也摸摸我，好嗎？|다음에 스페이스 바를 누를 때 나도 한 번 쓰다듬어 줄래?
+这封信有点鼓，我偷偷往里面塞了一个抱抱。|The envelope’s a little lumpy. I slipped a hug inside.|封筒がちょっとふくらんでるのは、こっそり「ぎゅっ」を入れたから。|這封信有點鼓，我偷偷往裡面塞了一個抱抱。|봉투가 좀 볼록하지? 꼭 안아 주고 싶어서 포옹을 하나 몰래 넣었어.
+桌角印台|Desk press|卓上の活字台|桌角印台|책상 위 활자대
+可摆放 1 至 3 枚活字|Choose 1 to 3 tiles|活字を1～3個選べます|可擺放 1 至 3 枚活字|활자를 1~3개 놓을 수 있어요
+清空印台|Clear press|台を空にする|清空印台|활자대 비우기
+从桌角取下|Take off desk|机から下ろす|從桌角取下|책상에서 치우기
+摆上桌角|Put on desk|机に置く|擺上桌角|책상에 놓기
+印台已满，请先取下一枚|The press is full. Remove a tile first.|活字台がいっぱいです。先に1個外してください。|印台已滿，請先取下一枚|활자대가 가득 찼어요. 먼저 하나를 빼 주세요.
+回到桌面|Return to the desktop|デスクトップに戻る|回到桌面|바탕 화면으로 돌아오기
+桌边探头|Peek from the edge|画面の端からのぞく|桌邊探頭|가장자리에서 빼꼼
+暖冬麻花针织毛衣|Oatmeal cable sweater|冬のケーブルニット|暖冬麻花針織毛衣|포근한 꽈배기 니트
+明黄连帽小雨衣|Sunny hooded raincoat|ひだまり色のレインコート|明黃連帽小雨衣|노란 후드 비옷
+初见纪念|A first hello|出会いの記念|初見紀念|첫 만남 기념
+原装|Original outfit|いつもの服|原裝|기본 의상
+跳过|Skip|スキップ|略過|건너뛰기
+打开输入监控设置|Open Input Monitoring|入力監視の設定を開く|開啟輸入監控設定|입력 모니터링 설정 열기
+随便敲 3 下键盘|Tap any key 3 times|キーを3回押してね|隨便敲 3 下鍵盤|키를 세 번 눌러 봐요
+送你一枚「初」|“初” for our first hello|はじめましての「初」|送你一枚「初」|첫 만남의 글자 「初」
+点一下，摸摸我的头|Tap my head for a pat|頭をなでてね|點一下，摸摸我的頭|머리를 톡 쓰다듬어 줘요
+伙伴名字|Companion name|相棒の名前|夥伴名字|친구 이름
+叫这个|Name me|決定|就叫這個|확인
+以后就一起啦|Let’s keep each other company|これから一緒だね|以後就一起啦|이제 함께해요
+试穿|Try on|試着|試穿|입어 보기
+脱下|Take off|脱ぐ|脫下|벗기
+取下|Remove|外す|取下|빼기
+关于墨爪|About InkPaw|墨爪について|關於墨爪|InkPaw 정보
+当前版本|Current version|現在のバージョン|目前版本|현재 버전
+将安装到当前用户目录并保留便携版。请从开始菜单打开新版。|InkPaw will install for your account and keep the portable copy. Open the new version from Start.|現在のユーザー用にインストールし、ポータブル版は残します。新版はスタートメニューから開いてください。|將安裝至目前使用者的目錄並保留可攜版。請從開始功能表開啟新版。|현재 사용자 폴더에 설치하고 포터블 버전은 유지합니다. 새 버전은 시작 메뉴에서 여세요.
+更新下载进度|Update download progress|ダウンロードの進捗|更新下載進度|업데이트 다운로드 진행률
+检查更新|Check for updates|アップデートを確認|檢查更新|업데이트 확인
+在 GitHub 上提交问题|Open a new issue on GitHub|GitHub で問題を報告|在 GitHub 上回報問題|GitHub에 문제 신고
+问题反馈|Report an issue|問題を報告|回報問題|문제 신고
+正在检查更新…|Checking for updates…|アップデートを確認中…|正在檢查更新…|업데이트 확인 중…
+已是最新版本。|You’re up to date.|最新バージョンをお使いです。|已是最新版本。|최신 버전을 사용 중입니다.
+暂无公开的正式版。|No stable release is available yet.|正式版はまだ公開されていません。|目前尚未公開正式版。|아직 공개된 정식 버전이 없습니다.
+正在下载更新|Downloading update|アップデートをダウンロード中|正在下載更新|업데이트 다운로드 중
+新版已下载并通过验证|Update downloaded and verified|ダウンロードと検証が完了しました|新版已下載並通過驗證|업데이트 다운로드 및 검증 완료
+正在准备安装…|Preparing to install…|インストールを準備中…|正在準備安裝…|설치 준비 중…
+无法连接更新服务，请检查网络后重试。|Can’t reach the update service. Check your connection and try again.|更新サービスに接続できません。ネットワークを確認してから再試行してください。|無法連線至更新服務，請檢查網路後再試。|업데이트 서비스에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도하세요.
+更新请求超时，请稍后重试。|The update request timed out. Try again later.|更新がタイムアウトしました。しばらくしてから再試行してください。|更新請求逾時，請稍後再試。|업데이트 요청 시간이 초과되었습니다. 잠시 후 다시 시도하세요.
+更新包未通过验证，请重新检查。|The update couldn’t be verified. Check for updates again.|アップデートを検証できませんでした。もう一度更新を確認してください。|更新檔未通過驗證，請重新檢查更新。|업데이트 파일을 검증할 수 없습니다. 업데이트를 다시 확인하세요.
+更新未完成，请稍后重试。|The update didn’t finish. Try again later.|更新が完了しませんでした。しばらくしてから再試行してください。|更新尚未完成，請稍後再試。|업데이트를 완료하지 못했습니다. 잠시 후 다시 시도하세요.
+此版本暂不支持自动更新。|This build doesn’t support automatic updates.|このビルドは自動アップデートに対応していません。|此版本暫不支援自動更新。|이 버전에서는 자동 업데이트를 지원하지 않습니다.
+早，窗边有光了|Morning light!|窓に朝の光だよ|早，窗邊有光了|창에 햇살이 왔어
+早。给你留了座|Seat’s yours.|席、空けといたよ|早。給你留了座|자리 비워 뒀어
+早呀，挨着你开工|Hi, desk pal!|おはよう、隣いい？|早呀，挨著你開工|옆에 앉을게
+早！第一行我来|I go first!|一行目は任せて！|早！第一行我來|첫 줄은 내 차지!
+看，晨光爬上键盘了|Sunlit keys!|キーに日が差した！|看，晨光爬上鍵盤了|햇살이 키 위에!
+回来啦，灯还亮着|Lamp’s on.|おかえり、灯りついてるよ|回來啦，燈還亮著|불 켜 뒀어
+我只是路过你桌边|Just passing.|通りかかっただけ|我只是路過你桌邊|그냥 지나가다
+你一来，桌角就暖了|Missed you!|おかえり、あったかいね|你一來，桌角就暖了|오니까 따뜻해
+总算来啦，快坐好|At last!|やっと来た、座って！|總算來啦，快坐好|드디어 왔네!
+脚步声一响就认出你|Your steps!|足音でわかったよ|腳步聲一響就認出你|발소리로 알았지
+周五啦，慢慢收工|Wind down.|金曜だね、おつかれさま|週五啦，慢慢收工|금요일엔 느긋이
+周末？勉强陪你吧|I’ll stay.|週末も、いてあげる|週末？勉強陪你吧|주말도 있어 줄게
+周末也给我留点空呀|Weekend hug?|週末も一緒がいいな|週末也給我留點空呀|주말도 같이 있자
+周五！快给这周收个尾|Friday! Done?|金曜だ！片づけよう|週五！快給這週收個尾|금요일! 마무리!
+周末躲在回车键后面|Weekend ahead!|週末、キーの裏にいた！|週末躲在 Enter 鍵後面|주말이 키 뒤에!
+该睡觉啦|Time for bed.|そろそろ寝よう|該睡覺啦|잘 시간이야
+灯关了，我也好睡|Lights out?|明かり消して。私も寝る|燈關了，我也好睡|불 끄자, 나도 잘래
+梦里也给你留个位置|Dream with me.|夢でも隣にいよう|夢裡也給你留個位置|꿈에서도 내 옆에
+快去睡，明天再敲|Bedtime. Now!|寝るよ！続きは明日|快去睡，明天再敲|얼른 자, 내일 해
+月亮都打哈欠了|Sleepy moon…|お月さまもあくび|月亮都打呵欠了|달도 하품하네
+陪我起来走两步吧|Walk with me?|少し歩こうよ|陪我起來走兩步吧|같이 좀 걸을까?
+椅子也该歇会儿了|Chair’s tired.|椅子も休ませて|椅子也該歇會兒了|의자도 쉬어야지
+拉拉手，一起伸个腰|Let’s stretch!|一緒にのびよう|拉拉手，一起伸個腰|같이 쭉 기지개 켜자
+起立！先松松肩膀|Stretch time!|立って肩を回そう！|起立！先鬆鬆肩膀|일어나! 어깨 풀자
+去窗边找朵云吧|Find a cloud!|窓辺で雲を探そう|去窗邊找朵雲吧|창가에 구름 찾자
+我刚睡着呢…|I just dozed…|寝たばっかり…|我剛睡著呢…|막 잠들었는데…
+我在闭目思考|Just thinking.|目を閉じて考えてた|我在閉目思考|눈 감고 생각 중
+再靠你睡半分钟|Stay close…|もう少しだけそばに…|再靠你睡半分鐘|조금만 더 붙어 있을래
+谁把我的梦敲破了|Hey, my dream!|夢が割れたよ！|誰把我的夢敲破了|내 꿈 누가 깼어!
+咦，梦按到哪一页了|Lost my page!|夢の続きは何ページ？|咦，夢按到哪一頁了|꿈 몇 쪽이었지?
+再摸一下。|One more pat?|もうひとなで|再摸一下。|한 번 더 톡
+就这一次。再一次|One last pat.|一回だけ。もう一回|就這一次。再一次|한 번만, 또 한 번
+呼噜声分你一半|Purr for you!|ごろごろ、半分あげる|呼嚕聲分你一半|골골송 반 줄게
+别停，刚揉到好地方|Right there!|そこ！止めないで|別停，剛揉到好地方|거기야, 멈추지 마
+摸到呼噜开关啦|Purr switch!|ごろごろスイッチだ！|摸到呼嚕開關啦|골골 버튼 찾았다
+呼，跟上你的节拍了|Kept up!|ふう、追いついた|呼，跟上你的節拍了|휴, 따라잡았다
+我才没喘。呼…|Tired? Me?…|疲れてない、ふう…|我才沒喘。呼…|안 힘들어, 후…
+等等我，一起喘口气|Let’s breathe.|ひと息、一緒にね|等等我，一起喘口氣|같이 숨 돌리자
+呼！敲得快冒烟啦|Whew! So fast!|ふう！速すぎるよ|呼！敲得快冒煙啦|후! 너무 빨라!
+刚才敲出一阵雨|Rain on keys!|キーの雨が降った！|剛才敲出一陣雨|자판에 소나기!
+新衣服，正合身|Fits just so.|ぴったりの新しい服|新衣服，正合身|새 옷 딱 맞아
+嗯，这件可以多穿几天|I’ll keep it.|これ、しばらく着る|嗯，這件可以多穿幾天|며칠 더 입을래
+你挑的，我好喜欢|You picked it!|選んでくれた服、好き|你挑的，我好喜歡|네가 골라서 좋아
+穿好啦！快看我|Look at me!|着たよ！見て見て|穿好啦！快看我|다 입었어! 봐!
+转个身，背后也好看|See the back!|後ろ姿もいいね|轉個身，背後也好看|뒷모습도 멋져
+新耳机，听着刚好|Sweet sound.|いい音のヘッドホン|新耳機，聽著剛好|새 헤드폰 좋네
+嗯，这副先别收|I like these.|これは置いといて|嗯，這副先別收|이건 두고 가
+这一副，分你一边|Share a song?|片耳ずつ、どう？|這一副，分你一邊|한쪽씩 나눌까?
+戴好啦，快放歌|Hit play!|つけたよ、再生！|戴好啦，快放歌|썼어! 재생!
+咦，耳边有颗音符|A hidden note!|耳元に音符みっけ！|咦，耳邊有顆音符|어? 귓가에 음표
+小鱼干，脆脆的|Crispy fish!|煮干し、さくさく|小魚乾，脆脆的|바삭한 멸치
+这条鱼，勉强满分|Fish. 10/10.|この魚、まあ満点|這條魚，勉強滿分|이 생선, 뭐 만점
+小鱼干分你一半|Fish for two?|その煮干し、半分こ|小魚乾分你一半|멸치 나눠 먹을래?
+小鱼干，下一条！|More fish!|煮干し、おかわり！|小魚乾，下一條！|멸치 한 마리 더!
+鱼尾巴最酥啦|Crunchy tail!|しっぽが一番ぱりっ|魚尾巴最酥啦|꼬리가 제일 바삭
+骨头饼干，咔嚓|Bone biscuit!|ほねクッキー、かりっ|骨頭餅乾，喀嚓|뼈 쿠키, 와삭
+饼干不错，尾巴别摇|Tail, behave!|しっぽ、振るなってば|餅乾不錯，尾巴別搖|꼬리야 진정해
+饼干香，贴贴也香|Hugs & treats!|クッキーとぎゅっ|餅乾香，貼貼也香|쿠키 먹고 꼭 안자
+啪嗒，饼干一口光|Gone in one!|クッキー、ひと口！|啪噠，餅乾一口光|쿠키 한입에 쏙
+饼干怎么长得像骨头|A bone cookie!|骨の形のクッキーだ！|餅乾怎麼長得像骨頭|뼈 모양 쿠키네!
+磷虾干，海的味道|Briny krill!|オキアミ、海の味|磷蝦乾，海的味道|크릴새우, 바다 맛
+这口磷虾，算你懂我|Krill. Nice.|オキアミ、わかってるね|這口磷蝦，算你懂我|크릴이라니, 제법
+磷虾干也想和你分|Krill for two?|オキアミ、分けっこしよ|磷蝦乾也想和你分|크릴도 나눠 먹자
+再来一把磷虾干！|More krill!|オキアミ、もう一杯！|再來一把磷蝦乾！|크릴 한 줌 더!
+小小磷虾藏着大海|Sea in a bite!|ひと粒に海がいる！|小小磷蝦藏著大海|한입에 바다가!
+我在这儿。|Right here.|ここにいるよ|我在這兒。|여기 있어
+我只是喜欢这个角落|My spot.|このすみが好きなだけ|我只是喜歡這個角落|이 구석이 좋을 뿐
+靠近一点，刚好|A bit closer.|もう少しくっつこう|靠近一點，剛好|좀 더 가까이
+歇够了，接着来！|Ready? Go!|休憩おわり！|歇夠了，接著來！|다 쉬었어, 가자!
+听，风在翻书|A page turns!|風がページをめくった|聽，風在翻書|바람이 책을 넘겨
+这一行，慢慢来|No rush.|この行もゆっくり|這一行，慢慢來|이 줄은 천천히
+我看着，你写吧|I’ll watch.|書いて。見てるから|我看著，你寫吧|보고 있을게, 써
+你敲一下，我跟一下|Tap with me!|二人でトントン|你敲一下，我跟一下|같이 톡톡
+这行我先敲！|My turn!|ここは私から！|這行我先敲！|이 줄은 나부터!
+听，键盘在打拍子|A key concert!|リズムが聞こえる！|聽，鍵盤在打拍子|키보드가 둠칫
+那是什么？|What’s that?|あれ、なに？|那是什麼？|저게 뭐야?
+就看一眼|One peek.|ひと目だけ|就看一眼|한 번만 볼게
+你在看什么呀|Show me too?|私にも見せて|你在看什麼呀|나도 보여 줘
+慢点！没看清|Wait! Again!|もう一回！速いよ|慢點！沒看清|잠깐! 못 봤어
+鼠标拐弯，我也拐！|I’ll follow!|曲がった！追いかける|滑鼠轉彎，我也轉！|마우스 따라 쏙!
+随和|Easygoing|おおらか|隨和|느긋함
+安静陪敲，照着你的节奏慢慢来。|A quiet desk mate who taps along at your pace.|あなたのペースで静かに寄り添います。|安靜陪敲，跟著你的節奏慢慢來。|네 리듬에 맞춰 조용히 함께해요.
+急性子|Impatient|せっかち|急性子|급한 성미
+敲急了会捶桌，转眼又消了气。|Taps the desk in a huff, then cools down quickly.|焦ると机をトントン。すぐに機嫌も直ります。|敲急了會搥桌，轉眼又消了氣。|성급하게 책상을 쳐도 금세 풀려요.
+机灵|Curious|好奇心旺盛|機靈|호기심쟁이
+鼠标一晃就瞪圆眼睛，哪儿热闹看哪儿。|Round eyes follow the mouse. Always in on the action.|マウスを振ると目を丸くして追いかけます。|滑鼠一晃就瞪圓眼睛，哪裡熱鬧看哪裡。|마우스만 흔들면 눈을 동그랗게 뜨고 따라가요.
+这周有几次敲得急，消了气又想和你一起敲。|I got a little huffy this week. A moment later I was tapping along again.|今週はちょっとむくれたけど、すぐまた一緒に打ちたくなったよ。|這週有幾次敲得急，消了氣又想和你一起敲。|이번 주엔 조금 투덜댔지만 금세 풀려서 다시 같이 두드렸어.
+刚才还在捶桌呢。好啦好啦，明天也给你留座！|I was drumming on the desk a minute ago. All better now. I’ll save you a spot tomorrow!|さっきまで机を叩いてたけど、もう平気！明日も席を取っておくね。|剛才還在搥桌呢。好啦好啦，明天也給你留座！|방금까지 책상을 쳤지만 이제 괜찮아. 내일도 자리 맡아 둘게!
+这周我发现，鼠标转个弯，灵感也会跟过来。|This week I found that a good idea can follow a turn of the mouse.|今週の発見。マウスが曲がると、ひらめきもついてくる。|這週我發現，滑鼠轉個彎，靈感也會跟過來。|이번 주에 알았어. 마우스가 방향을 틀면 영감도 따라와.
+你忙着写，我忙着找。瞧，信角藏着一枚印！|You wrote, I explored. Look, there’s a stamp hiding in the corner!|あなたが書いてる間に見つけたよ。便りのすみに小さな印！|你忙著寫，我忙著找。瞧，信角藏著一枚印！|네가 쓰는 동안 난 찾고 있었지. 저기 모퉁이에 도장 좀 봐!
+重新启动墨爪|Restart InkPaw|墨爪を再起動|重新啟動墨爪|InkPaw 다시 시작
+键盘互动尚未连接，请重新启动墨爪使更改生效。|Keyboard input isn’t connected yet. Restart InkPaw to apply the change.|キーボードがまだ連携されていません。墨爪を再起動して変更を反映してください。|鍵盤互動尚未連線，請重新啟動墨爪以套用變更。|키보드가 아직 연결되지 않았습니다. InkPaw를 다시 시작해 변경 사항을 적용하세요.
+需要重新启动|Restart needed|再起動が必要です|需要重新啟動|재시작 필요
+先开启输入监控，再敲 3 下|Allow keyboard input, then tap 3 keys|入力監視を許可し、キーを3回押してね|先開啟輸入監控，再敲 3 下|입력 모니터링을 켠 뒤 키를 세 번 누르세요
+请先将墨爪复制到「应用程序」，再从那里打开。|Copy InkPaw to Applications, then open it from there.|墨爪を「アプリケーション」にコピーして、そこから開いてください。|請先將墨爪拷貝到「應用程式」，再從那裡開啟。|InkPaw를 응용 프로그램 폴더에 복사한 다음 그곳에서 여세요.
+在「输入监控」中打开墨爪|Turn on InkPaw in Input Monitoring|「入力監視」で墨爪をオンにする|在「輸入監控」中開啟墨爪|입력 모니터링에서 InkPaw 켜기
+列表里没有墨爪？把左侧图标拖进列表，再打开开关。若系统提示，请退出并重新打开墨爪。|InkPaw missing? Drag the icon into the list and turn it on. Quit and reopen InkPaw if prompted.|一覧に墨爪がなければ、左のアイコンをドラッグして追加し、オンにします。指示が出たら墨爪を終了して開き直してください。|找不到墨爪？將左側圖示拖進列表，再打開開關。若系統提示，請結束並重新開啟墨爪。|목록에 InkPaw가 없다면 왼쪽 아이콘을 목록에 끌어다 놓고 스위치를 켜세요. 안내가 나오면 InkPaw를 종료하고 다시 여세요.
+请手动打开「系统设置」|Open System Settings manually|「システム設定」を開いてください|請手動開啟「系統設定」|시스템 설정을 직접 여세요
+在「隐私与安全性」中选择「输入监控」。把左侧图标拖进列表，打开墨爪旁的开关。|Go to Privacy & Security → Input Monitoring. Drag the icon into the list and turn on InkPaw.|「プライバシーとセキュリティ」から「入力監視」を開き、左のアイコンを一覧にドラッグして墨爪をオンにします。|在「隱私權與安全性」選擇「輸入監控」。將左側圖示拖進列表，開啟墨爪旁的開關。|개인정보 보호 및 보안에서 입력 모니터링을 선택하세요. 왼쪽 아이콘을 목록에 끌어다 놓고 InkPaw를 켜세요.
+已允许输入监控|Input Monitoring is allowed|入力監視が許可されました|已允許輸入監控|입력 모니터링이 허용됨
+先安装墨爪|Install InkPaw first|まず墨爪をインストール|先安裝墨爪|먼저 InkPaw를 설치하세요
+把左侧图标拖到「应用程序」文件夹，关闭此窗口，再从那里打开墨爪。|Drag the icon into Applications. Close this window, then open InkPaw from that folder.|左のアイコンを「アプリケーション」にドラッグし、このウインドウを閉じてから、そこから墨爪を開いてください。|將左側圖示拖到「應用程式」檔案夾，關閉此視窗，再從那裡開啟墨爪。|왼쪽 아이콘을 응용 프로그램 폴더로 드래그하세요. 이 창을 닫은 다음 해당 폴더에서 InkPaw를 여세요.
+打开应用程序文件夹|Open Applications|アプリケーションを開く|開啟應用程式檔案夾|응용 프로그램 폴더 열기
+在 Finder 中显示|Show in Finder|Finder に表示|在 Finder 中顯示|Finder에서 보기
+退出此副本|Quit this copy|このコピーを終了|結束此副本|이 복사본 종료
+关闭指引|Close guide|ガイドを閉じる|關閉指引|안내 닫기
+拖动墨爪应用|Drag the InkPaw app|墨爪のアプリをドラッグ|拖移墨爪應用程式|InkPaw 앱 드래그
+本机工具|On this computer|この端末のツール|本機工具|이 기기의 도구
+重新检测|Scan again|再検出|重新偵測|다시 찾기
+接入已检测的工具|Connect detected tools|検出したツールを接続|連接偵測到的工具|찾은 도구 연결
+接入会将墨爪的状态通知写入下方个人配置。关闭单项可移除，关闭总开关只暂停接收。|Connecting adds InkPaw to the personal files below. Turn off a tool to remove its entry. The main switch pauses all updates.|接続すると下記の個人設定に墨爪の通知が追加されます。個別にオフにすると削除され、全体をオフにすると受信だけが止まります。|連接時會將墨爪的狀態通知寫入下方個人設定檔。關閉單一工具即可移除，關閉總開關只會暫停接收。|연결하면 아래 개인 설정에 InkPaw 상태 알림이 추가돼요. 개별 스위치를 끄면 해당 설정이 삭제되고, 전체 스위치는 수신만 멈춰요.
+重新打开工具，发起一次任务。如需确认信任，请先检查墨爪的命令。|Reopen the tool and start a task. Review InkPaw’s commands if the tool asks for trust.|ツールを開き直してタスクを始めてください。信頼を求められたら墨爪のコマンドを確認してください。|重新開啟工具，執行一次任務。若需要確認信任，請先檢查墨爪的指令。|도구를 다시 열고 작업을 시작하세요. 신뢰 여부를 묻는다면 먼저 InkPaw 명령을 확인하세요.
+支持的开发工具|Supported tools|対応ツール|支援的開發工具|지원하는 개발 도구
+手动配置 Hook 或 MCP|Set up hooks or MCP manually|フックまたは MCP を手動設定|手動設定 Hook 或 MCP|Hook 또는 MCP 직접 설정
+可接入|Available|接続できます|可連接|연결 가능
+配置不完整|Needs repair|設定が不完全です|設定不完整|설정 복구 필요
+已配置，等待首次响应|Set up · waiting for first event|設定済み・最初の通知待ち|已設定，等待首次回應|설정 완료 · 첫 응답 대기 중
+已收到状态|Status received|通知を受信済み|已收到狀態|상태 수신 완료
+已有自定义配置，请手动检查|Check your custom setup|カスタム設定をご確認ください|已有自訂設定，請手動檢查|기존 맞춤 설정을 확인하세요
+工具已停用通知|Disabled in the tool|ツール側で無効です|工具已停用通知|도구에서 알림을 껐어요
+请先检查配置文件格式|Check the file format|設定ファイルの形式をご確認ください|請先檢查設定檔格式|설정 파일 형식을 확인하세요
+请检查路径或文件权限|Check the path and permissions|パスとファイルの権限をご確認ください|請檢查路徑和檔案權限|경로나 파일 권한을 확인하세요
+文件刚刚发生变化，请重新检测|File changed. Scan again.|ファイルが変更されました。再検出してください。|檔案剛剛變更，請重新偵測|파일이 바뀌었어요. 다시 찾아주세요.
+尚未检测到支持的工具。请先运行一次，再重新检测。|No supported tools found. Open one first, then scan again.|対応ツールが見つかりません。一度起動してから再検出してください。|尚未偵測到支援的工具。請先執行一次，再重新偵測。|지원하는 도구를 찾지 못했어요. 먼저 도구를 한 번 실행하고 다시 찾아주세요.
+正在检测本机工具…|Looking for local tools…|ツールを検出中…|正在偵測本機工具…|설치한 도구를 찾고 있어요…
+正在更新所选工具…|Updating selected tools…|選択したツールを更新中…|正在更新所選工具…|선택한 도구를 설정하고 있어요…
+部分设置未能写入，请查看对应工具的提示。|Some changes couldn’t be saved. Check the affected tools above.|一部の設定を保存できませんでした。該当するツールの表示をご確認ください。|部分設定無法寫入，請查看對應工具的提示。|일부 설정을 저장하지 못했어요. 해당 도구의 안내를 확인하세요.
+暂时无法检测，请重新打开墨爪后再试。|Scan unavailable. Reopen InkPaw and try again.|検出できません。墨爪を開き直してお試しください。|暫時無法偵測，請重新開啟墨爪後再試。|도구를 찾을 수 없어요. InkPaw를 다시 열고 시도하세요.
+修复接入|Repair|修復|修復連接|연결 복구
+未检测到的工具|Other supported tools|未検出のツール|未偵測到的工具|아직 찾지 못한 도구
+多款工具可同时接入，无需模型或密钥。仅在本机传递工具名、匿名会话标识和状态。|Connect multiple tools without a model or key. Only the tool name, an anonymous session ID and status stay on this device.|モデルやキーなしで複数のツールを接続できます。ツール名、匿名のセッション ID、状態のみを端末内で共有します。|多款工具可同時連接，不用模型或金鑰。僅在本機傳遞工具名稱、匿名工作階段識別碼和狀態。|모델이나 키 없이 여러 도구를 연결하세요. 도구 이름, 익명 세션 ID, 상태만 기기 안에서 전달해요.
+思考中|Thinking|考え中|思考中|생각 중
+敲键中|Using a tool|ツール実行中|正在敲鍵|도구 사용 중
+工作中|Working|作業中|工作中|작업 중
+等你确认|Waiting for you|確認待ち|等你確認|확인 대기 중
+遇到问题|Needs attention|問題が発生しました|遇到問題|문제가 생겼어요
+刚刚完成|Just finished|完了しました|剛剛完成|방금 완료했어요
+下载独立安装包|Download installer|インストーラをダウンロード|下載獨立安裝程式|설치 파일 다운로드
+自动下载并安装更新|Automatically download and install updates|アップデートを自動でダウンロードしてインストール|自動下載並安裝更新|업데이트 자동 다운로드 및 설치
+发现新版本的 InkPaw|A new version of InkPaw is available|InkPaw の新しいバージョンがあります|發現新版 InkPaw|새 InkPaw 버전이 있습니다
+下载已取消|Download cancelled|ダウンロードをキャンセルしました|已取消下載|다운로드가 취소되었습니다
+每天检查更新，自动下载并验证。你可以立即重启安装，也可以选择退出应用时安装。|InkPaw checks daily and verifies each download. Restart to install now or choose to install on quit.|毎日更新を確認し、自動でダウンロードして検証します。すぐに再起動するか、終了時にインストールするかを選べます。|每天檢查更新，自動下載並驗證。可以立即重新啟動安裝，或選擇結束應用程式時安裝。|매일 업데이트를 확인하고 자동으로 다운로드해 검증합니다. 지금 재시작하거나 앱을 종료할 때 설치할 수 있습니다.
+每天检查更新，发现新版时提醒你。经你确认后才下载。|InkPaw checks daily and lets you know about new versions. Downloads start only with your approval.|毎日更新を確認し、新しいバージョンをお知らせします。ダウンロードには確認が必要です。|每日檢查更新，有新版時提醒你。確認後才會下載。|매일 새 버전을 확인해 알립니다. 동의한 뒤에만 다운로드합니다.
+新版本的 InkPaw 可以安装了|InkPaw is ready to install|新しい InkPaw をインストールできます|新版 InkPaw 可以安裝了|새 InkPaw 버전을 설치할 수 있습니다
+InkPaw v{new} 将在退出时安装。也可以现在重启并安装。|InkPaw v{new} will install when you quit. You can also restart and install it now.|InkPaw v{new} は終了時にインストールされます。今すぐ再起動してインストールすることもできます。|InkPaw v{new} 將在結束時安裝。也可以現在重新啟動並安裝。|종료 시 InkPaw v{new} 버전이 설치됩니다. 지금 재시작하여 설치할 수도 있습니다.
+InkPaw v{new} 已下载完毕并可以使用（当前 v{current}）。要立刻安装并重启 InkPaw 吗？|InkPaw v{new} has been downloaded and verified. You have v{current}. Install and restart InkPaw now?|InkPaw v{new} のダウンロードが完了しました（現在 v{current}）。今すぐインストールして InkPaw を再起動しますか？|InkPaw v{new} 已下載完成（目前為 v{current}）。現在要安裝並重新啟動 InkPaw 嗎？|InkPaw v{new} 다운로드가 완료되었습니다(현재 v{current}). 지금 설치하고 InkPaw를 다시 시작할까요?
+正在验证更新…|Verifying update…|アップデートを検証中…|正在驗證更新…|업데이트 확인 중…
+InkPaw v{new} 已发布（当前 v{current}）。现在下载吗？|InkPaw v{new} is available. You have v{current}. Download the update now?|InkPaw v{new} が公開されました（現在 v{current}）。今すぐダウンロードしますか？|InkPaw v{new} 已發佈（目前為 v{current}）。要現在下載嗎？|InkPaw v{new} 버전이 출시되었습니다(현재 v{current}). 지금 다운로드할까요?
+从 v{current} 更新至 v{new}。验证完成后，可选择安装时间。|Updating from v{current} to v{new}. Choose when to install after verification.|v{current} から v{new} に更新します。検証が終わったらインストールのタイミングを選べます。|從 v{current} 更新至 v{new}。驗證完成後可選擇安裝時間。|v{current}에서 v{new}(으)로 업데이트 중입니다. 검증 후 설치 시점을 선택할 수 있습니다.
+墨爪已是最新版本（v{current}）|InkPaw is up to date (v{current})|InkPaw は最新です（v{current}）|墨爪已是最新版本（v{current}）|InkPaw가 최신 버전입니다(v{current})
+暂时无法更新墨爪|InkPaw couldn’t update|InkPaw を更新できませんでした|暫時無法更新墨爪|InkPaw를 업데이트할 수 없습니다
+更新日志|Release notes|リリースノート|更新紀錄|업데이트 내역
+此版本没有附加说明。|No release notes were provided.|このバージョンに追加の説明はありません。|這個版本沒有附加說明。|이 버전에 대한 추가 설명이 없습니다.
+以后自动下载并安装更新|Automatically download and install updates|今後は自動でダウンロードしてインストール|日後自動下載並安裝更新|앞으로 업데이트 자동 다운로드 및 설치
+跳过这个版本|Skip this version|このバージョンをスキップ|略過此版本|이 버전 건너뛰기
+退出应用时安装|Install on quit|終了時にインストール|結束時安裝|종료 시 설치
+稍后提醒|Remind me later|あとで通知|稍後提醒|나중에 알림
+取消下载|Cancel download|ダウンロードを中止|取消下載|다운로드 취소
+安装并重启应用|Install and restart|インストールして再起動|安裝並重新啟動|설치 후 다시 시작
+下载并安装|Download and install|ダウンロードしてインストール|下載並安裝|다운로드 및 설치
+重试|Retry|再試行|重試|다시 시도
+检查更新…|Check for updates…|アップデートを確認…|檢查更新…|업데이트 확인…
+应用程序中已有墨爪，要替换它吗？|Replace the existing copy of InkPaw in Applications?|「アプリケーション」にある InkPaw を置き換えますか？|「應用程式」中已有墨爪，要取代它嗎？|응용 프로그램에 있는 InkPaw를 교체할까요?
+保留现有设置和陪伴记录。|Your settings and journal will be kept.|設定と記録はそのまま残ります。|保留現有設定和陪伴紀錄。|설정과 함께한 기록은 그대로 유지됩니다.
+替换|Replace|置き換える|取代|교체
+取消|Cancel|キャンセル|取消|취소
+可将左侧图标拖入「应用程序」|Drag the icon into Applications|左のアイコンを「アプリケーション」へ|可將左側圖示拖入「應用程式」|왼쪽 아이콘을 응용 프로그램으로 드래그하세요
+一键移入应用程序|Move to Applications|アプリケーションに移動|一鍵移至應用程式|응용 프로그램으로 이동
+软件更新|Software Update|ソフトウェアアップデート|軟體更新|소프트웨어 업데이트
+移入后将自动启动。也可以把左侧图标拖到「应用程序」文件夹。|InkPaw opens after installation. You can also drag the icon on the left into Applications.|移動すると自動で起動します。左のアイコンを「アプリケーション」にドラッグすることもできます。|移入後會自動啟動。也可以將左側圖示拖到「應用程式」資料夾。|설치하면 자동으로 실행됩니다. 왼쪽 아이콘을 응용 프로그램 폴더로 드래그해도 됩니다.
 `;

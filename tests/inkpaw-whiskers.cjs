@@ -19,6 +19,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
       const strands = [];
       rig.traverse(o => {if(o.isSkinnedMesh && /^Whiskers[.]?[LR]$/.test(o.name)) strands.push(o);});
       if(strands.length !== 2) throw Error('Expected two independent whisker meshes');
+      if(strands.some(s=>!s.visible))throw Error('Whiskers missing on the loaded model');
       const states = [];
       const scene = new THREE.Scene();
       scene.add(rig);
@@ -33,8 +34,9 @@ const {chromium} = require('./chromium-file-scene.cjs');
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
       let onCheek;
       for(const angle of [0,90]) for(const enabled of [true,false,true]) {
-        cat.options({whiskers:enabled});await K.cat.art.pending;
-        if(figure!==K.cat.art.mesh || strands.some(s=>s.visible!==enabled)) throw Error('Appearance toggle lost the figure or whiskers');
+        if(figure!==K.cat.art.mesh)throw Error('Lost the figure');
+        // Hide only for the control exposure, without changing any preferences.
+        for(const strand of strands)strand.visible=enabled;
         const camera = new THREE.OrthographicCamera(-.96,.96,1.28,-1.28,.01,25);
         const t = angle*Math.PI/180;
         camera.position.set(.085+10*Math.sin(t),1.16,10*Math.cos(t));camera.lookAt(.085,1.16,0);
@@ -57,7 +59,9 @@ const {chromium} = require('./chromium-file-scene.cjs');
       }
       return states;
     });
-    for(const {calls,enabled} of states) assert.deepEqual(calls,{mask:enabled?2:0,coat:enabled?2:0});
+    // A silhouette stroke around each pale whisker turns the entire
+    // strand black at desktop scale. They belong in the colour pass only.
+    for(const {calls,enabled} of states) assert.deepEqual(calls,{mask:0,coat:enabled?2:0});
     for(const i of [0,3]) {
       assert.notEqual(states[i].png,states[i+1].png);
       assert.equal(states[i].png,states[i+2].png);
@@ -67,6 +71,6 @@ const {chromium} = require('./chromium-file-scene.cjs');
       for(const {angle,enabled,png} of states)
         await fs.writeFile(path.join(process.argv[2],angle+'-'+(enabled?'on':'off')+'.png'),Buffer.from(png,'base64'));
     }
-    console.log('Both whisker meshes toggle and restore in the coat and silhouette draws, front and profile.');
+    console.log('Both whisker meshes render without a second outline, front and profile.');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

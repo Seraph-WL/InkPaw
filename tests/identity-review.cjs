@@ -19,7 +19,7 @@ async function main() {
     await settings.bringToFront();
     await settings.goto(web('settings.html'));
     await settings.evaluate(()=>initCare({isMac:true,keyboardAccess:true,coat:'inkpaw',board:'radio',
-      scale:1,wardrobe:'none',tune:{},hair:'long',pattern:'tabby'}));
+      scale:1,wardrobe:'none',tune:{}}));
     const preview = await (await settings.locator('#scene-mount iframe').elementHandle()).contentFrame();
     await preview.waitForFunction(()=>typeof K!=='undefined' && K.cat?.art?.mesh?.name==='InkPawFullFigure');
     await stats.goto(web('stats.html')+'?demo');

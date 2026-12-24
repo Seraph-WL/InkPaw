@@ -60,14 +60,11 @@ async function checkDesk(page) {
     keyboard.setTheme('custom',colors);
     const capColors = ['KeyA','ShiftRight','Enter'].map(code => keyboard.resolve(code).base.getHexString());
     function colorOf(mesh) { return mesh.material.color.getHexString(); }
-    const customMouse = [];
-    for (const style of ['2d','3d']) {
-      mouseProp.setStyle(style);
-      mouseProp.update(.01,false);
-      customMouse.push(colorOf(mouseProp.hitMeshes[0]));
-    }
+    mouseProp.update(.01,false);
+    const customMouse = colorOf(mouseProp.hitMeshes[0]);
     keyboard.setTheme('cream');
     keyboard.setTheme('custom');
+    const restoredMouse = colorOf(mouseProp.hitMeshes[0]);
     const customCup = colorOf(cup.hitMeshes[0]), customCase = colorOf(keyboard.hitMeshes[0]);
     keyboard.setTheme('custom',{cup:'invalid'});
     const fallbackCup = colorOf(cup.hitMeshes[0]);
@@ -76,7 +73,7 @@ async function checkDesk(page) {
       keyboard.setTheme(name);
       classics.push(keyboard.resolve('KeyA').base.getHexString());
     }
-    return {motifs,capColors,customMouse,customCup,customCase,fallbackCup,classics,
+    return {motifs,capColors,customMouse,restoredMouse,customCup,customCase,fallbackCup,classics,
       oneBatch:caps.length===1 && caps[0].geometry.attributes.position.count>=104*20,
       orientation:left.x>right.x && keyboard.resolve('Space').z<keyboard.resolve('F1').z};
   });
@@ -87,7 +84,8 @@ async function checkDesk(page) {
     console.log(row.name+' 场景中键盘、鼠标、杯子图案的有效像素 '+row.visiblePixels.join('/'));
   }
   assert.deepEqual(results.capColors,['315387','fff195','804a78']);
-  assert.deepEqual(results.customMouse,['995722','995722']);
+  assert.equal(results.customMouse,'995722');
+  assert.equal(results.restoredMouse,results.customMouse);
   assert.equal(results.customCup,'3a9954');
   assert.equal(results.customCase,'663a26');
   assert.equal(results.fallbackCup,'9fcdea');
@@ -98,17 +96,16 @@ async function checkDesk(page) {
     const checked=[];
     for(const [board,keyboard] of [['cream','classic'],['cream','wood'],['dark','metal'],['mint','classic'],
         ['soda','soda'],['custom','custom']]){
-      cat.options({board,deskColors:{top:'#314856',modifier:'#abcc82',accent:'#cfb053',case:'#505733'},deskKit:{keyboard},style:'2d'});
-      const flat=stamp();cat.options({style:'3d'});const soft=stamp();cat.options({style:'2d'});
-      checked.push([board,keyboard,flat,soft,stamp()]);
+      cat.options({board,deskColors:{top:'#314856',modifier:'#abcc82',accent:'#cfb053',case:'#505733'},deskKit:{keyboard}});
+      const original=stamp();
+      cat.options({deskKit:{keyboard,mouse:'racer'}});
+      checked.push([board,keyboard,original,stamp()]);
     }
     return checked;
   });
-  for(const [name,skin,flat,soft,back] of paletteChecks){
-    assert.equal(soft,flat,name+' / '+skin+' changed palette in soft lighting');
-    assert.equal(back,flat,name+' / '+skin+' failed to restore palette');
-  }
-  console.log('实景画风切换保留键帽、强调键、外壳和定位板的配色');
+  for(const [name,skin,original,changed] of paletteChecks)
+    assert.equal(changed,original,name+' / '+skin+' changed keyboard palette when swapping the mouse');
+  console.log('单独切换鼠标造型保留键帽、强调键、外壳和定位板的配色');
   assert.deepEqual(errors,[]);
   if (process.env.DESK_PREVIEW_DIR) {
     fs.mkdirSync(process.env.DESK_PREVIEW_DIR,{recursive:true});

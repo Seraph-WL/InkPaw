@@ -1,4 +1,4 @@
-"""Reduce action-audit.cjs samples to joint measurements and two-camera contact sheets."""
+"""Reduce action-audit.cjs samples to joint measurements and multi-angle contact sheets."""
 import argparse
 import csv
 import json
@@ -71,11 +71,31 @@ def verify(record, metrics):
             raise ValueError(f"{name}: {reason}")
     for frame, sample in enumerate(samples):
         if "contacts" in sample:
-            require(not sample["contacts"], f"forepaw intersection in frame {frame}: {sample['contacts']}")
+            require(not sample["contacts"], f"mesh intersection in frame {frame}: {sample['contacts']}")
     require(metrics["max_limb_length_change_pct"] < .1, "a limb segment changed length")
+    # Observe the planted interval before recovery. A pose can look aligned
+    # from the desk even while both forefeet slide sideways with the muzzle.
+    if name in ("resting", "sleeping", "nag"):
+        for side in "LR":
+            paw = trajectory("ToeContact." + side)[38:123]
+            require(np.ptp(paw, axis=0).max() < .006, "wrist travelled with the chin")
+        if name in ("resting", "nag"):
+            require(np.ptp(trajectory("Mark.Mouth")[38:123, 0]) > .045,
+                    "missing glance above the forepaws")
+    if name == "sidelying":
+        require(np.ptp(trajectory("ToeContact.L")[38:123], axis=0).max() < .03,
+                "leading paw slid through the roll")
+    if name in ("sleeping", "board", "wake"):
+        require(samples[19]["blink"] < .58 and samples[66]["blink"] > .93,
+                "eyelids must follow the descent onto the forepaws")
+        require(trajectory("Mark.Mouth")[37, 1] - trajectory("Mark.Mouth")[68, 1] > .06,
+                "neck did not yield after the elbows landed")
     if name == "groom":
         offset = trajectory("ToeContact.L") - trajectory("Mark.Mouth")
-        require(np.linalg.norm(offset, axis=1).min() < .14, "paw missed muzzle")
+        contacts = [i for i, s in enumerate(samples)
+                    if s.get("lickGap") is not None and s["lickGap"] < .003]
+        require(len(contacts) >= 2 and max(contacts)-min(contacts) >= 5,
+                "tongue missed the paw on one or both licks")
         require(np.any((offset[:, 0] > .26) & (offset[:, 1] > .10)), "paw missed cheek")
         require(metrics["ForeLower.L_peak_step"] < .24, "elbow jumped during face wash")
     if name == "knead":
@@ -92,6 +112,22 @@ def verify(record, metrics):
             require(np.linalg.norm(steps, axis=1).max() < .08, f"elbow {side} popped on entry")
     if name == "turnaround":
         require(max(metrics[f"stifle.{s}_max_deg"] for s in "LR") < 165, "hind stifle locked")
+    if name in ("drink", "snack"):
+        mouth = trajectory("Mark.Mouth")
+        paws = [trajectory("ToeContact."+side) for side in "LR"]
+        # At 24 Hz the nose leads the first footfall, then the two front
+        # pads cross the keyboard lip one after the other.
+        require(mouth[7, 1] < mouth[0, 1]-.045, "missing head lead")
+        require(all(np.linalg.norm(p[7]-p[0]) < .015 for p in paws), "early paw slide")
+        lifts = [int(np.argmax(p[:32, 1])) for p in paws]
+        require(min(lifts) >= 9 and abs(lifts[0]-lifts[1]) >= 2, "synchronous footfall")
+        require(all(np.max(np.ptp(p[36:104], axis=0)) < .008 for p in paws),
+                "a planted paw followed the jaw")
+        require(np.linalg.norm(np.diff(mouth, axis=0), axis=1).max() < .17, "abrupt dip or rise")
+        require(mouth[-1, 1] > mouth[0, 1]-.06, "unfinished rise")
+    if name == "smash":
+        require(max(metrics[f"ForeLower.{s}_peak_step"] for s in "LR") < .32,
+                "elbow jumped on the way to the keyboard")
     if name == "drink":
         active = [s for s in samples if s["bowl"] is not None]
         require(len(active) > 24, "bowl was not held for a lapping cycle")
@@ -117,12 +153,14 @@ def gallery(records, source, output, font_path):
     font = ImageFont.truetype(font_path, 24)
     for first in range(0, len(records), 8):
         group = records[first:first+8]
-        for view in ["desk", "side"]:
+        for view in ["desk", "side", "rear"]:
+            if view == "rear" and not all((source/(r["id"]+"-rear.png")).exists() for r in group):
+                continue
             image = Image.new("RGB", (1920, len(group)*280), "#eee9e0")
             draw = ImageDraw.Draw(image)
             for i, record in enumerate(group):
                 draw.text((10, i*280+3), record["label"], fill="#332f2a", font=font)
-                suffix = "-side.png" if view == "side" else ".png"
+                suffix = ".png" if view == "desk" else f"-{view}.png"
                 with Image.open(source/(record["id"]+suffix)) as strip:
                     image.paste(strip, (0, i*280+35))
             image.save(output/f"{view}-{first//8+1}.jpg", quality=88, optimize=True)

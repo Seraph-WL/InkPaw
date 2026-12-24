@@ -1,8 +1,22 @@
-name: Validate plaza submissions
+name: Validate color studio and translations
 on:
   pull_request:
     paths:
       - 'plaza/**'
+      - 'i18n/**'
+      - 'site/*.js'
+      - 'site/assets/palettes/**'
+      - 'companion/web/desk-concepts.js'
+      - 'companion/web/editions.js'
+      - 'companion/web/companion-voice.js'
+      - 'companion/web/tuning.js'
+      - 'site/index.html'
+      - 'companion/web/locales/**'
+      - 'companion/web/partners.js'
+      - 'companion/web/settings.html'
+      - 'companion/web/stats.html'
+      - 'tools/i18n.py'
+      - 'tests/check_i18n.py'
       - 'companion/web/portraits/**'
       - 'tools/validate-plaza.cjs'
       - '.github/workflows/validate-plaza-pr.yml'
@@ -21,4 +35,6 @@ jobs:
       - name: Check local previews and localized metadata
         run: |
           test "$(git ls-files plaza)" = 'plaza/index.json'
+          python3 tools/i18n.py check
+          python3 tests/check_i18n.py
           node tools/validate-plaza.cjs

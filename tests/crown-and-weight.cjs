@@ -19,49 +19,24 @@ const {chromium}=require('./chromium-file-scene.cjs');
         const art=K.cat.art;await art.pending;
         cat.state.nextAct=cat.state.nextTwitch=cat.state.nextBlink=1e7;
         cat.cursor(164,130);cat.step(.8);
-        const mesh=art.mesh,full=mesh.name==='InkPawFullFigure';
+        const mesh=art.mesh;
+        if(!mesh?.getObjectByName('Head Mesh')?.isSkinnedMesh)throw Error(coat+' missing skinned crown');
         const px=v=>{v.project(K.camera);return new THREE.Vector2(v.x*164,v.y*167);};
         const mark=name=>px(mesh.getObjectByName(name).getWorldPosition(K.V()));
-        let crown,earTip,shoulder,heel,forePad,mousePad;
-        if(full){
-          function highest(name,x){
-            const part=mesh.getObjectByName(name),points=part.geometry.attributes.position;
-            let index=0,best=-Infinity;
-            for(let i=0;i<points.count;i++){
-              const score=points.getY(i)-2*Math.abs(points.getX(i)-x);
-              if(score>best){best=score;index=i;}
-            }
-            return ()=>px(part.localToWorld(part.boneTransform(index,K.V())));
+        function highest(name,x){
+          const part=mesh.getObjectByName(name),points=part.geometry.attributes.position;
+          let index=0,best=-Infinity;
+          for(let i=0;i<points.count;i++){
+            const score=points.getY(i)-2*Math.abs(points.getX(i)-x);
+            if(score>best){best=score;index=i;}
           }
-          crown=[-.11,-.05,0,.05,.11].map(x=>highest('Head Mesh',x));
-          const tips=[highest('Ear.R Mesh',-.40),highest('Ear.L Mesh',.43)];
-          earTip=i=>tips[i]();
-          shoulder=()=>mark('ForeUpper.L');heel=()=>mark('HindPaw.L');
-          forePad=()=>mark('ToeContact.L');mousePad=()=>mark('ToeContact.R');
-        }else{
-          const meta=PET_ART[coat],pos=mesh.geometry.attributes.position;
-          const cols=mesh.geometry.parameters.widthSegments,rows=mesh.geometry.parameters.heightSegments;
-          const at=(u,v)=>px(mesh.localToWorld(K.V().fromBufferAttribute(pos,Math.round(v*rows)*(cols+1)+Math.round(u*cols))));
-          const cx=(meta.eyes[0][0]+meta.eyes[1][0])/2;
-          const image=mesh.material.uniforms.art.value.image;
-          const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
-          const g=canvas.getContext('2d');g.drawImage(image,0,0);
-          const data=g.getImageData(0,0,image.width,image.height).data;
-          function top(u){
-            const x=Math.floor(u*image.width);let y=0;
-            while(y<image.height && data[(y*image.width+x)*4+3]<128)y++;
-            return y/image.height;
-          }
-          const line=[-.32,-.16,0,.16,.32].map(f=>{
-            const x=cx+f*Math.min(cx-meta.ears[0][0],meta.ears[1][0]-cx);
-            return [x,top(x)];
-          });
-          crown=line.map(([x,y])=>()=>at(x,y));
-          earTip=i=>at(meta.ears[i][0],meta.ears[i][1]);
-          shoulder=()=>mark('paintedFin1');heel=()=>at(meta.foot[0]+.18,meta.foot[1]-.018);
-          const pad=i=>{const leg=mesh.getObjectByName('paintedFin'+i);return px(leg.localToWorld(leg.userData.tip.clone()));};
-          forePad=()=>pad(1);mousePad=()=>pad(0);
+          return ()=>px(part.localToWorld(part.boneTransform(index,K.V())));
         }
+        const crown=[-.11,-.05,0,.05,.11].map(x=>highest('Head Mesh',x));
+        const tips=[highest('Ear.R Mesh',-.40),highest('Ear.L Mesh',.43)];
+        const earTip=i=>tips[i]();
+        const shoulder=()=>mark('ForeUpper.L'),heel=()=>mark('HindPaw.L');
+        const forePad=()=>mark('ToeContact.L'),mousePad=()=>mark('ToeContact.R');
         let args;const native=art.animate;
         art.animate=frame=>{args=frame;native(frame);};cat.step(1/60);art.animate=native;
         const pose=(side,turn)=>{

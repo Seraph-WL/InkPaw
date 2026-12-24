@@ -298,6 +298,85 @@ struct Failure:Error {var message:String}
         app.altHeld=false
         print("PASS native hold, lost release recovery and subsequent drink")
 
+        app.clickThrough=false
+        _=try await pet.webView.evaluateJavaScript("""
+            window.testTaps=[];window.testEdges=[];
+            window.savedPeek=cat.peek;window.savedTap=cat.tap;
+            cat.tap=region=>testTaps.push(region);
+            cat.peek=side=>testEdges.push(side);
+            1
+            """)
+        func press(_ region:String, _ distance:CGFloat=0) {
+            pet.hit=region
+            pet.updateMouseTarget()
+            pet.webView.mouseDown(with:event(.leftMouseDown))
+            if distance != 0 { pet.webView.mouseDragged(with:event(.leftMouseDragged,distance)) }
+            pet.webView.mouseUp(with:event(.leftMouseUp,pet.dragging ? 0 : distance))
+        }
+        for region in ["press","mail"] {
+            press(region,2)
+            press(region,-16)
+            pet.panel.setFrameOrigin(origin)
+        }
+        try await wait("testTaps.join(',')==='press,mail'","press/mail must tap once, never after dragging")
+        print("PASS native letterpress and envelope tap/drag split")
+
+        let left=CGRect(x:-2560,y:-120,width:2560,height:1440), right=CGRect(x:0,y:0,width:1920,height:1080)
+        let seam=CGRect(x:-230,y:30,width:360,height:368)
+        func snap(_ x:CGFloat)->PeekSide? {
+            PanelPlacement.snap(for:seam,pointer:CGPoint(x:x,y:48),in:[left,right])?.0
+        }
+        guard snap(-10) == .right, snap(12) == .left, snap(55) == nil,
+              PanelPlacement.peekOrigin(for:seam,side:.left,on:left,occupied:[30]) == CGPoint(x:-2560,y:222)
+        else {throw Failure(message:"multi-monitor seam and companion spacing")}
+        let area=NSScreen.main!.visibleFrame
+        let center=CGPoint(x:(area.midX-pet.panel.frame.width/2).rounded(),y:area.minY)
+        pet.panel.setFrameOrigin(center)
+        app.saveOrigin(pet)
+        let desktop=pet.panel.frame.origin
+        press("drag",area.maxX-pet.panel.frame.maxX)
+        guard pet.peek?.side == .right, pet.peek?.automatic == false,
+              abs(pet.panel.frame.maxX-area.maxX)<1, app.savedOrigin(for:pet)==desktop,
+              !pet.panel.canBecomeKey, pet.panel.ignoresMouseEvents
+        else {throw Failure(message:"snap must preserve the desktop origin and ignore empty clicks")}
+        pet.reconcileFullscreenPeek(true)
+        pet.reconcileFullscreenPeek(false)
+        guard pet.peek?.side == .right else {throw Failure(message:"fullscreen erased a manual peek")}
+        press("peek",16)
+        guard pet.peek?.side == .right else {throw Failure(message:"outward drag detached the peek")}
+        app.clickThrough=true
+        press("peek")
+        guard pet.peek?.side == .right else {throw Failure(message:"click-through detached the peek")}
+        app.altHeld=true
+        press("peek")
+        app.altHeld=false
+        app.clickThrough=false
+        guard !app.peeking,pet.panel.frame.origin==desktop else {throw Failure(message:"peek click did not restore the desktop")}
+        press("drag",area.minX-pet.panel.frame.minX)
+        guard pet.peek?.side == .left else {throw Failure(message:"left snap")}
+        press("peek",80)
+        guard !app.peeking,abs(pet.panel.frame.minX-area.minX-80)<1,app.savedOrigin(for:pet)==pet.panel.frame.origin
+        else {throw Failure(message:"inward drag must save the new desktop position")}
+        try await wait("JSON.stringify(testEdges)==='[\"right\",null,\"left\",null]'","native peek script ordering")
+        let returned=pet.panel.frame.origin
+        pet.reconcileFullscreenPeek(true)
+        guard pet.peek?.automatic == true else {throw Failure(message:"automatic fullscreen peek")}
+        pet.reconcileFullscreenPeek(false)
+        guard !app.peeking,pet.panel.frame.origin==returned else {throw Failure(message:"automatic restore")}
+        pet.reconcileFullscreenPeek(true)
+        press("peek")
+        pet.reconcileFullscreenPeek(true)
+        guard !app.peeking else {throw Failure(message:"user dismissal must survive a fullscreen poll")}
+        pet.reconcileFullscreenPeek(false)
+        app.togglePeek()
+        app.applyScale(0.7,keepOrigin:true)
+        guard app.peeking,pet.panel.frame.minX==area.minX else {throw Failure(message:"peek after resizing")}
+        app.togglePeek()
+        app.applyScale(1,keepOrigin:true)
+        pet.panel.setFrameOrigin(origin)
+        app.saveOrigin(pet)
+        _=try await pet.webView.evaluateJavaScript("cat.peek=savedPeek;cat.tap=savedTap;1")
+        print("PASS native edge snaps, empty clicks, unlock, inward drag, resize and manual/fullscreen restoration")
 
     }
     static func expectedCue(_ i:Int)->String {

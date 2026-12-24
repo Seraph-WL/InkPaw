@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>墨爪 · 对照图册</title>
+<style>
+:root{--paper:#fcf9f2;--rule:#ddd3c4;--ink:#2c2832;--muted:#706258;--rust:#a73e27;--peach:#f5e5da}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  display:grid;height:100vh;height:100dvh;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+header,footer,.brand,.actions,.tools{display:flex;align-items:center}
+header,footer{justify-content:space-between;gap:10px;border-bottom:1px solid var(--rule)}
+header{min-height:66px;padding:10px 24px}
+.brand{gap:10px;color:var(--rust);font-size:21px;font-weight:710;white-space:nowrap}
+.brand small{font-size:13px;letter-spacing:.13em}
+h1{font-weight:550;margin:0 0 0 10px;border-left:1px solid var(--rule);color:var(--ink);font-size:16px;padding-left:19px;letter-spacing:.05em}
+h2{margin:19px 10px 6px;font-size:13px;color:var(--muted);font-weight:530;letter-spacing:.07em}
+nav h2:first-child{margin-top:0}
+.actions,.tools{gap:7px}
+button,select{font:inherit;font-size:14px;background:none;cursor:pointer;border:1px solid var(--rule);color:var(--ink);border-radius:8px;padding:7px 13px;white-space:nowrap}
+button:hover{background:var(--peach)}
+button[aria-pressed=true]{color:white;background:var(--ink);border-color:var(--ink)}
+:focus-visible{outline:3px solid #378277;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+#counter{font-size:14px;font-variant-numeric:tabular-nums;text-align:center;width:74px}
+main{display:grid;grid-template-columns:clamp(230px,19vw,302px) minmax(0,1fr);min-height:0;min-width:0}
+nav{border-right:1px solid var(--rule);overflow:auto;padding:19px 15px 26px;scrollbar-color:#c9b7a3 transparent;scrollbar-width:thin}
+nav button{border:0;width:100%;text-align:left;white-space:normal;padding:8px 10px;margin:1px 0}
+nav [aria-current]{background:var(--peach);font-weight:620;color:var(--rust)}
+article{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0}
+.tools{padding:10px 18px;border-bottom:1px solid var(--rule)}
+#title{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:16px;font-weight:590;flex:1}
+select{display:none;min-width:0;width:0;flex:1}
+#stage{position:relative;background:#e8e1d6;overflow:hidden;isolation:isolate;touch-action:none;cursor:zoom-in;outline-offset:-3px}
+#stage.zoom{cursor:grab}#stage.grab{cursor:grabbing}
+#stage img{position:absolute;display:block;max-width:none;user-select:none;pointer-events:none;box-shadow:0 4px 18px #4c34251f}
+#stage img[hidden]{display:none}
+#frames{position:absolute;pointer-events:none}
+#frames a{position:absolute;pointer-events:auto;cursor:pointer;border-radius:4px}
+#frames a:hover,#frames a:focus-visible{background:#bc5a2b18;box-shadow:inset 0 -2px var(--rust)}
+#message{position:absolute;inset:45% 10px auto;text-align:center}
+footer{padding:12px 20px;border-top:1px solid var(--rule);border-bottom:0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+a{color:var(--rust);text-underline-offset:4px}
+@media(max-width:960px){footer .hint{display:none}nav{padding-inline:9px}.tools{padding-inline:11px}button{padding-inline:10px}}
+@media(max-width:810px){
+  main{grid-template-columns:minmax(0,1fr)}nav,#title{display:none}select{display:block}
+  header{min-height:52px;padding:8px 12px}.brand{font-size:18px;gap:0}h1{padding-left:11px;font-size:15px}.brand small{display:none}
+  .actions{gap:3px}.tools{gap:5px;padding:8px 9px}button,select{font-size:13px;padding:7px}
+  footer{font-size:12px;padding:10px;gap:5px}#counter{width:62px;font-size:13px}
+}
+@media(max-width:440px){.tools{display:grid;grid-template-columns:repeat(4,1fr)}select{grid-column:1/-1;width:100%}#scale{display:none}
+  footer:has(#cupLive:not([hidden])) #size{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">墨爪 <small>INKPAW</small><h1>对照图册</h1></div>
+  <div class="actions"><button id="prev" aria-label="上一张">←</button><span id="counter"></span><button id="next" aria-label="下一张">→</button></div>
+</header>
+<main>
+  <nav aria-label="全部对照图"></nav>
+  <article>
+    <div class="tools">
+      <strong id="title" aria-live="polite"></strong><select aria-label="选择图片"></select>
+      <button data-zoom="0">整张</button><button data-zoom="1" title="一个图像像素对应一个屏幕像素">原像素</button>
+      <button data-zoom="2">2×</button><button data-zoom="4">4×</button>
+    </div>
+    <div id="stage" role="group" tabindex="0" aria-label="双击放大局部，拖动平移，用左右方向键换图">
+      <img id="photo" draggable="false" hidden alt=""><div id="frames"></div><div id="message" role="status"></div>
+    </div>
+    <footer><span id="size"></span><span id="scale"></span><span class="hint">双击局部放大　·　拖动平移　·　左右键换图</span>
+      <a id="cupLive" hidden href="InkPaw-Blue-WebKit.mp4" target="_blank" rel="noopener" title="Mac 实时播放，四款杯子按点杯时刻同步">Mac 原速 ↗</a>
+      <a id="cupMovie" hidden href="InkPaw-Blue-Set-Down.mp4" target="_blank" rel="noopener" title="取杯前后、杯垫、吸管与中途按键">取杯对照 ↗</a>
+      <a id="file" target="_blank" rel="noopener">打开原图 ↗</a></footer>
+  </article>
+</main>
+<script>
+const plates=__PLATES__;
+const $=id=>document.getElementById(id);
+const nav=document.querySelector('nav'),menu=document.querySelector('select'),stage=$('stage'),photo=$('photo');
+const captionLinks=$('frames'),hint=document.querySelector('.hint'),originalHint=hint.textContent;
+const zooms=[...document.querySelectorAll('[data-zoom]')],buttons=[];
+const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+const serial=n=>String(n).padStart(2,'0');
+let page=-1,level=0,ratio=1,left=0,topY=0,grab=null,ready=false;
+let group;
+for(const [index,p] of plates.entries()){
+  if(!group || group.label!==p.group){
+    const label=document.createElement('h2');label.textContent=p.group;nav.append(label);
+    group=document.createElement('optgroup');group.label=p.group;menu.append(group);
+  }
+  const button=document.createElement('button');button.textContent=p.title;
+  button.onclick=()=>go(index);nav.append(button);buttons.push(button);
+  group.append(new Option(p.group+' · '+p.title,p.key));
+}
+function position(x,y){
+  const d=devicePixelRatio;
+  const align=(v,room)=>Math.round((room>=0?room/2:clamp(v,room,0))*d)/d;
+  left=align(x,stage.clientWidth-photo.naturalWidth*ratio);
+  topY=align(y,stage.clientHeight-photo.naturalHeight*ratio);
+  photo.style.left=captionLinks.style.left=left+'px';
+  photo.style.top=captionLinks.style.top=topY+'px';
+}
+function zoom(value,anchor,source){
+  if(!ready)return;
+  const w=stage.clientWidth,h=stage.clientHeight;
+  const [x,y]=anchor||[w/2,h/2];
+  const [u,v]=source||[(x-left)/ratio,(y-topY)/ratio];
+  level=value;
+  // Device pixels, including Retina. Integer zooms land on the device grid.
+  ratio=value?value/devicePixelRatio:Math.min((w-24)/photo.naturalWidth,(h-24)/photo.naturalHeight);
+  photo.style.width=captionLinks.style.width=photo.naturalWidth*ratio+'px';
+  captionLinks.style.height=photo.naturalHeight*ratio+'px';
+  photo.style.imageRendering=value>1?'pixelated':'auto';
+  stage.classList.toggle('zoom',value!==0);
+  position(x-u*ratio,y-v*ratio);
+  for(const button of zooms)button.setAttribute('aria-pressed',Number(button.dataset.zoom)===value);
+  $('scale').textContent=value?value+'∶1':Math.round(ratio*devicePixelRatio*100)+'%';
+}
+function linkFrames(links,w,h,href,verb){
+  for(const {target,rect:[x,y,a,b],label} of links){
+    const link=document.createElement('a');
+    link.href=href+target;
+    link.target='_blank';link.rel='noopener';link.draggable=false;
+    link.title=verb+' '+label+' ↗';link.setAttribute('aria-label',link.title);
+    Object.assign(link.style,{left:100*x/w+'%',top:100*y/h+'%',width:100*a/w+'%',height:100*b/h+'%'});
+    link.onfocus=()=>{
+      if(!level||!link.matches(':focus-visible'))return;
+      position(stage.clientWidth/2-(x+a/2)*ratio,stage.clientHeight/2-(y+b/2)*ratio);
+    };
+    captionLinks.append(link);
+  }
+}
+function showPlate(){
+  const [key,z,x,y]=location.hash.slice(1).split('/');
+  const index=plates.findIndex(p=>p.key===key);
+  page=index<0?0:index;
+  const p=plates[page];
+  captionLinks.replaceChildren();
+  hint.textContent=p.cups?'点杯名看 3D 动作　·　双击画面放大':
+    p.captions?'点角色名拖动对照　·　双击画面放大':
+    p.posture?'点动作标题看同一帧　·　双击画面放大':
+    p.links?'点击帧号打开对应回放　·　双击画面放大':originalHint;
+  $('cupMovie').hidden=!p.drinkMovie;
+  $('cupLive').hidden=!p.drinkLive;
+  ready=false;grab=null;photo.hidden=true;stage.classList.remove('grab');$('message').textContent='正在读取图片…';
+  $('size').textContent='';$('scale').textContent='';
+  $('title').textContent=p.group+' · '+p.title;
+  $('counter').textContent=serial(page+1)+' / '+serial(plates.length);
+  $('prev').disabled=page===0;$('next').disabled=page===plates.length-1;
+  menu.value=p.key;
+  for(const b of buttons)b.removeAttribute('aria-current');
+  buttons[page].setAttribute('aria-current','page');buttons[page].scrollIntoView({block:'nearest'});
+  $('file').href=p.key+'.png';photo.alt=p.title;
+  photo.onload=()=>{
+    if(plates[page]!==p)return;
+    $('message').textContent='';photo.hidden=false;ready=true;
+    const w=photo.naturalWidth,h=photo.naturalHeight;
+    if(p.posture)linkFrames(p.posture.links,w,h,p.posture.file+'#','对照');
+    if(p.links)linkFrames(p.links,w,h,'watch.html#','回放');
+    if(p.cups)linkFrames(p.cups,w,h,'index.html#blueFish/drink/desk/none/','试用');
+    if(p.captions)linkFrames(p.captions,w,h,'compare.html#','对照');
+    $('size').textContent=w+' × '+h+' px';
+    zoom([1,2,4].includes(+z)?+z:0,null,
+      +x>=0 && +x<w && +y>=0 && +y<h?[+x,+y]:[w/2,h/2]);
+  };
+  photo.onerror=()=>{$('message').textContent='未找到 '+p.key+'.png，请保留图册和图片的相对位置。'};
+  photo.src=p.key+'.png';
+}
+function go(i){
+  if(i>=0 && i<plates.length)location.hash=plates[i].key;
+}
+menu.onchange=()=>location.hash=menu.value;
+$('prev').onclick=()=>go(page-1);$('next').onclick=()=>go(page+1);
+for(const button of zooms)button.onclick=()=>zoom(Number(button.dataset.zoom));
+stage.ondblclick=e=>{
+  if(e.target.closest('a'))return;
+  const box=stage.getBoundingClientRect();
+  zoom(level?0:2,[e.clientX-box.left,e.clientY-box.top]);
+};
+stage.onpointerdown=e=>{
+  if(!level || e.button!==0 || !e.isPrimary || e.target.closest('a'))return;
+  grab={id:e.pointerId,dx:e.clientX-left,dy:e.clientY-topY};
+  stage.classList.add('grab');stage.setPointerCapture(e.pointerId);
+};
+stage.onpointermove=e=>{
+  if(grab?.id===e.pointerId)position(e.clientX-grab.dx,e.clientY-grab.dy);
+};
+stage.onlostpointercapture=()=>{grab=null;stage.classList.remove('grab');};
+addEventListener('keydown',e=>{
+  if(e.target===menu || e.ctrlKey || e.metaKey || e.altKey)return;
+  if(e.key==='ArrowLeft')go(page-1);
+  if(e.key==='ArrowRight')go(page+1);
+  if(e.key==='Escape')zoom(0);
+});
+new ResizeObserver(()=>zoom(level)).observe(stage);
+addEventListener('hashchange',showPlate);showPlate();
+</script>
+</body>
+</html>

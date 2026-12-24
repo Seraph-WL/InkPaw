@@ -42,7 +42,7 @@ K.createBodyPerformance = function ({state,options,paws,springs,tail,restMotion,
   function weighBoard(lying, head) {
     contacts.length = 0;
     if (state.lying && state.lieAt === 'board') {
-      if (cat.art.id === 'inkpaw') {
+      if (cat.art.fullFigure) {
         // Only the planted pads of the 3D rig touch the caps. Its chin
         // rests on the paws and should not depress a second patch of keys.
         if (lying > .9) for (let i=0;i<2;i++) {
@@ -121,7 +121,7 @@ K.createBodyPerformance = function ({state,options,paws,springs,tail,restMotion,
     const upright = 1-clamp(lie,0,1);
     // Integrate the rate. Multiplying uptime by a changing frequency
     // made the chest skip entire breaths during long-running sessions.
-    breathPhase = (breathPhase + dt*mix(2.1,1.1,sleep)) % (2*Math.PI);
+    breathPhase = (breathPhase + dt*mix(2.1,1.1,sleep)*Math.sqrt(cat.coat.brush?.rate||1)) % (2*Math.PI);
     const breathe = mix(.012,.02,sleep)*Math.sin(breathPhase);
     const width = cat.proportions.girth*(1+.4*upright*breathe);
     cat.body.rotation.set(.05*sleep*upright,0,-.06*side*upright);

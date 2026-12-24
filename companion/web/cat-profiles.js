@@ -6,7 +6,7 @@ const CatProfiles = (() => {
   const colorKeys = ['fur','light','stripe','patchA','patchB','point','inner','nose','paw','pad','eyeL','eyeR','rim'];
   const species = ['cat','dog','whale','whalegirl'];
   const modelSpecies={spaniel:'dog',deepseekChan:'whalegirl'};
-  const names={inkpaw:'墨爪',black:'黑猫',tuxedo:'奶牛猫',orange:'橘猫',grey:'蓝灰猫',white:'白猫',calico:'三花猫',siamese:'暹罗猫',ragdoll:'布偶猫',devon:'德文卷毛猫',silver:'美短银虎斑',lihua:'狸花猫',linuBrown:'狸奴',linuGold:'狸奴 2',spaniel:'英国可卡犬',golden:'金渐层',shaded:'银渐层',maine:'缅因猫',deepseekChan:'蓝色大肥鱼'};
+  const names={inkpaw:'墨爪',black:'黑猫',tuxedo:'奶牛猫',orange:'橘猫',grey:'蓝灰猫',white:'白猫',calico:'三花猫',siamese:'暹罗猫',ragdoll:'布偶猫',devon:'德文卷毛猫',silver:'美短银虎斑',lihua:'狸花猫',linuBrown:'狸奴',linuGold:'金狸奴',spaniel:'英国可卡犬',golden:'金渐层',shaded:'银渐层',maine:'缅因猫',deepseekChan:'蓝色大肥鱼'};
   function availableCoat(id,fallback='inkpaw'){return id==='bluewhale'?fallback:id;}
   const nameLimit=40;
   function trimName(value) {return Array.from(String(value || '').replace(/[\x00-\x1f\x7f]/g,'')).slice(0,nameLimit).join('');}
@@ -18,7 +18,9 @@ const CatProfiles = (() => {
   }
   let labels;
   function translatedName(id,language) {
-    const base=Object.hasOwn(names,id) ? names[id] : names.inkpaw;
+    return translatedLabel(Object.hasOwn(names,id)?names[id]:names.inkpaw,language);
+  }
+  function translatedLabel(base,language) {
     const tag=String(language||'zh').replaceAll('_','-').toLowerCase();
     const locale=/^zh-(hant|tw|hk|mo)(-|$)/.test(tag)?'zh-TW':tag.split('-')[0];
     if(locale==='zh')return base;
@@ -31,7 +33,7 @@ const CatProfiles = (() => {
     const stem=String(name).replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g,'-').replace(/^[.\s]+|[.\s]+$/g,'') || 'InkPaw';
     return /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³])(?:\.|$)/i.test(stem)?'_'+stem:stem;
   }
-  const silhouettes=['inkpaw','black','tuxedo','orange','grey','white','calico','siamese','ragdoll','devon','silver','lihua','golden','shaded','maine','spaniel','deepseekChan'];
+  const silhouettes=Object.keys(names);
   const anchors = ['head','body','leftEar','rightEar','tail'];
   const geometry = ['sphere','cone','box','cylinder'];
   const hex = v => typeof v==='string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -84,50 +86,34 @@ const CatProfiles = (() => {
       shape:{...c.shape,ears:c.ears??c.shape?.ears??1}});
   }
   // FreeSaturday's two shared character records, ElloboDK/KeyCat issue 94.
-  function issue94(name, palette, enabled) {
-    return {name,colors:Object.fromEntries(colorKeys.map((k,i)=>[k,palette[i]])),
+  function issue94(silhouette, name, palette, enabled) {
+    return {silhouette,name,colors:Object.fromEntries(colorKeys.map((k,i)=>[k,palette[i]])),
       marks:Object.fromEntries(kinds.map(k=>[k,enabled.includes(k)])),shape:{head:1,girth:.94,ears:1.15,eyes:.85,tail:1.1}};
   }
   const presets={
-    linuBrown:issue94('狸奴',['#58341a','#896a42','#0d0704','#1e1008','#1e1008','#321d13','#674934','#67372a','#704f3b','#675a53','#dcb64a','#dcb64a','#150e0a'],
+    linuBrown:issue94('linuBrown','狸奴',['#58341a','#896a42','#0d0704','#1e1008','#1e1008','#321d13','#674934','#67372a','#704f3b','#675a53','#dcb64a','#dcb64a','#150e0a'],
       ['stripes','van','muzzle','bib','tuxedo','calico','points','inner','face']),
-    linuGold:issue94('狸奴 2',['#54390c','#7b5e2e','#180f01','#30220a','#30220a','#180f01','#84673d','#67372a','#876b3e','#5f3e19','#e3b920','#e3b920','#150e0a'],
+    linuGold:issue94('linuGold','金狸奴',['#54390c','#7b5e2e','#180f01','#30220a','#30220a','#180f01','#84673d','#67372a','#876b3e','#5f3e19','#e3b920','#e3b920','#150e0a'],
       ['stripes','bib','points','inner','face','shaded']),
   };
   const inkPaw={tuxedo:1,tabby:'#201721',inkPaw:1, cheek:0, fur:'#222229', light:'#fff9ed', paw:'#fff9ed',
       ink:'#16161b', nose:'#282126', mouth:'#876e66', eye:'olive', lid:'#b9ae59',
       inner:'#99838a', ears:0.77, rim:'#f8f4e9', arm:'#a69b90', whisker:'#ede9da'};
-  function presetFit(look,id,c,baseLook) {
-    // The rig has its own coat. Keep hair and pattern overrides for the other pets.
-    if(id==='inkpaw' && look.coat!=='custom')return {matches:true,editedShape:false,shapeRatio:{}};
-    const savedPreset=look.coat==='custom'&&baseLook;
-    const alteredMarks=savedPreset&&['calico','points','tuxedo','van','spots','socks','tipping','ragdollV','inkPaw','striped'].some(k=>!!c[k]!==!!baseLook[k]);
-    const editedPattern=look.pattern!=='auto' && (look.pattern==='tabby')!==!!baseLook?.striped;
-    const editedHair=look.hair!=='auto' && (look.hair==='long')!==!!(baseLook?.long||id==='maine');
-    const ownDrawing=savedPreset&&(c.parts?.length||alteredMarks||['point','patchA','patchB','inner','light','nose','tabby'].some(k=>c[k]&&baseLook[k]&&c[k]!==baseLook[k]));
+  // Custom sliders are relative to the sculpted breed's neutral shape.
+  function figureShape(look,c,baseLook) {
+    if(look.coat!=='custom')return null;
     const shapeRatio={};
-    if(savedPreset)for(const key of ['head','girth','ears','eyes','tail']){
-      const baseline=(key==='ears'?baseLook.ears??baseLook.shape?.ears:baseLook.shape?.[key])??1;
+    for(const key of ['head','girth','ears','eyes','tail']){
+      const baseline=(key==='ears'?baseLook?.ears??baseLook?.shape?.ears:baseLook?.shape?.[key])??1;
       const value=(key==='ears'?c.ears??c.shape?.ears:c.shape?.[key])??1;
       shapeRatio[key]=value/baseline;
     }
-    const editedShape=Object.values(shapeRatio).some(r=>Math.abs(r-1)>.0001);
-    return {matches:!ownDrawing&&!editedShape&&!editedHair&&!editedPattern, editedShape,shapeRatio};
-  }
-  function usesInkPaw(look) {
-    if(look.coat && look.coat!=='inkpaw' && look.coat!=='custom')return false;
-    if(look.coat!=='custom')return presetFit(look,'inkpaw',inkPaw,inkPaw).matches;
-    const custom=look.custom;
-    if(!custom?.definition)return false;
-    const base=asLook(custom.definition);
-    const c={...base,...custom,tabby:custom.stripe||base.tabby};
-    if((c.silhouette||c.inkPaw&&'inkpaw')!=='inkpaw')return false;
-    return presetFit(look,'inkpaw',c,inkPaw).matches;
+    return Object.values(shapeRatio).some(r=>Math.abs(r-1)>.0001)?shapeRatio:null;
   }
   function speciesOf(prefs){
     if(prefs?.coat!=='custom')return modelSpecies[prefs?.coat]||'cat';
     const def=prefs.custom?.definition||prefs.custom;
     return species.includes(def?.species)?def.species:modelSpecies[def?.silhouette]||'cat';
   }
-  return {inkPaw,presetFit,usesInkPaw,availableCoat,speciesOf,clean,asLook,fromLook,ranges,presets,anchors,geometry,species,names,trimName,defaultName,translatedName,fileStem};
+  return {inkPaw,figureShape,availableCoat,speciesOf,clean,asLook,fromLook,ranges,presets,anchors,geometry,species,names,trimName,defaultName,translatedName,translatedLabel,fileStem};
 })();

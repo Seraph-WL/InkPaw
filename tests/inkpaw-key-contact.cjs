@@ -9,13 +9,14 @@ const {chromium} = require('./chromium-file-scene.cjs');
     args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   try {
     const page = await browser.newPage({viewport:{width:360,height:368}});
-    await page.goto(pathToFileURL(path.join(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
+    const web=process.env.INKPAW_TEST_WEB||path.resolve(__dirname,'../companion/web');
+    await page.goto(pathToFileURL(path.join(web,'index.html')).href+'?dev&nopointer');
     await page.waitForFunction(()=>window.cat?.step && K.cat.art);
     const rows = await page.evaluate(async () => {
       const rows=[];
       for (const code of ['KeyG','KeyQ','F1','Numpad1','NumpadEnter']) {
         cat.freeze();cat.reset();
-        cat.options({coat:'inkpaw',deskKit:{layout:'108'},persist:false,tune:{nightOn:false}});
+        cat.options({coat:'inkpaw',inputMode:'exact',deskKit:{layout:'108'},persist:false,tune:{nightOn:false}});
         await K.cat.art.pending;
         cat.state.nextAct=cat.state.nextTwitch=cat.state.nextBlink=1e6;
         cat.step(.7);

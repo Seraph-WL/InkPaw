@@ -25,9 +25,23 @@ enum PreviewError: Error { case failed(String) }
         let pressed=false,squint=false;
         setInterval(()=>{
           if (typeof K==='undefined' || !K.cat) return;
-          pressed ||= ['KeyF','KeyJ','Space'].some(code=>K.keyboard.resolve(code).down);
-          squint ||= K.cat.eyes.every(eye=>eye.arc.visible&&!eye.iris.visible);
-          webkit.messageHandlers.probe.postMessage({coat:K.cat.look.coat,board:K.cat.look.board,worn:K.cat.outfit.kind||'none',
+          const art=K.cat.art,figure=art.mesh;
+          if(art.pending || !figure?.visible || figure.parent!==K.cat.body)return;
+          const part=name=>figure.getObjectByName(name);
+          pressed ||= ['KeyF','KeyJ','Space'].some(code=>{
+            const key=K.keyboard.resolve(code);
+            if(!key.down)return false;
+            const target=K.keyboard.keyTop(key,K.V());
+            const markers=code==='Space'?['TailContact']:['ToeContact.L','ToeContact.R'];
+            return markers.some(name=>part(name).getWorldPosition(K.V()).distanceTo(target)<.015);
+          });
+          // A natural blink also closes the mesh. Require the sustained
+          // response to petting as well as the rendered eyelids.
+          squint ||= K.cat.eyes.every(eye=>eye.closure>.90) && ['L','R'].every(side=>{
+            const eye=part('Eye.'+side);
+            return eye.morphTargetInfluences[eye.morphTargetDictionary.Blink]>.94 && !part('Iris.'+side).visible;
+          });
+          webkit.messageHandlers.probe.postMessage({coat:art.id,board:K.cat.look.board,worn:K.cat.outfit.kind||'none',
             speech:!!K.scene.getObjectByName('petSpeech'),angry:!!K.scene.getObjectByName('petAnger')?.visible,pressed,squint,days:Object.keys(K.life.mem.days).length,mouseX:K.mouseProp.offset.x,mouseZ:K.mouseProp.offset.z,global:typeof window.cat,frames:K.renderer.info.render.frame});
         },70);
       }
@@ -35,7 +49,12 @@ enum PreviewError: Error { case failed(String) }
     let view = WKWebView(frame:CGRect(x:0,y:0,width:1090,height:760),configuration:config)
     let panel=NSPanel(contentRect:view.frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     panel.contentView=view
-    panel.setFrameOrigin(CGPoint(x:-1900,y:30))
+    // Fully off-screen panels are document.hidden on current WebKit, which
+    // intentionally tears down the preview. Leave one slim edge visible.
+    panel.ignoresMouseEvents=true
+    if let edge=NSScreen.screens.max(by: { $0.frame.maxX < $1.frame.maxX })?.frame {
+        panel.setFrameOrigin(CGPoint(x:edge.maxX-6,y:edge.midY-160))
+    }
     panel.orderFrontRegardless()
     defer { panel.orderOut(nil) }
     view.loadFileURL(page,allowingReadAccessTo:page.deletingLastPathComponent())

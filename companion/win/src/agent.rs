@@ -15,6 +15,8 @@ use std::{
 pub struct Server {
     pub port: u16,
     pub token: String,
+    pub relay_token: String,
+    pub seen: std::collections::BTreeSet<String>,
     pub events: Receiver<Value>,
     stopped: Arc<AtomicBool>,
 }
@@ -30,6 +32,8 @@ impl Server {
         let stopped = Arc::new(AtomicBool::new(false));
         let stop = stopped.clone();
         let secret = token.clone();
+        let relay_token = crate::obs::new_token()?;
+        let relay = relay_token.clone();
         let (tx, events) = mpsc::sync_channel(32);
         thread::Builder::new()
             .name("inkpaw-agent".into())
@@ -45,13 +49,15 @@ impl Server {
                         .peer_addr()
                         .is_ok_and(|peer| peer.ip() == Ipv4Addr::LOCALHOST)
                     {
-                        let _ = serve(&mut stream, port, &secret, &tx);
+                        let _ = serve(&mut stream, port, &secret, &relay, &tx);
                     }
                 }
             })?;
         Ok(Self {
             port,
             token,
+            relay_token,
+            seen: Default::default(),
             events,
             stopped,
         })
@@ -83,7 +89,7 @@ fn status(body: &[u8]) -> Option<Value> {
         }
     }
     match state {
-        "thinking" | "coding" | "waiting" | "done" | "error" | "idle" => Some(out),
+        "thinking" | "coding" | "working" | "waiting" | "done" | "error" | "idle" => Some(out),
         "say" if out["note"].as_str().is_some_and(|s| !s.is_empty()) => Some(out),
         "desk"
             if matches!(
@@ -97,7 +103,32 @@ fn status(body: &[u8]) -> Option<Value> {
     }
 }
 
-fn parse_headers(bytes: &[u8], port: u16, token: &str) -> Result<usize, &'static str> {
+// This ephemeral credential can only carry the three lifecycle fields.
+// In particular, it cannot display text, select a desk or submit input.
+fn relay_status(body: &[u8]) -> Option<Value> {
+    let v: Value = serde_json::from_slice(body).ok()?;
+    let id = v.get("source")?.as_str()?;
+    let session = v.get("session")?.as_str()?;
+    if v.as_object()?.len() != 3
+        || !(1..=16).contains(&id.len())
+        || !id.bytes().all(|b| b.is_ascii_lowercase())
+        || session.len() != 24
+        || !session
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return None;
+    }
+    status(body)?;
+    Some(v)
+}
+
+fn parse_headers(
+    bytes: &[u8],
+    port: u16,
+    token: &str,
+    relay: &str,
+) -> Result<(usize, bool), &'static str> {
     let bad = "400 Bad Request";
     let mut lines = std::str::from_utf8(bytes).map_err(|_| bad)?.split("\r\n");
     if lines.next() != Some("POST /agent/status HTTP/1.1") {
@@ -118,8 +149,9 @@ fn parse_headers(bytes: &[u8], port: u16, token: &str) -> Result<usize, &'static
             return Err(bad);
         }
     }
+    let managed = auth == Some(format!("Bearer {relay}").as_str());
     if host != Some(format!("127.0.0.1:{port}").as_str())
-        || auth != Some(format!("Bearer {token}").as_str())
+        || (!managed && auth != Some(format!("Bearer {token}").as_str()))
     {
         return Err("401 Unauthorized");
     }
@@ -135,10 +167,16 @@ fn parse_headers(bytes: &[u8], port: u16, token: &str) -> Result<usize, &'static
     length
         .and_then(|n| n.parse().ok())
         .filter(|n| (1..=4096).contains(n))
+        .map(|n| (n, managed))
         .ok_or(bad)
 }
 
-fn receive(stream: &mut TcpStream, port: u16, token: &str) -> Result<Value, &'static str> {
+fn receive(
+    stream: &mut TcpStream,
+    port: u16,
+    token: &str,
+    relay: &str,
+) -> Result<Value, &'static str> {
     let mut bytes = Vec::new();
     let mut body = None;
     let until = Instant::now() + Duration::from_secs(2);
@@ -155,22 +193,35 @@ fn receive(stream: &mut TcpStream, port: u16, token: &str) -> Result<Value, &'st
         bytes.extend_from_slice(&buf[..n]);
         if body.is_none() {
             if let Some(i) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
-                let size = parse_headers(&bytes[..i], port, token)?;
-                body = Some(i + 4..i + 4 + size);
+                let (size, managed) = parse_headers(&bytes[..i], port, token, relay)?;
+                body = Some((i + 4..i + 4 + size, managed));
             } else if bytes.len() >= 8192 {
                 return Err(bad);
             }
         }
-        if let Some(data) = body.as_ref().and_then(|range| bytes.get(range.clone())) {
-            return status(data).ok_or(bad);
+        if let Some((range, managed)) = &body {
+            if let Some(data) = bytes.get(range.clone()) {
+                return if *managed {
+                    relay_status(data)
+                } else {
+                    status(data)
+                }
+                .ok_or(bad);
+            }
         }
     }
 }
 
-fn serve(stream: &mut TcpStream, port: u16, token: &str, tx: &SyncSender<Value>) -> io::Result<()> {
+fn serve(
+    stream: &mut TcpStream,
+    port: u16,
+    token: &str,
+    relay: &str,
+    tx: &SyncSender<Value>,
+) -> io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_millis(500)))?;
     stream.set_write_timeout(Some(Duration::from_millis(500)))?;
-    let result = receive(stream, port, token)
+    let result = receive(stream, port, token, relay)
         .and_then(|value| tx.try_send(value).map_err(|_| "503 Service Unavailable"));
     let (code, body) = match result {
         Ok(()) => ("200 OK", r#"{"ok":true}"#),
@@ -202,6 +253,23 @@ mod tests {
     }
 
     #[test]
+    fn managed_tools_only_report_anonymous_lifecycle_events() {
+        let server = Server::start(0, None).unwrap();
+        let auth = format!("Authorization: Bearer {}\r\n", server.relay_token);
+        let valid = json!({"state":"thinking","source":"codex","session":"a".repeat(24)});
+        for denied in [
+            json!({"state":"say","note":"private"}),
+            json!({"state":"desk","note":"sage"}),
+            json!({"state":"done","source":"codex","session":"project path"}),
+            json!({"state":"done","source":"codex","session":"b".repeat(24),"note":"extra"}),
+        ] {
+            assert!(request(&server, &auth, &denied.to_string()).contains("400"));
+        }
+        assert!(request(&server, &auth, &valid.to_string()).contains("200"));
+        assert_eq!(server.events.try_recv().unwrap(), valid);
+    }
+
+    #[test]
     fn loopback_requires_token_and_valid_status() {
         let server = Server::start(0, None).unwrap();
         let body = r#"{"state":"coding","tool":"Codex","extra":1}"#;
@@ -221,6 +289,11 @@ mod tests {
         assert_eq!(
             server.events.try_recv().unwrap(),
             json!({"state":"coding","tool":"Codex"})
+        );
+        assert!(request(&server, &auth, r#"{"state":"working"}"#).contains("200"));
+        assert_eq!(
+            server.events.try_recv().unwrap(),
+            json!({"state":"working"})
         );
         assert_eq!(
             status(br#"{"state":"desk","note":"sage"}"#).unwrap()["note"],

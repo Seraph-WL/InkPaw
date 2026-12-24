@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>墨爪 · 养猫设置</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-src 'self' file:; img-src 'self' data: blob:; media-src blob:; connect-src ipc: http://ipc.localhost">
 <link rel="stylesheet" href="care.css"><link rel="stylesheet" href="wardrobe.css">
+<link rel="stylesheet" href="tiles.css">
 </head>
 <body><svg class="icon-set" aria-hidden="true"><defs>
     <!-- Brand Mark: Neutral Ink-Dipped Paw on Mechanical Keycap (No specific cat portrait) -->
@@ -71,10 +72,10 @@
       <rect x="6.5" y="2.8" width="11" height="18.4" rx="5.5"/>
       <path d="M12 6.8v3.4"/>
     </symbol>
-    <symbol id="i-fish" viewBox="0 0 24 24">
-      <path d="M20.6 12c-2.3-3.4-5.7-5-9.2-4.6-1.8.2-3.4 1.1-4.7 2.4L3.4 7.8v8.4l3.3-2c1.3 1.3 2.9 2.2 4.7 2.4 3.5.4 6.9-1.2 9.2-4.6Z"/>
-      <path d="M13.6 9.5a3.8 3.8 0 0 0 0 5"/>
-      <circle cx="16.4" cy="11.3" r="1" fill="currentColor" stroke="none"/>
+    <symbol id="i-tile" viewBox="0 0 24 24">
+      <path d="M3 6Q3 3 6 3H18Q21 3 21 6V18Q21 21 18 21H6Q3 21 3 18Z" stroke="#211d1b" stroke-width="1.8" fill="#c18732"/>
+      <path d="M3 5Q3 2 6 2H18Q21 2 21 5V15Q21 18 18 18H6Q3 18 3 15Z" stroke="#211d1b" stroke-width="1.8" fill="#ffce4b"/>
+      <path d="M8 13Q12 6 16 13Q17 16 12 14.6Q7 16 8 13 M6 9a1.35 1.65 0 1 0 2.7 0a1.35 1.65 0 1 0-2.7 0 M9 6.6a1.3 1.7 0 1 0 2.6 0a1.3 1.7 0 1 0-2.6 0 M12.4 6.6a1.3 1.7 0 1 0 2.6 0a1.3 1.7 0 1 0-2.6 0 M15.3 9a1.35 1.65 0 1 0 2.7 0a1.35 1.65 0 1 0-2.7 0" stroke="none" fill="#211d1b"/>
     </symbol>
     <symbol id="i-camera" viewBox="0 0 24 24">
       <path d="M4 8.5a2 2 0 0 1 2-2h2.2l1.4-2h4.8l1.4 2H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.5Z"/>
@@ -128,7 +129,7 @@
   <nav aria-label="养猫设置">
     <div class="nav-group">桌宠与装扮</div>
     <button data-tab="猫咪"><svg class="icon" aria-hidden="true"><use href="#i-cat"/></svg><span>我的伙伴</span></button>
-    <button data-tab="衣柜"><svg class="icon" aria-hidden="true"><use href="#i-shop"/></svg><span>墨爪杂货铺</span><span class="nav-pill" id="nav-fish" aria-hidden="true">—</span></button>
+    <button data-tab="衣柜"><svg class="icon" aria-hidden="true"><use href="#i-shop"/></svg><span>墨爪杂货铺</span><span class="nav-pill" id="nav-tiles" aria-hidden="true">—</span></button>
     <button data-tab="桌面"><svg class="icon" aria-hidden="true"><use href="#i-desk"/></svg><span>桌面工坊</span></button>
     <button data-tab="习性"><svg class="icon" aria-hidden="true"><use href="#i-habit"/></svg><span>脾气与专注</span></button>
     <div class="nav-group">记录与连接</div>
@@ -219,9 +220,20 @@
   <button data-segment="sound" aria-controls="panel-sound">声音与触感</button>
 </div>
 <div data-panel="theme" id="panel-theme">
+  <div class="surface-card" id="desk-import">
+    <label for="desk-source">导入桌搭</label>
+    <input type="text" id="desk-source" maxlength="8192" placeholder="粘贴 IPD1- 分享码或桌搭 JSON" spellcheck="false">
+    <button id="desk-apply">应用</button>
+    <button id="desk-open">选择 .inkdesk.json</button>
+    <input type="file" id="desk-file" accept=".inkdesk,.json" hidden>
+    <p class="hint" role="status" id="desk-result"></p>
+  </div>
   <div id="desk-concept-studio"></div>
   <h2>桌面主题</h2><div id="desk-palette"></div>
-  <div id="desk-props" class="surface-card"></div>
+  <details id="desk-mix" class="surface-card form-block">
+    <summary>单件混搭与自定义图案<span class="disclosure-count" aria-hidden="true"></span></summary>
+    <div id="desk-props" class="form-list"></div>
+  </details>
 </div>
 <div data-panel="objects" id="panel-objects">
   <h2>桌面摆件</h2><div id="desk-objects" class="form-list desk-objects surface-card"></div>
@@ -230,34 +242,67 @@
 <div class="form-block"><h2>窗口与穿透</h2><div class="form-list surface-card" id="desk-window"></div></div><button class="text-action" data-care="resetPosition">回到桌面右下角</button>
 </div>
 <div data-panel="sound" id="panel-sound">
-<div class="form-block"><h2>声音</h2><div class="form-list surface-card" id="desk-sound"></div><button type="button" class="text-action" data-test="voice">试听宠物短鸣</button></div>
+<div class="form-block"><h2>声音</h2><div class="form-list surface-card" id="desk-sound"></div><button type="button" class="text-action" id="preview-voice">试听宠物短鸣</button></div>
 </div>
 </section><section data-section="习性" hidden>
 <h2>性格</h2>
 <div class="card surface-card">
   <div class="presets" id="presets"></div>
-  <div class="hint" id="presetHint"></div><button type="button" id="undo-preset" hidden>撤销上次性格切换</button>
+  <div class="preset-note">
+    <p class="hint" id="presetHint"></p>
+    <button type="button" id="undo-preset" class="text-action" disabled>撤销上次性格切换</button>
+  </div>
 </div>
-<div class="form-block"><h2>睡眠与专注</h2><div class="form-list surface-card" id="sleep-settings"></div>
-<label class="care-row focus-entry">一句话目标<input id="focusGoal" type="text" placeholder="修完登录页样式" maxlength="120" autocomplete="off"></label>
-<div class="action-line"><span>番茄钟</span><button data-care="pomodoro">开始番茄钟</button></div></div>
+<div class="form-block">
+  <h2 id="sleep-heading">睡眠与番茄钟</h2>
+  <div class="form-list surface-card" id="sleep-settings">
+    <label class="care-row focus-entry">一句话目标<input id="focusGoal" type="text" placeholder="修完登录页样式" maxlength="120" autocomplete="off"></label>
+    <div class="action-line"><span>番茄钟</span><button data-care="pomodoro">开始番茄钟</button></div>
+  </div>
+</div>
 <div id="companion-music" class="form-block">
 <h2>听歌陪伴</h2>
 <div class="surface-card form-list">
-<label class="care-row">跟着音乐打拍子<input type="checkbox" id="musicEnabled"></label>
-<label class="care-row">佩戴复古耳机<input type="checkbox" id="musicPhones"></label>
-<label class="care-row">切歌时显示曲名<input type="checkbox" id="musicTitles"></label>
+<label class="care-row">开启听歌陪伴<input type="checkbox" id="musicEnabled"></label>
+<label class="care-row">佩戴耳机<input type="checkbox" id="musicPhones"></label>
+<div class="music-modes" role="radiogroup" aria-label="听歌展示">
+<label><input type="radio" name="musicDisplay" value="notes"><span>只飘音符</span></label>
+<label><input type="radio" name="musicDisplay" value="title" checked><span>切歌曲名</span></label>
+<label><input type="radio" name="musicDisplay" value="lyrics" aria-describedby="lyrics-note"><span>实时歌词</span></label>
+</div>
+<p class="hint" id="lyrics-note" hidden>开启后仅用当前歌名与歌手向公开歌词库（LRCLIB）查询同步歌词并缓存在本机，不上传其他信息；无歌词或纯音乐时自动退回显示曲名。</p>
 <p class="hint">仅读取播放器状态，不使用麦克风。节拍由动画生成，部分播放器可能不发送播放通知。</p>
+<div id="netease-access" hidden>
+<p class="hint">网易云音乐暂停后可能仍占用音频通道。允许辅助功能后，墨爪可读取播放菜单，及时停下。</p>
+<button type="button" class="text-action" id="music-access">打开辅助功能设置</button>
+</div>
+<button type="button" class="text-action" id="demo-music">预览听歌动作</button>
 </div></div>
-<h2>反应灵敏度</h2><div id="form"></div>
-<h2 id="demo-heading">试试看</h2>
-<div class="bar tests" id="habit-demos" role="group" aria-labelledby="demo-heading"></div>
+<div class="form-block">
+  <h2>照顾你</h2>
+  <div class="surface-card form-list" id="care-reminders"></div>
+</div>
+<div class="form-block">
+  <h2>日常互动偏好</h2>
+  <div class="surface-card form-list" id="daily-interactions"></div>
+</div>
 <div class="bar">
-  <button class="reset" id="reset">全部恢复默认</button>
+  <button type="button" class="reset" id="reset">恢复默认性格与习惯</button>
 </div>
 </section><section data-section="相册" hidden>
-<h2>照片与动图</h2><div class="form-list surface-card"><label class="care-row">拍照姿势<select id="pose" aria-label="拍照姿势"><option value="sitting">坐好</option><option value="squint">眯眼</option><option value="yawn">打哈欠</option><option value="sleeping">打盹</option><option value="board">趴键盘</option><option value="curious">好奇</option><option value="annoy">生气</option></select></label></div><div class="bar"><button id="photo" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>拍照片</button><button data-care="gif"><svg class="icon" aria-hidden="true"><use href="#i-gif"/></svg>录制 3 秒动图</button></div><p class="hint">照片和动图保存在「图片 / 墨爪键盘猫」。</p>
-<div class="form-block"><h2>今日手账</h2><button data-care="stats"><svg class="icon" aria-hidden="true"><use href="#i-journal"/></svg>查看今日手账</button></div>
+<h2>照片与动图</h2>
+<div class="form-list surface-card">
+  <label class="care-row">拍照姿势<select id="pose" aria-label="拍照姿势"><option value="sitting">坐好</option><option value="squint">眯眼</option><option value="yawn">打哈欠</option><option value="sleeping">打盹</option><option value="board">趴键盘</option><option value="curious">好奇</option><option value="annoy">生气</option></select></label>
+  <div class="bar"><button id="photo" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>拍照片</button><button data-care="gif"><svg class="icon" aria-hidden="true"><use href="#i-gif"/></svg>录制 3 秒动图</button></div>
+  <p class="hint">照片和动图保存在「图片 / 墨爪键盘猫」。</p>
+</div>
+<div class="form-block surface-card journal-guide">
+  <div>
+    <h2>今日手账</h2>
+    <p class="hint">汇总今日落字、敲键节律与专注记录，可保存为活版明信片。</p>
+  </div>
+  <button data-care="stats"><svg class="icon" aria-hidden="true"><use href="#i-journal"/></svg>查看今日手账</button>
+</div>
 <div class="form-block"><h2>完整桌面存档</h2>
   <div class="surface-card">
     <label class="care-row">带上相识日期和每日小结<input id="withLife" type="checkbox" checked></label>
@@ -266,10 +311,6 @@
   </div>
 </div>
 <input id="profileFile" type="file" accept=".json,application/json" hidden><p id="feedback" role="status"></p>
-<details class="legacy-compat form-block"><summary>旧版单宠文件</summary>
-  <div class="bar"><button id="export-cat">导出当前猫咪</button><button id="import-cat">导入猫咪</button></div>
-  <p class="hint">用 .keycat.json 保存花纹和体型，或换到另一台电脑。</p>
-</details>
 </section>
 <section data-section="系统" hidden>
 <div class="seg-bar" role="group">
@@ -279,10 +320,18 @@
   <button data-segment="ai" aria-controls="panel-ai">AI 伙伴</button>
 </div>
 <div data-panel="general" id="panel-general">
-<div class="form-list surface-card" id="system-language"></div><h2>键盘互动</h2><div class="form-list surface-card"><p id="keyboard-permission"></p><div id="access-controls" hidden><button id="keyboard-access">打开输入监控</button></div><p class="hint">按键只用于当下的动作，小结只保存次数。</p></div>
+<div class="form-list surface-card" id="system-language"></div><h2>键盘互动</h2>
+<div class="form-list surface-card">
+  <p id="keyboard-permission" role="status"></p>
+  <div class="bar" id="access-controls" hidden>
+    <button type="button" id="keyboard-access">打开输入监控</button>
+    <button type="button" id="keyboard-restart" hidden>重新启动墨爪</button>
+  </div>
+  <p class="hint">按键只用于当下的动作，小结只保存次数。</p>
+</div>
 <div id="companion-privacy" class="form-block">
 <h2>输入隐私</h2>
-<div class="surface-card form-list">
+<div class="surface-card form-list" id="input-privacy">
 <div class="seg-bar input-modes" role="group" aria-label="输入隐私">
 <button data-input-mode="rhythm">节奏反馈</button><button data-input-mode="exact">精确键位</button><button data-input-mode="paused">暂停监听</button>
 </div>
@@ -291,8 +340,32 @@
 <div class="action-line"><span>暂停或恢复</span><kbd id="pause-shortcut"></kbd></div>
 </div></div>
 <div class="form-block"><h2>启动与性能</h2><div class="form-list surface-card" id="system-behaviour"><label class="care-row">登录后自动启动墨爪<input id="login-switch" type="checkbox"></label><p class="hint" id="login-status" role="status"></p><button id="login-settings" hidden>打开系统登录项</button></div></div>
-<div class="form-block"><h2>桌宠显示快捷键</h2><p id="shortcut-note"></p><div class="bar"><button id="record-shortcut">录制快捷键</button><button id="reset-shortcut">恢复默认</button></div></div>
-<details class="release-notes"><summary>开发记录</summary><h3>桌上小物</h3><p>新增夜行卧铺、柚子汽水和潮汐潜航。杯子、小物和键鼠可以分开搭配。</p><h3>键鼠工坊</h3><p>在桌面与声音里选择键数，或换上海雾电台、月面勘探、樱桃唱片主题键鼠。</p><h3>宠物插画</h3><p>十九种桌宠使用全身卡通插画，新增蓝色大肥鱼。黑白猫保留外卷的小耳朵、窄白鼻梁和单侧鼻斑，布偶保留双色面纹和蓝灰眼。</p><h3>墨爪杂货铺</h3><p>用陪伴奖励挑选口粮、玩具和装扮。在桌面预览里可以试试生气和心情气泡。</p><h3>形象与桌面</h3><p>新增狸花、英国可卡犬、可导入的桌面素材，以及私密联机和自选 AI 伙伴。</p><h3>养猫设置</h3><p>新增完整桌面预览，可以试动作、选花色和调整桌宠。拍动图、今日小结和番茄钟均可从设置打开。</p><h3>衣柜与直播</h3><p>新增小鱼干衣柜、桌面主题、本地键盘音效和本机 OBS 浏览器源。猫咪花纹和体型支持单独导入和导出。</p></details>
+<div class="form-block">
+  <h2>桌宠显示快捷键</h2>
+  <div class="surface-card form-list">
+    <div class="action-line"><span>当前快捷键</span><kbd id="shortcut-note" aria-live="polite"></kbd></div>
+    <div class="bar"><button id="record-shortcut">录制快捷键</button><button id="reset-shortcut">恢复默认</button></div>
+  </div>
+</div>
+<div class="form-block">
+  <h2>关于墨爪</h2>
+  <div class="surface-card form-list" id="about-inkpaw">
+    <div class="care-row"><span>当前版本</span><span id="about-version" translate="no"></span></div>
+    <label class="care-row">自动下载并安装更新<input type="checkbox" id="auto-update" aria-describedby="update-note" checked></label>
+    <p class="hint" id="update-note"></p>
+    <p id="update-status" class="hint" role="status" aria-atomic="true"></p>
+    <p id="update-portable" class="hint" hidden>将安装到当前用户目录并保留便携版。请从开始菜单打开新版。</p>
+    <div id="update-meter" hidden>
+      <progress id="update-progress" max="100" aria-label="更新下载进度"></progress>
+      <span id="update-percent" aria-hidden="true"></span>
+    </div>
+    <div class="bar">
+      <button type="button" id="check-update">检查更新</button>
+      <button type="button" id="download-installer" class="text-action" hidden>下载独立安装包</button>
+      <button type="button" id="report-issue" class="text-action" title="在 GitHub 上提交问题">问题反馈<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14m0-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></button>
+    </div>
+  </div>
+</div>
 </div>
 <div data-panel="obs" id="panel-obs">
 <div class="form-block"><h2>OBS 浏览器源</h2><div class="form-list surface-card"><label class="care-row">启用本机直播源<input id="obs-switch" type="checkbox"></label><p id="obs-status" role="status"></p><div class="url-tools"><input id="obs-url" aria-label="OBS 浏览器源地址" readonly hidden><button id="copy-obs" hidden>复制地址</button></div><p class="hint">在同一台电脑的 OBS 中添加浏览器源，粘贴地址。画面会隐藏上浮键名。</p></div></div>
@@ -305,15 +378,38 @@
 <div id="companion-agent" class="form-block">
 <h2>编程伴侣</h2>
 <div class="surface-card form-list">
-<label class="care-row">接收本机编程状态<input type="checkbox" id="agentEnabled"></label>
-<p class="hint">只接受带令牌的本机请求。模拟敲键不计入统计。关闭后令牌失效。</p>
+<label class="care-row">接收本机编程状态<input type="checkbox" id="agentEnabled" aria-describedby="tools-explainer"></label>
+<p class="hint" id="tools-explainer">多款工具可同时接入，无需模型或密钥。仅在本机传递工具名、匿名会话标识和状态。</p>
+<div id="tool-panel" hidden>
+  <div class="tools-bar">
+    <strong>本机工具</strong>
+    <button id="tool-scan" type="button">重新检测</button>
+    <button id="tool-all" type="button" hidden>接入已检测的工具</button>
+  </div>
+  <p class="hint" id="tool-consent">接入会将墨爪的状态通知写入下方个人配置。关闭单项可移除，关闭总开关只暂停接收。</p>
+  <div id="tool-detected"></div>
+  <p class="hint" id="tool-result" role="status"></p>
+  <p class="hint" id="tool-trust" hidden>重新打开工具，发起一次任务。如需确认信任，请先检查墨爪的命令。</p>
+</div>
+<details class="tools-fold" id="tool-catalog">
+  <summary><span id="tool-catalog-label">支持的开发工具</span><span id="tool-count"></span></summary>
+  <div id="tool-other"></div>
+</details>
 <div id="agent-connection" hidden>
+<details class="tools-fold" id="tool-manual"><summary>手动配置 Hook 或 MCP</summary>
 <p class="agent-endpoint" translate="no"><i class="state-dot"></i><code id="agent-endpoint"></code></p>
 <label class="care-row agent-file">本地脚本路径<input id="agent-file" type="text" placeholder="…/inkpaw-mcp/cli.js" autocomplete="off" spellcheck="false"></label>
 <p class="hint">需要 Node.js。配置含私人令牌，请仅粘贴到个人配置文件。</p>
 <div id="agent-clients"></div>
+</details>
 </div>
 <p role="status" id="agent-feedback" class="hint"></p>
+<div class="agent-stage" role="group" aria-label="小剧场试看">
+  <button type="button" data-agent-preview="thinking"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="14" r="4.5"/><circle cx="17.5" cy="14" r="4.5"/><path d="M11 13q1-1 2 0M2 14l2-8 2-1m16 9-2-8-2-1"/></svg><span>思考戴眼镜</span></button>
+  <button type="button" data-agent-preview="waiting"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zm14 1h2a3 3 0 0 1 0 6h-2M7 3v2m4-3v3m4-2v2"/></svg><span>敲杯等确认</span></button>
+  <button type="button" data-agent-preview="error"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-12 12 14)"><circle cx="6.5" cy="15" r="4.5"/><circle cx="17.5" cy="15" r="4.5"/><path d="M11 14q1-1 2 0M5 7 4 5M8 6V3m3 4 1-2"/></g></svg><span>报错歪镜</span></button>
+  <button type="button" data-agent-preview="done"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 21 3-12 9 9-12 3Zm3-7 4 4M12 8q3-2 2-5m2 9 4-4m-2 7q2-1 4 0M7 4h.1M19 3v3m-1.5-1.5h3"/></svg><span>完工撒花</span></button>
+</div>
 </div>
 </div>
 </div>
@@ -325,19 +421,24 @@
 <script src="cat-profiles.js"></script>
 <script src="pet-rewards.js"></script>
 <script src="tuning.js"></script>
-<script src="care-tuning.js"></script>
 <script src="keyboard-layouts.js"></script>
+<script src="editions.js"></script><script src="wear-slots.js"></script>
 <script src="desk-concepts.js"></script>
 <script src="desk-objects.js"></script>
+<script src="inkdesk.js"></script>
 <script src="care.js"></script>
+<script src="care-tuning.js"></script>
 <script src="care-window.js"></script>
+<script src="edition-shelf.js"></script>
 <script src="wardrobe.js"></script>
 <script src="select-menu.js"></script>
 <script src="preview-pane.js"></script>
 <script src="desk-studio.js"></script>
-<script src="pet-guide.js"></script>
+<script src="pet-species.js"></script>
 <script src="locales/partners-ja.js"></script>
 <script src="partners.js"></script>
 <script src="agent-config.js"></script>
+<script src="tool-sessions.js"></script>
+<script src="companion-tools.js"></script>
 <script src="companion-settings.js"></script>
 </body></html>

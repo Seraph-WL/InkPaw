@@ -56,9 +56,15 @@ def main(frames,dest):
                 i=0 if r['strikingToe'].endswith('.R') else 1
                 events.append({'frame':r['n'],'toe':r['strikingToe'],'marker_error_px':round(r['toePixels'][i],3),'marker_error_world':round(r['toeWorld'][i],4),
                     'surface_error_px':r['surface']['pixels'],'surface_error_world':r['surface']['worldDistance'],'nearest_mesh':r['surface']['mesh']})
-        if name in ('F1','Numpad1') and not events: raise ValueError(f'{name} never contacted its switch')
+        if name in ('F1','Numpad1'):
+            if not events: raise ValueError(f'{name} never contacted its switch')
+            hit=events[0]
+            if hit['frame'] not in range(8,11) or rows[-1]['down']:
+                raise ValueError(f'{name} failed to press within three ticks and release')
+            if hit['nearest_mesh']!='Foreleg.'+hit['toe'][-1] or not (hit['surface_error_px'] < 1 and hit['marker_error_px'] < 1):
+                raise ValueError(f'{name} missed the cap with its striking paw: {hit}')
         if events: results[name]['contacts']=events
-        if name in ('F1','Numpad1') and events:
+        if name in ('F1','Numpad1'):
             i=0 if events[0]['toe'].endswith('.R') else 1
             trail=np.array([r['toes'] for r in rows]); steps=np.linalg.norm(np.diff(trail[:,i],axis=0),axis=1)
             results[name]['first_down_after_ms']=round((events[0]['frame']-8+1)*1000/60,1)

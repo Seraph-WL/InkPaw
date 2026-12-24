@@ -52,16 +52,6 @@ fn strings(label: &'static str, key: &str, active: &str, values: &[(&str, &str)]
 }
 
 fn appearance(s: &Settings, coats: &[(&str, Value)]) -> Entry {
-    let mut look = vec![choices("选择猫咪", "coat", json!(s.coat), coats)];
-    if matches!(s.coat.as_str(), "grey" | "orange") {
-        let striped = s.pattern == "tabby" || (s.pattern == "auto" && s.coat == "orange");
-        look.push(strings(
-            "花纹",
-            &format!("pattern.{}", s.coat),
-            if striped { "tabby" } else { "solid" },
-            &[("纯色", "solid"), ("虎斑条纹", "tabby")],
-        ));
-    }
     let sizes = [
         ("特小", 0.5),
         ("小", 0.7),
@@ -72,15 +62,9 @@ fn appearance(s: &Settings, coats: &[(&str, Value)]) -> Entry {
     .into_iter()
     .map(|(label, scale)| Check(format!("scale:{scale}"), label.into(), scale == s.scale))
     .collect();
-    let three_d = s.style == "3d";
-    look.extend([
+    let look = vec![
+        choices("选择猫咪", "coat", json!(s.coat), coats),
         Group("大小", sizes),
-        change(
-            "style",
-            &json!(if three_d { "2d" } else { "3d" }),
-            three_d,
-            "立体效果（3D）",
-        ),
         Divider,
         strings(
             "眼睛颜色",
@@ -96,23 +80,6 @@ fn appearance(s: &Settings, coats: &[(&str, Value)]) -> Entry {
             ],
         ),
         strings(
-            "眼睛高光",
-            "eyeShine",
-            &s.shine,
-            &[("无", "none"), ("经典", "classic"), ("闪亮", "sparkle")],
-        ),
-        strings(
-            "手套颜色",
-            "gloves",
-            &s.gloves,
-            &[
-                ("跟随毛色", "auto"),
-                ("白色", "white"),
-                ("黑色", "black"),
-                ("粉色", "pink"),
-            ],
-        ),
-        strings(
             "项圈",
             "collar",
             &s.collar,
@@ -124,15 +91,13 @@ fn appearance(s: &Settings, coats: &[(&str, Value)]) -> Entry {
                 ("绿色铃铛", "green"),
             ],
         ),
-        flag("腮红", "blush", s.blush),
-        flag("胡须", "whiskers", s.whiskers),
         flag("节日装扮", "festival", s.festival),
-    ]);
+    ];
     Group("外观", look)
 }
 
 pub(super) fn build(app: &AppHandle, coats: &[(&str, Value)]) -> tauri::Result<Menu<Wry>> {
-    let (s, hidden, timer, login, input, failed) = {
+    let (s, hidden, timer, login, input, failed, peeking) = {
         let h = super::host(app);
         (
             h.settings(),
@@ -141,6 +106,7 @@ pub(super) fn build(app: &AppHandle, coats: &[(&str, Value)]) -> tauri::Result<M
             h.autostart,
             h.hook_ready,
             h.page_failed,
+            h.cats.values().any(|cat| cat.peek.is_some()),
         )
     };
     let mode = match s.input_mode.as_str() {
@@ -173,7 +139,6 @@ pub(super) fn build(app: &AppHandle, coats: &[(&str, Value)]) -> tauri::Result<M
                         ("薄荷", "mint"),
                     ],
                 ),
-                flag("鼠标线", "mouseCable", s.mouse_cable),
                 flag("桌上的杯子（它会推下去）", "cup", s.cup),
                 choices(
                     "透明度",
@@ -210,7 +175,7 @@ pub(super) fn build(app: &AppHandle, coats: &[(&str, Value)]) -> tauri::Result<M
         Group(
             "第二只猫",
             vec![
-                Check("cat2".into(), "陪着它".into(), s.second_cat),
+                Check("cat2".into(), "陪着它".into(), s.cat_count > 1),
                 choices("它的毛色", "cat2.coat", json!(s.coat2), coats),
                 strings(
                     "怎么相处",
@@ -272,6 +237,7 @@ pub(super) fn build(app: &AppHandle, coats: &[(&str, Value)]) -> tauri::Result<M
         Group("桌宠快捷设置", quick),
         Divider,
         flag("穿透（按住 Alt 临时解锁）", "clickThrough", s.click_through),
+        action("peek", if peeking { /*i18n*/ "回到桌面" } else { /*i18n*/ "桌边探头" }),
         action(
             "visibility",
             if hidden {
@@ -287,7 +253,7 @@ pub(super) fn build(app: &AppHandle, coats: &[(&str, Value)]) -> tauri::Result<M
     if failed {
         model.push(Note("猫的页面未加载（详见 log.txt）".into()));
     }
-    model.extend([Divider, action("quit", "退出墨爪键盘猫")]);
+    model.extend([action("update", /*i18n*/ "检查更新…"), Divider, action("quit", "退出墨爪键盘猫")]);
 
     let menu = Menu::new(app)?;
     for item in model {

@@ -85,35 +85,5 @@
       dst.attributes.normal.needsUpdate = dst.attributes.position.needsUpdate = true;
     }
   }
-  function limb(parent, options) {
-    const {segments = 18, radial = 14, fill, outline, edge = 0, order = 0, capStart = true} = options;
-    const thickness = typeof edge === 'function' ? edge : () => edge;
-    function ball(t) {
-      const geometry = new THREE.SphereGeometry(1, 20, 14);
-      const coordinate = new Float32Array(geometry.attributes.position.count).fill(t);
-      geometry.setAttribute('along', new THREE.BufferAttribute(coordinate, 1));
-      return geometry;
-    }
-    const ends = [ball(1), ball(0)];
-    function layer(material, elevation) {
-      const tube = new StrokeMesh(segments, radial, material, elevation);
-      const meshes = [tube.mesh, ...ends.map(shape => new THREE.Mesh(shape, material))];
-      meshes[2].visible = capStart;
-      for (const mesh of meshes) { mesh.renderOrder = elevation; parent.add(mesh); }
-      return {tube, meshes};
-    }
-    const inside = layer(fill, order), border = layer(outline, order - 1);
-    return {body:inside.tube.mesh, meshes:inside.meshes, rims:border.meshes, update(sample, radius) {
-      inside.tube.update(sample, radius);
-      border.tube.outline(inside.tube, thickness);
-      for (const t of [0, 1]) {
-        const center = inside.tube.spine[t * segments], cap = 2 - t;
-        for (const part of [inside, border]) {
-          part.meshes[cap].position.copy(center);
-          part.meshes[cap].scale.setScalar(Math.max(.001, radius(t) + (part === border ? thickness(t) : 0)));
-        }
-      }
-    }};
-  }
-  Object.assign(K, {TaperTube:StrokeMesh, limb});
+  K.TaperTube=StrokeMesh;
 })();

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="description" content="墨爪 InkPaw 桌面伙伴。在浏览器里敲敲键盘，摸摸小猫，给它挑一张小书桌。">
+<meta name="description" content="认识 19 位 3D 桌面伙伴。敲敲键盘、戴上耳机，给墨爪排一行小字，挑一张喜欢的书桌。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>墨爪 InkPaw — 一只趴在你桌角敲键的小猫</title>
+<title>墨爪 InkPaw · 陪你敲键的 19 位 3D 桌面伙伴</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="favicon.svg">
 </head>
-<body>
+<body id="top">
 
 <svg class="defs" aria-hidden="true">
   <defs>
@@ -33,6 +33,53 @@
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 0 0 18M12 3a13 13 0 0 1 0 18"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
     <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M4.5 19.5h15"/></symbol>
+    <symbol id="i-disk" viewBox="0 0 48 32">
+      <rect x="7" y="4" width="30" height="24" rx="4" fill="var(--surface)"/>
+      <path d="M7 21h30M11 24.5h3m4 0h4"/>
+      <circle cx="22" cy="12.5" r="5" fill="var(--amber)"/>
+      <path d="m31 13 1 13 3-3 3 5 3-2-3-5 4-1Z" fill="var(--ink)"/>
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 48 32">
+      <use href="#i-brand" stroke="none" x="1" y="8" width="15" height="15"/>
+      <path d="M18 16h6m-3-3 3 3-3 3"/>
+      <path d="M27 9q0-2 2-2h5l3 3h8q2 0 2 2v11q0 2-2 2H29q-2 0-2-2Z" fill="var(--amber)"/>
+      <path d="M27 13h20m-13 8 3-5 3 5m-5-1h4" stroke="#1b1e28"/>
+    </symbol>
+    <symbol id="i-permission" viewBox="0 0 48 32">
+      <rect x="3" y="4" width="42" height="24" rx="5" fill="var(--surface)"/>
+      <use href="#i-brand" stroke="none" x="8" y="10" width="12" height="12"/>
+      <rect x="24" y="11" width="16" height="10" rx="5" fill="var(--amber)"/>
+      <circle cx="35" cy="16" r="3" fill="#1b1e28" stroke="none"/>
+    </symbol>
+    <symbol id="i-archive" viewBox="0 0 48 32">
+      <path d="M12 3h16l8 8v18H12Z" fill="var(--surface)"/>
+      <path d="M28 3v8h8M20 3v14m0-11h3m-6 3h3m0 3h3m-6 3h3"/>
+      <rect x="17" y="18" width="6" height="6" rx="1.5" fill="var(--amber)"/>
+    </symbol>
+    <symbol id="i-wizard" viewBox="0 0 48 32">
+      <rect x="5" y="3" width="38" height="26" rx="4" fill="var(--surface)"/>
+      <path d="M5 9h38M10 6h1m3 0h1"/>
+      <rect x="10" y="16" width="28" height="6" rx="2"/>
+      <rect x="10" y="16" width="20" height="6" rx="2" fill="var(--amber)"/>
+    </symbol>
+    <symbol id="i-launch" viewBox="0 0 48 32">
+      <use href="#i-brand" stroke="none" x="10" y="3" width="26" height="26"/>
+      <path d="m31 15 1 13 3-3 3 5 3-2-3-5 4-1Z" fill="var(--surface)"/>
+    </symbol>
+    <symbol id="i-start" viewBox="0 0 48 32">
+      <rect x="5" y="3" width="38" height="26" rx="4" fill="var(--surface)"/>
+      <path d="M5 21h38"/>
+      <path fill="var(--amber)" stroke="none" d="M9 22h6v6H9z"/>
+      <path d="M12 22v6m-3-3h6" stroke="#1b1e28" stroke-width="1"/>
+      <use href="#i-brand" stroke="none" x="9" y="7" width="11" height="11"/>
+      <path d="M24 10h13m-13 5h8"/>
+    </symbol>
+    <symbol id="i-tray" viewBox="0 0 48 32">
+      <rect x="3" y="6" width="42" height="20" rx="4" fill="var(--surface)"/>
+      <path d="m8 17 3-3 3 3m20 2v-2m3 2v-5m3 5v-8"/>
+      <circle cx="24" cy="16" r="8" fill="var(--amber)" stroke="none"/>
+      <use href="#i-paw" width="18" height="18" x="15" y="7" color="#1b1e28"/>
+    </symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
     <symbol id="i-feather" viewBox="0 0 24 24"><path d="M20 4c-5.5 0-11 3.5-13 9l-2 7 7-2c5.5-2 9-7.5 9-14Z"/><path d="M14 10 5 19"/></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-8.5-8.8C2.4 8 4.8 5 8 5c1.8 0 3.2 1 4 2.4C12.8 6 14.2 5 16 5c3.2 0 5.6 3 4.5 6.2C19 15.6 12 20 12 20Z"/></symbol>
@@ -44,17 +91,18 @@
 <!-- ==================== STICKY EDITORIAL HEADER ==================== -->
 <header>
   <div class="wrap head-row">
-    <a class="brand" href="#">
+    <a class="brand" href="#top" aria-label="InkPaw">
       <span class="brand-mark"><svg width="33" height="33" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-brand"/></svg></span>
       <strong><span data-t="brandName">墨爪</span><small>INKPAW</small></strong>
     </a>
 
     <nav class="nav" id="nav">
-      <a href="#desktop" data-t="navDesktop">桌面实景</a>
+      <a href="#cast" data-t="navCast">伙伴</a>
+      <a href="#journal" data-t="navJournal">手账</a>
       <a href="#theater" data-t="navTheater">放映厅</a>
+      <a href="#desktop" data-t="navDesktop">桌面</a>
       <a href="#desks" data-t="navDesks">小书桌</a>
-      <a href="#community" data-t="navComm">社区集市</a>
-      <a href="#install" data-t="navInstall">安装</a>
+      <a href="#studio" data-t="navComm">配色工坊</a>
     </nav>
 
     <div class="head-tools">
@@ -80,11 +128,13 @@
         </div>
       </div>
 
-      <a class="icon-pill" href="https://github.com/Seraph-WL/InkPaw">
+      <a class="icon-pill github-link" href="https://github.com/Seraph-WL/InkPaw">
         <svg class="ico" style="width:15px;height:15px"><use href="#i-gh"/></svg><span>GitHub</span>
       </a>
+      <a class="download-pill" href="#install" data-t="navInstall">免费下载</a>
     </div>
   </div>
+  <span class="reading-progress" aria-hidden="true"></span>
 </header>
 
 <!-- ==================== HERO ==================== -->
@@ -92,39 +142,30 @@
   <div class="wrap hero-grid">
     <div class="hero-copy">
       <div class="seal-kicker"><b></b><span data-t="heroKicker">个人免费 · macOS 与 Windows</span></div>
-      <h1 id="hero-h1">一只趴在你<br><span class="hl">桌角敲键</span>的小猫</h1>
-      <p class="hero-lead" data-t="heroLead">你打字，它伸爪拍下对应键帽；你晃鼠标，它扭头跟着看。忙完停下来，它会打哈欠、转过身打量你，摸摸头就眯起眼睛呼噜。</p>
+      <h1 id="hero-h1">你敲键盘，<br><span class="hl">它也跟着敲</span>。</h1>
+      <p class="hero-lead" data-t="heroLead">在桌角给墨爪留个位置。写东西时，它和你一字一拍。戴上耳机，它跟着歌摇头。想歇一会儿，就摸摸它的脑袋。</p>
 
-      <div class="cta-row">
-        <a class="dl-primary" href="https://github.com/Seraph-WL/InkPaw/releases">
-          <svg class="ico" style="width:20px;height:20px"><use href="#i-dl"/></svg>
-          <span class="dl-txt">
-            <strong data-t="dlMac">下载 macOS 版</strong>
-            <span data-t="dlMacSub">macOS 13+ · Intel / Apple 芯片</span>
-          </span>
-        </a>
-        <div class="cta-sublinks">
-          <button type="button" hidden aria-controls="cli-drawer" aria-expanded="false" data-t="cliBtn">终端一键装</button>
-          <span hidden>·</span>
-          <a href="#install" data-t="alsoWin">也有 Windows 版</a>
+      <div class="hero-download">
+        <div class="cta-row">
+          <a class="dl-primary" id="hero-download" href="#install">
+            <svg class="ico" aria-hidden="true"><use href="#i-dl"/></svg>
+            <strong data-t="navInstall">免费下载</strong>
+          </a>
+          <a class="dl-other" id="hero-other" href="#install" hidden></a>
         </div>
-      </div>
-
-      <div class="cli-drawer" id="cli-drawer" hidden>
-        <code id="hero-cli-cmd"></code>
-        <button type="button" data-t="copy">复制</button>
+        <p id="hero-note" data-t="heroNote"></p>
       </div>
 
       <div class="hero-facts">
-        <div class="fact"><strong data-t="f1t">3D 绘本感</strong><span data-t="f1d">独立低模骨骼与手绘描边</span></div>
+        <div class="fact"><strong data-t="f1t">19 位全 3D 伙伴</strong><span data-t="f1d">17 只猫、可卡与大肥鱼</span></div>
         <div class="fact"><strong data-t="f2t">Mac &amp; Win</strong><span data-t="f2d">原生透明桌面窗口</span></div>
-        <div class="fact"><strong data-t="f3t">离线陪伴</strong><span data-t="f3d">不记输入 · 社区共创</span></div>
+        <div class="fact"><strong data-t="f3t">本地离线</strong><span data-t="f3d">隐私透明 · 可暂停</span></div>
       </div>
     </div>
 
     <div class="stage-col">
       <div class="play-card" id="play-card" role="button" tabindex="0">
-        <div class="play-hint" id="play-hint" data-t="playHint">在这页敲键盘、点小猫摸头，或试试下方动作</div>
+        <div class="play-hint" id="play-hint" data-t="playHint">敲几个键，或点一下墨爪的头</div>
         <iframe class="live-frame" id="live-frame" title="InkPaw 3D Live" tabindex="-1"></iframe>
         <div class="fallback-pet" id="fallback-pet">
           <img fetchpriority="high" id="hero-pet-img" src="assets/hero-idle.png" alt="3D InkPaw">
@@ -135,24 +176,134 @@
       <div class="pill-row hero-pills" aria-label="互动试玩">
         <button type="button" class="pill on" data-act="idle" data-t="actIdle">静静陪着</button>
         <button type="button" class="pill" data-act="typing" data-t="actType">敲键盘</button>
+        <button type="button" class="pill" data-act="music" data-t="actMusic">戴耳机听歌</button>
+        <button type="button" class="pill" data-act="thinking" data-t="actAgent">AI 戴眼镜思考</button>
         <button type="button" class="pill" data-act="pet" data-t="actPet">摸摸头</button>
-        <button type="button" class="pill" data-act="curious" data-t="actLook">晃鼠标看你</button>
-        <button type="button" class="pill" data-act="turn" data-t="actTurn">侧身看看</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Original portraits stay in the source tree. These photographs use the live 3D rigs. -->
+<section class="section tinted" id="cast">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="sec-kicker"><i></i><span data-t="castKicker"></span></div>
+      <h2 data-t="castTitle"></h2>
+      <p data-t="castNote"></p>
+    </div>
+    <div class="cast-board" data-reveal-group aria-label="19" id="cast-board"></div>
+    <p class="caption-note" data-reveal data-t="castHint"></p>
+  </div>
+</section>
+
+<section class="section" id="journal">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="sec-kicker"><i></i><span data-t="postKicker"></span></div>
+      <h2 data-t="postTitle"></h2>
+      <p data-t="postNote"></p>
+    </div>
+    <div class="printing" data-reveal>
+      <div class="press-drawer">
+        <div class="press-top"><h3 data-t="caseTitle"></h3><small id="type-count"></small></div>
+        <button type="button" id="press" data-label="pressHint">
+          <span id="press-fallback"></span><canvas hidden></canvas>
+        </button>
+        <div class="press-tools">
+          <p data-t="pressHint"></p><button type="button" id="type-clear" data-t="removeTypes"></button>
+        </div>
+        <div id="type-list" role="group" data-label="typeCatalog"></div>
+        <div class="type-legend"><span data-t="typeCatalog"></span><span data-t="rareInk"></span></div>
+      </div>
+      <div class="print-daily">
+        <div class="pill-row" role="group" data-label="postKicker">
+          <button type="button" class="pill on" data-post="today" data-t="postToday"></button>
+          <button type="button" class="pill" data-post="weekly" data-t="postWeek"></button>
+        </div>
+        <a class="paper-sample" target="_blank" rel="noopener" href="assets/post/zh-CN-today.webp">
+          <img loading="lazy" id="post-image" width="720" height="1086" src="assets/post/zh-CN-today.webp" alt="">
+        </a>
+        <p class="post-info" data-t="postSeal"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== SECTION 3: 墨爪放映厅 ==================== -->
+<section class="section tinted" id="theater">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="sec-kicker"><i></i><span data-t="thKicker">墨爪放映厅</span></div>
+      <h2 data-t="thTitle">听一首歌，等一段代码</h2>
+      <p data-t="thSub">选一副耳机，试试小圆眼镜，再给墨爪换件合身的衣服。</p>
+    </div>
+
+    <div class="theater">
+      <div class="screen-box" data-reveal>
+        <div class="screen-canvas" id="theater-bg">
+          <iframe class="live-frame" id="story-frame" title="InkPaw 3D" tabindex="-1"></iframe>
+          <img loading="lazy" id="theater-img" src="assets/pose-music.png" alt="InkPaw Theater">
+        </div>
+        <div class="screen-caption">
+          <strong id="theater-title">戴耳机听歌</strong>
+          <span id="theater-note">单行歌词</span>
+        </div>
+      </div>
+
+      <div class="story-list" data-reveal-group>
+        <div class="story-block">
+          <button type="button" class="story-item on" data-story="music">
+            <span class="story-head"><strong data-t="s0h"></strong><span class="story-tag" data-t="s0tag"></span></span>
+            <span class="story-text" data-t="s0p"></span>
+          </button>
+          <label class="story-pick"><span data-t="phones"></span><select id="phone-pick"></select></label>
+        </div>
+        <div class="story-block">
+          <button type="button" class="story-item" data-story="thinking">
+            <span class="story-head"><strong data-t="s1h"></strong><span class="story-tag" data-t="s1tag"></span></span>
+            <span class="story-text" data-t="s1p"></span>
+          </button>
+          <div class="pill-row">
+            <button type="button" class="pill" data-cue="thinking" data-t="cueThink"></button>
+            <button type="button" class="pill" data-cue="waiting" data-t="cueWait"></button>
+            <button type="button" class="pill" data-cue="error" data-t="cueError"></button>
+            <button type="button" class="pill" data-cue="done" data-t="cueDone"></button>
+          </div>
+        </div>
+        <div class="story-block">
+          <button type="button" class="story-item" data-story="sweater">
+            <span class="story-head"><strong data-t="s2h"></strong><span class="story-tag" data-t="s2tag"></span></span>
+            <span class="story-text" data-t="s2p"></span>
+          </button>
+          <div class="pill-row">
+            <button type="button" class="pill" data-cue="sweater" data-t="knit"></button>
+            <button type="button" class="pill" data-cue="raincoat" data-t="coat"></button>
+          </div>
+        </div>
+        <details class="more-scenes">
+          <summary data-t="moreScenes"></summary>
+          <div class="pill-row">
+            <button type="button" class="pill" data-cue="curious" data-t="actLook"></button>
+            <button type="button" class="pill" data-cue="turn" data-t="actTurn"></button>
+            <button type="button" class="pill" data-cue="yawn" data-t="actYawn"></button>
+          </div>
+        </details>
       </div>
     </div>
   </div>
 </section>
 
 <!-- ==================== SECTION 2: REAL DESKTOP PROPORTION ==================== -->
-<section class="section tinted" id="desktop">
+<section class="section" id="desktop">
   <div class="wrap">
-    <div class="sec-head">
-      <div class="sec-kicker"><i></i><span data-t="dioKicker">真实桌面融合度</span></div>
-      <h2 data-t="dioTitle">住进你桌面以后，就是这个样子</h2>
-      <p data-t="dioSub">安安静静守在屏幕角落，有统一的手绘墨线描边——不管你用的是浅色文档还是暗色壁纸，轮廓都清楚，不挡视线也不抢窗口焦点。</p>
+    <div class="sec-head" data-reveal>
+      <div class="sec-kicker"><i></i><span data-t="dioKicker">桌边探头与输入隐私</span></div>
+      <h2 data-t="dioTitle">桌面留给你，它只探个头</h2>
+      <p data-t="dioSub">拖到左右屏边松手，只露出约 64 像素，动画降至每秒 15 帧。点一下回到桌面。系统识别到密码输入时，伙伴会捂住眼睛。</p>
     </div>
 
-    <div class="diorama" id="diorama" data-wall="paper">
+    <div class="diorama" data-reveal id="diorama" data-wall="paper">
       <div class="dio-bar">
         <div><strong data-t="winApp">备忘录</strong> &nbsp;<span style="opacity:.6" data-t="winMenus">文件 · 编辑 · 格式</span></div>
         <div class="dio-bar-right">
@@ -171,21 +322,22 @@
           <div class="win-content">
             <h3 data-t="noteH">周日早上的安静桌面</h3>
             <p data-t="noteL1">1. 把这周剩下的两页方案写完，顺手泡一杯热茶。</p>
-            <p data-t="noteL2">2. 听半小时唱片，让角落里的小猫跟着拍子晃晃脑袋。</p>
+            <p data-t="noteL2">2. 放一张喜欢的唱片，摸摸桌角的小猫。</p>
             <p><span data-t="noteL3">3. 写完就可以合上电脑出门散步啦</span><span class="win-caret"></span></p>
           </div>
         </div>
 
         <div class="dio-callout dio-c1"><b></b><span data-t="dioC1">桌角陪打 · 穿透不遮窗</span></div>
-        <div class="dio-callout dio-c2"><b></b><span data-t="dioC2">全屏看剧或开会时自动安静收起</span></div>
+        <div class="dio-callout dio-c2"><b></b><span data-t="dioC2">全屏时可以隐藏，也可以只探头</span></div>
 
         <div class="dio-pet" id="dio-pet">
-          <img loading="lazy" id="dio-pet-img" src="assets/pose-radio.png" alt="InkPaw on desktop">
+          <img loading="lazy" id="dio-pet-img" src="assets/pose-moon.png" alt="InkPaw">
+          <button type="button" class="edge-return" data-label="dioWork"></button>
         </div>
       </div>
     </div>
 
-    <div class="dio-toolbar">
+    <div class="dio-toolbar" data-reveal>
       <div class="wall-dots">
         <span data-t="wallLabel">换个壁纸看看融合度：</span>
         <button type="button" class="wdot on" title="Paper" data-wall-id="paper"><i style="background:#E5ECF5"></i></button>
@@ -197,51 +349,15 @@
       <div class="pill-row">
         <button type="button" class="pill on" data-state="work" data-t="dioWork">陪打状态</button>
         <button type="button" class="pill" data-state="pet" data-t="dioPet">揉揉脑袋</button>
+        <button type="button" class="pill" data-state="peek" data-t="dioPeek">桌边探头</button>
+        <button type="button" class="pill" data-state="private" data-t="dioPrivate">密码捂眼</button>
         <button type="button" class="pill" data-state="hide" data-t="dioHide">全屏隐身</button>
       </div>
     </div>
-  </div>
-</section>
-
-<!-- ==================== SECTION 3: 墨爪放映厅 ==================== -->
-<section class="section" id="theater">
-  <div class="wrap">
-    <div class="sec-head">
-      <div class="sec-kicker"><i></i><span data-t="thKicker">自然连续的行为表现</span></div>
-      <h2 data-t="thTitle">墨爪放映厅 · 它的一天</h2>
-      <p data-t="thSub">我们更在意那些让你会心一笑的小瞬间：落爪的弹性、停手后的走神、被摸头时的放松，以及不需要你费心伺候的默契。</p>
-    </div>
-
-    <div class="theater">
-      <div class="screen-box">
-        <div class="screen-canvas" id="theater-bg">
-          <iframe class="live-frame" id="story-frame" title="InkPaw 3D" tabindex="-1"></iframe>
-          <img loading="lazy" id="theater-img" src="assets/pose-typing.png" alt="InkPaw Theater">
-        </div>
-        <div class="screen-caption">
-          <strong id="theater-title">你敲键，它跟着伸爪拍下</strong>
-          <span id="theater-note">左右爪按键区自然落点</span>
-        </div>
-      </div>
-
-      <div class="story-list">
-        <button type="button" class="story-item on">
-          <h3><span data-t="s0h">随手陪打</span> <span class="story-tag" data-t="s0tag">即时弹性</span></h3>
-          <p data-t="s0p">普通按键分左右爪响应，晃鼠标时眼睛先动、头再转过去。快速连打时微微前倾跟着提速，不排队堆积几十个迟钝动作。</p>
-        </button>
-        <button type="button" class="story-item">
-          <h3><span data-t="s1h">停下来，有自己的生活</span> <span class="story-tag" data-t="s1tag">自然过渡</span></h3>
-          <p data-t="s1p">手离开键盘后，它不会呆呆僵住：偶尔转身四处张望、理毛、打哈欠、慢慢趴下小憩；再次敲键时先抬头回身再接上。</p>
-        </button>
-        <button type="button" class="story-item">
-          <h3><span data-t="s2h">顺手摸一把，马上就呼噜</span> <span class="story-tag" data-t="s2tag">直接互动</span></h3>
-          <p data-t="s2p">在桌宠脑门轻轻一划，它会眯起眼睛泛起红晕、发出轻呼噜；想安静做事时一键穿透，按住修饰键随时能把它拎去新角落。</p>
-        </button>
-        <button type="button" class="story-item">
-          <h3><span data-t="s3h">困了，打个哈欠</span> <span class="story-tag" data-t="s3tag">犯困时刻</span></h3>
-          <p data-t="s3p">墨爪双爪撑着桌面，眯紧眼睛，仰头打了个长长的哈欠。</p>
-        </button>
-      </div>
+    <div class="privacy-lanes" data-reveal-group>
+      <div><strong data-t="rhythm"></strong><span data-t="rhythmNote"></span></div>
+      <div><strong data-t="exact"></strong><span data-t="exactNote"></span></div>
+      <div><strong data-t="paused"></strong><span data-t="pausedNote"></span></div>
     </div>
   </div>
 </section>
@@ -249,23 +365,23 @@
 <!-- ==================== SECTION 4: IN-PLACE DESK STUDIO ==================== -->
 <section class="section tinted" id="desks">
   <div class="wrap">
-    <div class="sec-head">
-      <div class="sec-kicker"><i></i><span data-t="dkKicker">成套手绘案头主题</span></div>
-      <h2 data-t="dkTitle">给它换一套舒服的小书桌</h2>
-      <p data-t="dkSub">键盘、鼠标、茶杯和小摆件都配成了套。选一张卡片，看看墨爪换上新书桌的样子。</p>
+    <div class="sec-head" data-reveal>
+      <div class="sec-kicker"><i></i><span data-t="dkKicker">内置案头主题</span></div>
+      <h2 data-t="dkTitle">给伙伴挑一张小书桌</h2>
+      <p data-t="dkSub">从桂月夜到鱼灯巷，点一点，键盘、无线鼠标和杯子一起换。</p>
     </div>
 
     <div class="desk-studio">
-      <div class="desk-stage-card">
-        <div class="desk-preview" id="desk-preview" data-kit="radio">
+      <div class="desk-stage-card" data-reveal>
+        <div class="desk-preview" id="desk-preview" data-kit="moon">
           <iframe class="live-frame" id="desk-frame" title="InkPaw 3D" tabindex="-1"></iframe>
-          <div class="mood-inset"><img loading="lazy" id="desk-mood-img" src="portraits/desk-set-radio.png" alt="Desk sketch"></div>
-          <img loading="lazy" class="pet-3d" id="desk-3d-img" src="assets/pose-radio.png" alt="3D Desk preview">
+          <div class="mood-inset"><img loading="lazy" id="desk-mood-img" src="portraits/desk-set-moon.png" alt=""></div>
+          <img loading="lazy" class="pet-3d" id="desk-3d-img" src="assets/pose-moon.png" alt="3D Desk preview">
         </div>
         <div class="desk-stage-foot">
           <div>
-            <strong id="desk-stage-name">海雾电台</strong>
-            <small id="desk-stage-desc">海盐绿 · 黄铜调谐盘与温热茶杯</small>
+            <strong id="desk-stage-name"></strong>
+            <small id="desk-stage-desc"></small>
           </div>
           <div class="swatches" id="desk-swatches">
             <i style="background:#f7ecd0"></i><i style="background:#8fc1ac"></i><i style="background:#ee8655"></i><i style="background:#315951"></i>
@@ -273,92 +389,65 @@
         </div>
       </div>
 
-      <div class="kit-picker">
-        <button type="button" class="kit-btn on" data-dkit="radio">
-          <div class="thumb"><img loading="lazy" src="portraits/desk-set-radio.png" alt="Radio"><span class="on-dot" data-t="wearing">试搭中</span></div>
-          <div class="meta"><strong data-t="kRadio">海雾电台</strong><small data-t="kRadioD">海盐绿 · 黄铜调谐盘</small></div>
-        </button>
-        <button type="button" class="kit-btn" data-dkit="vinyl">
-          <div class="thumb"><img loading="lazy" src="portraits/desk-set-vinyl.png" alt="Vinyl"><span class="on-dot" data-t="wearing">试搭中</span></div>
-          <div class="meta"><strong data-t="kVinyl">樱桃唱片</strong><small data-t="kVinylD">樱桃红 · 黑胶唱盘</small></div>
-        </button>
-        <button type="button" class="kit-btn" data-dkit="sleeper">
-          <div class="thumb"><img loading="lazy" src="portraits/desk-set-sleeper.png" alt="Sleeper"><span class="on-dot" data-t="wearing">试搭中</span></div>
-          <div class="meta"><strong data-t="kSleeper">夜行卧铺</strong><small data-t="kSleeperD">午夜蓝 · 护眼黄铜灯</small></div>
-        </button>
-        <button type="button" class="kit-btn" data-dkit="soda">
-          <div class="thumb"><img loading="lazy" src="portraits/desk-set-soda.png" alt="Soda"><span class="on-dot" data-t="wearing">试搭中</span></div>
-          <div class="meta"><strong data-t="kSoda">柚子汽水</strong><small data-t="kSodaD">蜜柚黄 · 皇冠瓶盖</small></div>
-        </button>
-        <button type="button" class="kit-btn" data-dkit="reef">
-          <div class="thumb"><img loading="lazy" src="portraits/desk-set-reef.png" alt="Reef"><span class="on-dot" data-t="wearing">试搭中</span></div>
-          <div class="meta"><strong data-t="kReef">潮汐潜航</strong><small data-t="kReefD">孔雀蓝 · 小水母摆件</small></div>
-        </button>
-        <button type="button" class="kit-btn" data-dkit="rover">
-          <div class="thumb"><img loading="lazy" src="portraits/desk-set-rover.png" alt="Rover"><span class="on-dot" data-t="wearing">试搭中</span></div>
-          <div class="meta"><strong data-t="kRover">月面勘探</strong><small data-t="kRoverD">月岩灰 · 橙色防撞架</small></div>
-        </button>
-      </div>
-    </div>
-
-    <div class="friends-strip">
-      <div class="friends-copy">
-        <strong data-t="frTitle">先把第一只 3D 小猫打磨到舒服，再迎来更多同桌伙伴</strong>
-        <p data-t="frDesc">我们正在把墨爪的 3D 骨骼与动作体系抽成通用规范——之后橘猫、三花、布偶、暹罗以及社区共创的桌搭方案，都会共享同样自然的动作手感。</p>
-      </div>
-      <div class="friends-row" aria-label="同桌伙伴预告">
-        <span class="f-avatar"><img loading="lazy" src="portraits/inkpaw.png" alt="InkPaw"></span>
-        <span class="f-avatar"><img loading="lazy" src="portraits/orange.png" alt="Orange"></span>
-        <span class="f-avatar"><img loading="lazy" src="portraits/calico.png" alt="Calico"></span>
-        <span class="f-avatar"><img loading="lazy" src="portraits/ragdoll.png" alt="Ragdoll"></span>
-        <span class="f-avatar"><img loading="lazy" src="portraits/siamese.png" alt="Siamese"></span>
-        <span class="f-avatar"><img loading="lazy" src="portraits/golden.png" alt="Golden"></span>
+      <div class="kit-library">
+        <div class="pill-row" data-reveal>
+          <button type="button" class="pill on" data-series="editions" data-t="deskEight"></button>
+          <button type="button" class="pill" data-series="classic" data-t="deskSix"></button>
+        </div>
+        <div class="kit-picker" data-reveal-group id="editions"></div>
+        <div class="kit-picker" data-reveal-group id="classic" hidden></div>
+        <template id="kit-card">
+          <button type="button" class="kit-btn">
+            <div class="thumb">
+              <img loading="lazy" alt="">
+              <span class="on-dot" data-t="wearing">试搭中</span>
+            </div>
+            <div class="meta"><strong></strong><small></small></div>
+          </button>
+        </template>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ==================== SECTION 5: NOCTURNE COMMUNITY MARKET (墨爪小集市) ==================== -->
-<section class="community-band" id="community">
+<!-- Five palettes exclusive to the website, encoded with the client's own format. -->
+<section class="studio-band" id="studio">
   <div class="wrap">
-    <div class="comm-top">
-      <div class="sec-head">
-        <div class="sec-kicker"><i></i><span data-t="cmKicker">墨爪小集市 · 作品预览</span></div>
-        <h2 data-t="cmTitle">喜欢这套桌搭？记下它的短码</h2>
-        <p data-t="cmSub">这里先摆上几款官方设计。复制短码就能和朋友指同一款，桌面端的短码导入还在准备中。</p>
+    <div class="studio-top">
+      <div class="sec-head" data-reveal>
+        <div class="sec-kicker"><i></i><span data-t="cmKicker">官网限定 · 五组配色</span></div>
+        <h2 data-t="cmTitle">配色工坊</h2>
+        <p data-t="cmSub">先在 3D 里试搭。喜欢就复制 IPD1- 分享码，或把下载的 .inkdesk.json 拖入墨爪设置窗口。</p>
       </div>
-      <a class="comm-submit" href="https://github.com/Seraph-WL/InkPaw/issues/new?template=plaza.md" data-t="cmSubmit">投稿我的作品 →</a>
+      <button class="mix-open" data-reveal data-t="cmSubmit">调一组自己的颜色</button>
     </div>
 
-    <div class="comm-bar">
-      <div class="comm-filters">
-        <button type="button" class="c-pill on" data-cf="all" data-t="cfAll">全部精选</button>
-        <button type="button" class="c-pill" data-cf="desk" data-t="cfDesk">小书桌 · .inkdesk</button>
-        <button type="button" class="c-pill" data-cf="skin" data-t="cfSkin">3D 涂装 · .inkskin</button>
-      </div>
-      <span class="comm-safe" data-t="cmSafe">投稿通过 GitHub 审核</span>
-    </div>
-
-    <div class="plaza-grid" id="plaza-grid">
+    <div class="palette-grid" data-reveal-group id="palette-grid">
       <template id="work">
         <article class="p-work">
-          <div class="p-thumb"><span class="p-tag"></span><img loading="lazy" alt=""></div>
+          <div class="p-thumb"><img loading="lazy" alt=""></div>
           <div class="p-body">
             <strong></strong>
             <small></small>
-            <div class="code-row"><code class="code-chip"></code><button type="button" class="code-copy" data-t="copyCode">复制码</button></div>
+            <div class="desk-actions">
+              <button type="button" data-t="tryDesk"></button>
+              <button type="button" data-t="deskFile"></button>
+              <div class="swatches" aria-hidden="true"></div>
+              <button type="button" class="code-copy" data-t="copyCode">复制分享码</button>
+            </div>
           </div>
         </article>
       </template>
     </div>
 
     <!-- Approachable AI Desk Creation Helper (collapsed prompt detail, warm human copy) -->
-    <div class="ai-strip">
+    <div class="ai-strip" data-reveal>
       <div>
         <strong data-t="aiH">不会画画也没关系，让 AI 一句话帮你搭桌角</strong>
         <p data-t="aiP">复制模板，换上你喜欢的季节和颜色，交给常用的 AI 生成一张配色表。</p>
       </div>
       <div class="ai-btns">
+        <button type="button" class="ai-btn" data-t="aiOpen"></button>
         <button type="button" class="ai-btn warm" data-t="aiCopy">复制 AI 捏桌搭提示词</button>
         <button type="button" class="ai-btn" aria-controls="prompt-drawer" aria-expanded="false" data-t="aiPeek">展开看看模板</button>
       </div>
@@ -370,22 +459,22 @@
 <!-- ==================== SECTION 6: HONEST PRINCIPLES & INSTALL ==================== -->
 <section class="section">
   <div class="wrap">
-    <div class="sec-head">
+    <div class="sec-head" data-reveal>
       <div class="sec-kicker"><i></i><span data-t="prKicker">克制与透明</span></div>
       <h2 data-t="prTitle">安心留在桌面上的四个约定</h2>
       <p data-t="prSub">常驻桌面的软件，可靠、克制、诚实，和可爱一样重要。</p>
     </div>
 
-    <div class="principles">
+    <div class="principles" data-reveal-group>
       <div class="p-card">
         <div class="p-ic"><svg class="ico"><use href="#i-lock"/></svg></div>
         <h3 data-t="p0h">不偷看，你说了算</h3>
-        <p data-t="p0p">日常陪伴可以离线。按键次数等汇总留在本机，不保存按键顺序和输入文本。</p>
+        <p data-t="p0p">日常陪伴可离线。只在本机记下次数等汇总，不保存输入内容和按键顺序。自动下载更新可关闭。</p>
       </div>
       <div class="p-card">
         <div class="p-ic"><svg class="ico"><use href="#i-feather"/></svg></div>
         <h3 data-t="p1h">不挡事，随时隐身</h3>
-        <p data-t="p1p">鼠标穿透直接落到下层窗口，绝不抢输入焦点；停手自动降帧，全屏或隐藏后停止绘制。</p>
+        <p data-t="p1p">穿透时可直接操作下方窗口。进入全屏后，可以让伙伴隐身或贴边探头。</p>
       </div>
       <div class="p-card">
         <div class="p-ic"><svg class="ico"><use href="#i-heart"/></svg></div>
@@ -395,83 +484,159 @@
       <div class="p-card">
         <div class="p-ic"><svg class="ico"><use href="#i-code"/></svg></div>
         <h3 data-t="p3h">个人免费，双端原生</h3>
-        <p data-t="p3p">macOS 原生 Swift、Windows 原生 Tauri，源码公开透明，零广告、零强绑账号。</p>
+        <p data-t="p3p">Mac 和 Windows 都有透明桌面窗口。无需注册，安装后就能相伴。</p>
       </div>
     </div>
 
-    <div class="sec-head" id="install" style="margin-bottom:24px">
-      <h2 data-t="inTitle">安装 · 30 秒带它回家</h2>
-    </div>
+  </div>
+</section>
 
-    <div class="install-grid">
-      <div class="os-card" id="mac">
-        <div class="os-head">
-          <h3>macOS</h3>
-          <span class="os-badge" data-t="curOs">当前系统</span>
-        </div>
-        <div class="os-sub" data-t="macSub">macOS 13 及以上 · 同时支持 Apple 芯片与 Intel Mac</div>
-        <ol class="os-steps">
-          <li><span data-t="macS1">在 GitHub Releases 找到 macOS 压缩包，解压后拖进「应用程序」。</span>
-            <div class="cmd-box" hidden>
-              <code></code>
-              <button type="button" data-t="copy">复制</button>
-            </div>
-          </li>
-          <li data-t="macS2">首次打开后，在「系统设置 → 隐私与安全性 → 输入监控」里勾选墨爪并重新打开，它就能同步你的按键。</li>
-          <li data-t="macS3">开启鼠标穿透后，按住 Option 即可随时拖动换位置；全局快捷键 ⌃⌥F12 一键显隐。</li>
-        </ol>
-        <div class="os-links">
-          <a href="https://github.com/Seraph-WL/InkPaw/releases" data-t="dlMacDmg">查看 macOS 发布版本</a>
-          <a hidden data-t="dlMirror">国内备用下载</a>
-        </div>
-      </div>
-
-      <div class="os-card" id="win">
-        <div class="os-head">
-          <h3>Windows</h3>
-        </div>
-        <div class="os-sub" data-t="winSub">Windows 10 / 11（64 位）· 内置系统 WebView2 运行</div>
-        <ol class="os-steps">
-          <li><span data-t="winS1">在 GitHub Releases 查找 Windows x64 包，完整解压到同一文件夹。</span>
-            <div class="cmd-box" hidden>
-              <code></code>
-              <button type="button" data-t="copy">复制</button>
-            </div>
-          </li>
-          <li data-t="winS2">保留随附的 WebView2Loader.dll，打开 InkPaw.exe。</li>
-          <li data-t="winS3">开启穿透时，按住 Alt 拖动墨爪。</li>
-        </ol>
-        <div class="os-links">
-          <a href="https://github.com/Seraph-WL/InkPaw/releases" data-t="dlWinExe">查看 Windows 发布版本</a>
-          <a hidden data-t="dlMirror">国内备用下载</a>
-        </div>
-      </div>
-    </div>
-
-    <div class="indie-note">
+<section class="section indie">
+  <div class="wrap">
+    <div class="indie-note" data-reveal>
       <div>
-        <h3 data-t="indieH">还在慢慢把这只小猫打磨得更有灵魂</h3>
-        <p data-t="indieP">墨爪是我独立开发的桌面伙伴，个人可以免费使用。如果你写代码、赶论文或听歌时，它刚好逗你笑了一下，欢迎去 GitHub 给一颗 Star，或者加入交流区分享你的桌搭与想法。</p>
+        <h3 data-t="indieH">让每个桌角都有伴</h3>
+        <p data-t="indieP">墨爪是独立开发的桌面伙伴，个人可以免费使用。喜欢它的话，欢迎去 GitHub 给一颗星，也可以告诉我哪一个动作还值得再打磨。</p>
       </div>
       <div class="indie-actions">
         <a class="btn-soft" href="https://github.com/Seraph-WL/InkPaw"><svg class="ico"><use href="#i-gh"/></svg><span data-t="goGh">去 GitHub 看看</span></a>
-        <a class="btn-soft" href="#community" data-t="giveIdea">逛逛社区集市</a>
+        <a class="btn-soft" href="#studio" data-t="giveIdea">去配色工坊</a>
       </div>
+    </div>
+    <p class="update-policy" data-reveal data-t="updatePolicy"></p>
+  </div>
+</section>
+
+<section class="section" id="install" aria-labelledby="install-title">
+  <div class="wrap">
+    <div class="install-card">
+      <div class="install-head" data-reveal>
+        <h2 id="install-title" data-t="installTitle">下载与安装</h2>
+        <div class="os-picker" role="group" data-label="chooseOS" hidden>
+          <button type="button" data-os="mac" aria-pressed="false">macOS</button>
+          <button type="button" data-os="win" aria-pressed="false">Windows</button>
+          <span class="os-badge" data-t="curOs" hidden>当前系统</span>
+        </div>
+      </div>
+      <div id="packages" hidden>
+        <div class="installer-files" data-reveal>
+          <a class="dl-primary" aria-describedby="install-tip">
+            <svg class="ico" aria-hidden="true"><use href="#i-dl"/></svg>
+            <span class="dl-txt"><strong></strong><span></span></span>
+          </a>
+          <div class="package-links">
+            <a class="archive-link"></a>
+            <a data-t="history" target="_blank" rel="noopener noreferrer"></a>
+            <a id="checksums" data-t="verifyFile"></a>
+          </div>
+          <div class="file-meta"><span class="package-name"></span><span class="build-id" hidden></span></div>
+          <a data-t="dlMirror" hidden></a>
+          <button type="button" hidden aria-controls="cli-drawer" aria-expanded="false" data-t="cliBtn"></button>
+          <div class="cli-drawer" id="cli-drawer" hidden>
+            <code id="hero-cli-cmd"></code>
+            <button type="button" data-t="copy">复制</button>
+          </div>
+          <p role="status" data-t="noPackage" hidden></p>
+        </div>
+        <div id="install-guide">
+          <h3 data-reveal data-t="installSteps">安装步骤</h3>
+          <ol class="install-steps" data-reveal-group>
+            <li><svg aria-hidden="true"><use/></svg><span></span></li>
+            <li><svg aria-hidden="true"><use/></svg><span></span></li>
+            <li><svg aria-hidden="true"><use/></svg><span></span></li>
+          </ol>
+          <p data-reveal data-t="macAccess" hidden></p>
+          <p data-reveal id="install-tip"></p>
+        </div>
+      </div>
+        <noscript>
+          <div class="cta-row">
+            <a class="dl-primary" target="_blank" rel="noopener noreferrer" href="https://github.com/Seraph-WL/InkPaw/releases/latest/download/InkPaw-macOS.dmg" data-t="dlMac">下载 macOS 版</a>
+            <a class="dl-primary" target="_blank" rel="noopener noreferrer" href="https://github.com/Seraph-WL/InkPaw/releases/latest/download/InkPaw-Windows-x64-setup.exe" data-t="dlWin">下载 Windows 版</a>
+          </div>
+        </noscript>
     </div>
   </div>
 </section>
 
-<div class="wrap">
-  <footer>
-    <span data-t="footL">墨爪 InkPaw · 一只住进桌角的 3D 绘本小猫 · 个人免费</span>
+<footer class="wrap">
+    <span data-t="footL">墨爪 InkPaw · 住进桌角的 3D 绘本伙伴</span>
     <span data-t="footR">支持 简体中文 / 繁體中文 / English / 日本語 / 한국어 · 零广告 · 零遥测</span>
-  </footer>
-</div>
+</footer>
 
+<dialog id="portrait" aria-labelledby="portrait-title">
+  <div class="work-head"><h2 id="portrait-title"></h2><button class="icon-pill sq" id="portrait-close" data-label="close">×</button></div>
+  <div class="portrait-stage">
+    <button class="portrait-arrow" id="pet-prev" data-label="prevPet">‹</button>
+    <img id="portrait-img" alt="">
+    <button class="portrait-arrow" id="pet-next" data-label="nextPet">›</button>
+  </div>
+  <div class="pill-row" role="group" data-label="castHint">
+    <button type="button" class="pill" data-view="front" data-t="petFront"></button>
+    <button type="button" class="pill" data-view="side" data-t="petSide"></button>
+    <button type="button" class="pill" data-view="space" data-t="petSpace"></button>
+    <button type="button" class="pill" data-view="rest" data-t="petRest"></button>
+  </div>
+  <p class="caption-note" id="pet-caption"></p>
+</dialog>
+
+<dialog id="workshop" aria-labelledby="work-title">
+  <div class="work-head">
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-brand"/></svg>
+    <h2 id="work-title" data-t="workTitle"></h2>
+    <button class="icon-pill sq" id="work-close" data-label="close">×</button>
+  </div>
+  <div class="work-grid">
+    <div class="work-preview">
+      <div id="work-stage">
+        <img alt="" src="assets/pose-radio.png">
+        <iframe id="work-frame" class="live-frame" tabindex="-1" data-label="preview"></iframe>
+      </div>
+      <div id="work-strip"></div>
+      <div class="work-caption"><strong id="work-caption"></strong><button class="btn-soft" id="work-copy" data-t="copyCode"></button></div>
+      <p id="work-static" data-t="staticPreview" hidden></p>
+    </div>
+    <div id="work-fields">
+      <label><span data-t="workName"></span><input id="work-name" maxlength="54"></label>
+      <label><span data-t="author"></span><input id="work-author" maxlength="40"></label>
+      <label class="wide"><span data-t="intro"></span><input id="work-intro" maxlength="100"></label>
+      <div id="work-colors" class="wide"></div>
+      <label><span data-t="kitLabel"></span><select id="work-kit"></select></label>
+      <label><span data-t="ornamentLabel"></span><select id="work-ornament"></select></label>
+      <div class="wide ai-paste">
+        <label for="work-json" data-t="aiPaste"></label>
+        <textarea id="work-json" rows="2" maxlength="2048" spellcheck="false" placeholder='{"top":"#f7ecd0", "modifier":"#8fc1ac", …}'></textarea>
+        <button class="btn-soft" id="work-apply" data-t="aiApply"></button>
+      </div>
+    </div>
+  </div>
+  <div id="work-status" role="status"></div>
+  <div id="work-actions">
+    <button class="btn-soft" id="work-file" data-t="workFile"></button>
+    <button class="btn-soft" id="work-poster" data-t="poster"></button>
+    <button class="btn-soft primary" id="work-copy-json" data-t="copyJson"></button>
+  </div>
+</dialog>
+
+<!-- Keep a cross-origin error page from replacing the site if an asset is missing. -->
+<iframe hidden name="package-download" sandbox="allow-downloads" aria-hidden="true"></iframe>
+<div id="download-notice" hidden>
+  <span role="status"></span>
+  <a href="#install" data-t="guideLink"></a>
+  <button type="button" data-label="close">×</button>
+</div>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="release.js"></script>
 <script src="i18n.js"></script>
+<script src="companion/web/inkdesk.js"></script>
+<script src="companion/web/pet-rewards.js"></script>
+<script src="companion/web/editions.js"></script>
+<script src="companion/web/desk-concepts.js"></script>
+<script src="companion/web/desk-objects.js"></script>
+<script src="companion/web/locales/catalog.js"></script>
+<script src="features.js"></script>
 <script src="main.js"></script>
+<script src="workshop.js"></script>
 </body>
 </html>

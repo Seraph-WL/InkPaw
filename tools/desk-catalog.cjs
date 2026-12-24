@@ -10,18 +10,22 @@ const root=path.resolve(__dirname,'..');
     await p.goto(pathToFileURL(path.join(root,'companion/web/index.html')).href+'?dev&nopointer');
     await p.waitForFunction(()=>typeof window.cat?.options==='function');
     const catalog=await p.evaluate(()=>Object.entries(DeskConcepts.designs).map(([id,d])=>({id,name:d.name,cup:DeskObjects.cups[id],ornament:d.ornament,toy:DeskObjects.ornaments[d.ornament]})));
+    const editions=await p.evaluate(()=>Editions.ids);
+    const onlyEditions=process.argv.includes('--editions');
     for(const {id} of catalog){
+      if(onlyEditions&&!editions.includes(id))continue;
       const images=await p.evaluate(id=>{
         cat.freeze();
         const samples={radio:['68','#dce8d9','#b5ccc0'],rover:['98','#dce5ef','#adc2d1'],vinyl:['84','#fae0cc','#e7b5ad'],
           sleeper:['87','#cbd9d5','#95afb6'],soda:['68','#fff0bd','#e7c887'],reef:['84','#cfede2','#91c6ca']};
-        const [layout,light,dark]=samples[id];
+        const design=DeskConcepts.designs[id],edition=Editions.ids.includes(id);
+        const [layout,light,dark]=samples[id]||['68',design.top,design.modifier];
         const ornament=DeskConcepts.designs[id].ornament;
-        cat.options({deskKit:{layout,keyboard:id,mouse:id,cupStyle:id,ornament},board:id,style:'2d'});cat.step(.1);
+        cat.options({deskKit:{layout,keyboard:id,mouse:id,cupStyle:id,ornament},board:id});cat.step(.1);
         const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
         renderer.setSize(640,320); renderer.setClearColor(0,0);
         const result={};
-        const kinds=['set','keyboard','mouse','cupStyle'];if(ornament)kinds.push('ornament');if(id==='radio')kinds.push('classic');
+        const kinds=['set','keyboard','mouse','cupStyle'];if(edition)kinds.push('pin','phones','decor');if(ornament)kinds.push('ornament');if(id==='radio')kinds.push('classic');
         for(const kind of kinds){
           const scene=new THREE.Scene(),board=K.keyboard.group.clone(true),mouse=K.mouseProp.group.clone(true);
           board.position.set(0,0,0);board.rotation.set(0,-.07,0);
@@ -42,8 +46,17 @@ const root=path.resolve(__dirname,'..');
             if(kind==='set'){toy.position.set(width*.27,0,-.76);toy.scale.setScalar(1.40);}
             scene.add(toy);
           }
+          if(kind==='decor'){
+            const stand=K.shopItems.model(id);
+            if(!stand.userData.lit)stand.userData.activate();
+            scene.add(stand);
+          }
+          if(kind==='phones')scene.add(DeskObjects.headphones(id));
+          if(kind==='pin')scene.add(EditionArt.charm(id));
           const camera=new THREE.OrthographicCamera(-1,1,.5,-.5,.1,30);
-          camera.position.set(-1.8,3.3,5.3);camera.lookAt(0,0,0);camera.updateMatrixWorld();scene.updateMatrixWorld(true);
+          camera.position.set(-1.8,3.3,5.3);
+          if(['pin','decor','phones'].includes(kind))camera.position.set(kind==='phones'?-2:-.68,.97,5.3);
+          camera.lookAt(0,0,0);camera.updateMatrixWorld();scene.updateMatrixWorld(true);
           const box=new THREE.Box3();
           scene.traverseVisible(o=>{
             if(!o.geometry)return;
@@ -72,13 +85,14 @@ const root=path.resolve(__dirname,'..');
         fs.writeFileSync(path.join(root,'companion/web/portraits','desk-'+filename+'.png'),Buffer.from(data,'base64'));
       }
     }
+    if(onlyEditions)return;
     const data=(type,id)=>'data:image/png;base64,'+fs.readFileSync(path.join(root,'companion/web/portraits/desk-'+type+'-'+id+'.png')).toString('base64');
     const style='<style>*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:repeat(3,1fr);background:#faf7ed;color:#233b33;font:600 18px system-ui}figure{margin:0}img{width:100%;display:block}figcaption{padding:6px 12px}article{overflow:hidden}aside{display:grid;grid-template-columns:1fr 1fr}aside figcaption{font-size:14px;font-weight:500}</style>';
     const card=(type,id,label)=>'<figure><img src="'+data(type,id)+'"><figcaption>'+label+'</figcaption></figure>';
     await p.setViewportSize({width:900,height:376});
     await p.setContent(style+catalog.map(d=>card('set',d.id,d.name)).join(''));
     await p.evaluate(()=>Promise.all([...document.images].map(i=>i.decode())));
-    await p.screenshot({path:path.join(root,'release/墨爪-主题键鼠.png')});
+    await p.screenshot({path:path.join(root,'release/墨爪-主题键鼠.png'),fullPage:true});
     await p.setContent(style+catalog.filter(d=>d.ornament).map(d=>'<article>'+card('set',d.id,d.name)+'<aside>'+card('cupStyle',d.id,d.cup)+card('ornament',d.ornament,d.toy)+'</aside></article>').join(''));
     await p.evaluate(()=>Promise.all([...document.images].map(i=>i.decode())));
     const bottom=await p.locator('article aside').first().evaluate(el=>Math.ceil(el.getBoundingClientRect().bottom));

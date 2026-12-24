@@ -9,6 +9,7 @@ enum TestError:Error {case invalid(String)}
     config.websiteDataStore = .nonPersistent()
     let view=WKWebView(frame:CGRect(x:0,y:0,width:360,height:368),configuration:config)
     let panel=NSPanel(contentRect:view.frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+    panel.ignoresMouseEvents=true
     panel.contentView=view;panel.orderBack(nil)
     defer {panel.orderOut(nil)}
     view.loadFileURL(file,allowingReadAccessTo:file.deletingLastPathComponent())
@@ -23,7 +24,25 @@ enum TestError:Error {case invalid(String)}
         try await Task.sleep(nanoseconds:100_000_000)
     }
     guard loaded,view.responds(to:NSSelectorFromString("_webProcessIdentifier")),let pid=view.value(forKey:"_webProcessIdentifier") as? NSNumber else {throw TestError.invalid("WebContent PID unavailable")}
-    _ = try await js("cat.options({privacy:false,festival:false,role:'both',sleepAfter:300,tune:{nightOn:false,breakAfter:0}})")
+    let coat=CommandLine.arguments.dropFirst(2).first ?? "inkpaw"
+    guard let ids=try await js("Object.keys(CatProfiles.names)") as? [String],
+          let index=ids.firstIndex(of:coat=="blueFish" ? "deepseekChan" : coat) else {throw TestError.invalid("Unknown character "+coat)}
+    _ = try await js("""
+        window.benchCoat=Object.keys(CatProfiles.names)[\(index)];
+        cat.options({coat:benchCoat,persist:false,privacy:false,festival:false,role:'both',
+            sleepAfter:300,tune:{nightOn:false,breakAfter:0}})
+        """)
+    // The first visible model can still be the previous one during a switch.
+    var ready=false
+    for _ in 0..<80 {
+        if try await js("!K.cat.art.pending && K.cat.art.id===benchCoat && !!K.cat.art.mesh?.visible") as? Bool==true {
+            ready=true
+            break
+        }
+        try await Task.sleep(nanoseconds:100_000_000)
+    }
+    guard ready else {throw TestError.invalid("Model did not appear for "+coat)}
+    print("Character "+coat)
     // Nested outline draws have their own renderer frame numbers.
     _ = try await js("window.benchFrames=0; K.scene.onAfterRender=()=>++window.benchFrames; void 0")
     try await Task.sleep(nanoseconds:3_000_000_000)

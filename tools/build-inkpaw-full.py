@@ -17,6 +17,8 @@ from mathutils import Vector
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
+COAT = run_path(str(ROOT / "tools/inkpaw_coat.py"))
+YAWN = run_path(str(ROOT / "tools/inkpaw_yawn.py"))
 ART = ROOT / "companion/web/pet-art"
 SOURCE = ART / "inkpaw.png"
 SCALE = 400
@@ -24,7 +26,7 @@ SCALE = 400
 HEAD_CARRY = 60
 TAU = 2 * math.pi
 INK = np.array([26, 20, 23])
-CREAM = np.array([250, 245, 244])
+CREAM = np.array([253, 249, 249])
 OUTLINE = np.array([26, 21, 22])
 PORTRAIT = np.asarray(Image.open(SOURCE).convert("RGBA"))
 ATLAS = Image.new("RGB", (1024, 1024), tuple(INK))
@@ -107,11 +109,11 @@ CHEST = [
  (899,337,343,-148,4)]
 CHEST = sorted((r for r in CHEST if r[0]!=457),key=lambda r:r[0])
 EARS = {
- 'R':[(49,218,230,102,5.88),(52,207,239,105,13.44),(60,193,254,114,21.84),
+ 'R':[(49,215,233,102,5.88),(52,204,243,105,13.44),(60,191,258,114,21.84),
       (72,182,269,119,29.4),(85,177,276,121,33.6),(93,171,280,121,34.44),
       (100,171,281,118,33.6),(109,176,281,109,32.76),(116,183,282,98,31.92),
       (128,180,278,80,27.72),(139,178,268,61,18.48),(149,190,233,46,10.08),(150,208,213,41,2.52)],
- 'L':[(52,482,493,104,5.88),(55,474,503,105,13.44),(63,460,514,115,21.84),
+ 'L':[(52,478,496,104,5.88),(55,469,506,105,13.44),(63,457,517,115,21.84),
       (74,447,524,120,29.4),(89,438,532,121,34.44),(97,433,540,121,36.12),
       (105,431,542,117,35.28),(115,431,536,108,34.44),(126,434,530,88,30.24),
       (137,441,532,67,24.36),(148,461,530,46,13.44),(151,491,505,40,2.52)]}
@@ -186,10 +188,11 @@ def head_surface(x,y):
     return HEAD_CARRY + d + rad*cosq + muzzle_depth(x,y)*cosq**2
 
 
-def base_ink(x, y, angle):
-    # Slightly warmer reflected light around the sides keeps the velvet readable in unlit mode.
-    shift = 8*(1-np.cos(angle))*.5 + 1.3*np.sin(x*.025+y*.011)
-    return INK + shift[...,None]*np.array([1.1,.83,1.02])
+def base_ink(x, y):
+    # One pigment on both sides of the animal. Model the planes of the
+    # coat with the surface normals in paint_volume, never the UV longitude.
+    grain = 1.15*np.sin(x*.025+y*.011)
+    return INK + grain[...,None]
 
 
 # Closed cubic brush shapes in part-local UVs. The horizontal axis runs from
@@ -270,42 +273,59 @@ def body_color(kind, rows, u, v):
     l,r,_,_ = profile(rows,y)
     x = (r+l)/2 + (r-l)/2*np.sin(q)
     src = sample(x,y)
-    dark = base_ink(x,y,q)
-    cream = CREAM - (3+3*(1-np.cos(q)))[...,None]*np.array([.4,.85,1.0])
+    dark = base_ink(x,y)
+    cream = CREAM - (1.5*(1-np.cos(q)))[...,None]*np.array([.4,.85,1.0])
     front = 1-smooth(1.10,1.43,np.abs(q))
     copied = np.minimum(src[:,:,3]/255,front)
     if kind == 'Head':
+        # Let the three locks of the blaze turn gently into the bridge.
+        # Preserve both notches and the hand-drawn asymmetry at the nose.
+        band = (1-smooth(14,43,abs(x-360)))*(1-smooth(215,267,y))*front
+        feather = 1-smooth(161,244,y)
+        sx = x+band*((358-x)*.17-3.8*feather)
+        sy = y-7*band*feather
+        src = sample(sx,sy)
         # Face regions have their own geometry and morph targets.
         eyes = (front>.8) & (((x>237)&(x<327))|((x>382)&(x<473)))&(y>190)&(y<254)
         lip = (front>.8) & (x>325)&(x<386)&(y>306)&(y<325)
         ears = (front>.8) & ((x<252)|(x>460)) & (y<137)
         col = mix(dark,src[:,:,:3],copied)
         col = np.where(eyes[...,None],sample(x,np.full_like(y,187))[:,:,:3],col)
-        col = np.where(ears[...,None],dark,col)
+        # The sheet's white sticker above the temples would turn into
+        # a second, pale contour on the crown of the black skull.
+        col = np.where((ears | (y<112))[...,None],dark,col)
         col = np.where(lip[...,None],cream,col)
         col = clear_painted_whiskers(col, x, y, q, dark, cream)
-        # Continue the white jaw from its painted silhouette into a tapered
-        # cheek.
+        # The front drawing ends at the chin. Continue the white muzzle
+        # underneath the mandible to the bib, across the polar cap as well.
+        # Keep both high cheeks and the nape in ink when the head tilts up.
         angle = np.abs(q)
-        upper = np.interp(angle, [.85,1.1,1.35,1.6], [315,328,335,348])
-        lower = np.interp(angle, [.85,1.1,1.35,1.6], [371,363,358,348])
-        jaw = smooth(upper-1, upper+1, y)*(1-smooth(lower-1, lower+1, y))
-        side = mix(dark, cream, jaw*(1-smooth(1.56,1.6,angle)))
-        col = mix(col, side, smooth(1.02,1.18,angle))
-        # Wrap the underside of the jaw forward from the cheek. The line
-        # follows the chin onto both visible sides when the head turns.
+        edge = np.interp(angle, [.80,1.02,1.28,1.54,1.72,1.92,2.24,2.65,np.pi],
+                           [315,325,335,346,358,365,372,376,377])
+        jaw = smooth(edge-1.5,edge+1.5,y)
+        shade = smooth(344,382,y)*(.7+.30*smooth(.75,1.92,angle))
+        under = cream - shade[...,None]*np.array([5,6,1])
+        # Remove the painted frontal outline before it fans out on the
+        # underside. Leave a fine shadow where the cheek turns under.
         chin = np.interp(angle, [0,.38,.78,1.08,1.34,1.60], [377,375,368,359,352,348])
-        line = (1-smooth(2.0,4.0,np.abs(y-chin))) * (1-smooth(1.30,1.60,angle))
-        col = mix(col, OUTLINE, line)
-        return brush(col, NAPE_FOLD, (34,26,30))
+        turn = smooth(chin-13,chin-8,y)
+        side = mix(dark,under,jaw)
+        col = mix(col,side,np.maximum(turn,smooth(1.01,1.17,angle)))
+        # The jaw is outlined in the depth pass. A second, painted
+        # contour would cross the white fur when the cat looks up.
+        return brush(col, NAPE_FOLD, (32,26,29))
     if kind.startswith('Ear'):
-        return brush(mix(dark,src[:,:,:3],copied), EAR_FOLD, (58,45,47))
+        # The illustration's paper border must not wrap onto the pinna.
+        # The little ivory fold below each pink pocket is part of the ear.
+        tuft = (y>94) & (y<129) & (abs(x-352)>99) & (abs(x-352)<164)
+        paper = (src[:,:,1]>204) & ~tuft
+        pigment = np.where(paper[...,None],dark,src[:,:,:3])
+        return brush(mix(dark,pigment,copied), EAR_FOLD, (47,39,41))
     if kind == 'Torso':
-        # The bib narrows under the jaw, opens at the collar and tapers
-        # between the forelegs. Three locks follow the chest down either side.
+        # Wrap white fur around the throat where the cheek slides past it.
         bib_edge = np.interp(y,
-            [303,361,381,419,445,454,479,501,509,529,549,555,596,641,698,809],
-            [.74,1.24,1.61,1.50,1.51,1.46,1.43,1.47,1.39,1.38,1.41,1.34,1.32,1.22,.91,.12])
+            [303,361,381,419,445,454,479,501,509,529,549,555,596,632,654,675,698,795,858,899],
+            [1.84,1.67,1.61,1.50,1.51,1.46,1.43,1.47,1.39,1.38,1.41,1.34,1.32,1.19,1.11,1.03,.98,.72,.5,.42])
         angle = np.abs(q)
         ink_edge = 1-smooth(bib_edge-.013,bib_edge+.013,angle)
         bib = 1-smooth(bib_edge-.051,bib_edge-.027,angle)
@@ -313,46 +333,49 @@ def body_color(kind, rows, u, v):
         saddle_width = .40 + .55*smooth(350,650,y) - .36*smooth(702,875,y)
         spine = (1-smooth(saddle_width*.22,saddle_width,np.pi-angle))
         spine *= smooth(343,470,y)*(1-smooth(770,899,y))
-        back = mix(dark,np.array([46,36,40]),spine*.83)
+        back = mix(dark,np.array([32,26,29]),spine*.55)
         col = mix(mix(back, OUTLINE, ink_edge),cream,bib)
         use = (1-smooth(.91,1.10,angle))*(1-smooth(664,720,y))*smooth(386,405,y)
         col = mix(col,src[:,:,:3],use)
-        return brush(col, SCAPULA, (44,34,38))
+        # The dark shoulder marking stops precisely at the white bib.
+        return mix(brush(col,SCAPULA,(34,28,31)),col,ink_edge)
     if kind.startswith('Haunch'):
         # A single curved charcoal plane separates the folded thigh from the flank.
         flank = smooth(.48,.73,np.abs(np.sin(q))) * smooth(622,752,y)
-        col = dark + flank[...,None]*np.array([8,7,8])
-        col = brush(col, THIGH, (54,43,47))
+        col = dark + flank[...,None]*3
+        col = brush(col, THIGH, (49,41,44))
         return brush(col, HOCK, (29,23,27))
     fore = kind.startswith('Foreleg')
     # Paint each white sock around its own foot. Sampling the overlapped soles
     # from the portrait would engrave the other foot's edge into the instep.
-    sock = smooth(560+38*np.cos(q),578+38*np.cos(q),y) if fore else smooth(875,913,y)
-    col = mix(dark,cream,np.maximum(1-smooth(1.91,1.96,np.abs(q)),sock))
-    lateral = q if kind.endswith('R') else -q
-    start, end = (925,970) if fore else (906,965)
-    t = np.clip((y-start)/(end-start),0,1)
-    for offset in ((-.42,.40) if fore else (-.63,-.08)):
-        center = offset*(1.48 if fore else 1)-.22*np.sin(t*np.pi*.8)
-        width = (.083 if fore else .048)*np.sin(t*np.pi)**.55
-        stroke = (1-smooth(width*.45,width+.009,np.abs(lateral-center)))*smooth(0,.15,t)*(1-smooth(.9,1,t))
-        col = mix(col, OUTLINE, stroke)
     if fore:
+        # The rear border of the white stocking belongs on the shoulder
+        # patch. Wrapping the black saddle onto the underside of the
+        # foreleg would carry it across the bib when the elbow flexes.
+        col = cream.copy()
+    else:
+        col = mix(dark,cream,np.maximum(1-smooth(1.91,1.96,np.abs(q)),smooth(875,913,y)))
+    lateral = q if kind.endswith('R') else -q
+    if not fore:
+        t = np.clip((y-906)/59,0,1)
+        for offset in (-.63,-.08):
+            center = offset-.22*np.sin(t*np.pi*.8)
+            width = .048*np.sin(t*np.pi)**.55
+            stroke = (1-smooth(width*.45,width+.009,np.abs(lateral-center)))*smooth(0,.15,t)*(1-smooth(.9,1,t))
+            col = mix(col, OUTLINE, stroke)
+    else:
+        col = mix(col, OUTLINE, COAT['toe_ink'](u, v, kind[-1], master=True))
         # A cool reflected plane wraps the rear of the white forearm. It
         # tapers above the paw, keeping the carpus readable against the bib.
         behind = smooth(1.04,2.20,np.abs(q))
         shade = behind*smooth(644,740,y)*(1-smooth(886,935,y))
-        col = mix(col,np.array([219,209,210]),shade*.34)
+        col = mix(col,np.array([225,222,244]),shade*.17)
         # The turn from humerus to forearm catches a short, soft shadow
         # on the inner elbow. Taper both ends before the frontal plane.
         hollow = np.exp(-((lateral-.83)/.55)**2)
         hollow *= np.exp(-((y-709-15*np.cos(lateral*2))/14)**2)
-        col = mix(col,np.array([186,173,173]),.42*hollow)
-        # Fine inner-leg crease tapering into the wrist on the medial plane.
-        crest = 1.37+.085*np.sin((y-722)/189*np.pi)
-        width = .042*smooth(722,770,y)*(1-smooth(862,914,y))
-        col = mix(col,OUTLINE,(1-smooth(width*.3,width+.009,np.abs(lateral-crest)))
-                  *smooth(722,742,y)*(1-smooth(898,915,y)))
+        col = mix(col,np.array([210,199,224]),.21*hollow)
+        col = mix(col,OUTLINE,COAT['wrist_ink'](u,v,kind[-1]))
     return col
 
 
@@ -371,6 +394,9 @@ def weights(kind, y, angle):
         # Move just the shoulder cap with its scapula. The sternum and
         # spinal midline stay on the axial skeleton during one-paw support.
         cap = .42 * math.exp(-((y-472)/77)**2 - ((abs(angle)-1.73)/.49)**2)
+        # Feather the edge onto the ribs. Small residual blade weights
+        # at the breast would pull it sideways on a long mouse reach.
+        cap *= float(smooth(.001,.022,cap))
         side = 'L' if angle>0 else 'R'
         return {**{bone:w*(1-cap) for bone,w in core.items()}, 'Scapula.'+side:cap}
     if kind.startswith('Foreleg'):
@@ -430,17 +456,18 @@ def mesh_object(name, verts, faces, uvs, vertex_weights):
     return ob
 
 
-def paw_print(u, v):
+def paw_print(u, v, side):
     """Three toe pads and one lobed metacarpal pad on the hidden sole."""
     x, z = (u-.5)*2, (v-.5)*2
     fur = np.broadcast_to(CREAM, (*u.shape,3)) - np.array([7,6,5])
     center = np.minimum(np.hypot(x/.32,(z+.18)/.25),
                         np.hypot((np.abs(x)-.19)/.17,(z+.30)/.175))
-    toes = np.minimum(np.hypot(x/.166,(z-.48)/.19),
-                      np.hypot((np.abs(x)-.418)/.154,(z-.317)/.181))
+    toes = np.minimum(np.hypot(x/.16,(z-.452)/.181),
+                      np.hypot((np.abs(x)-.43)/.16,(z-.282)/.176))
     d = np.minimum(center,toes)
     pink = mix(np.array([237,164,153]),np.array([192,116,115]),smooth(.26,1,d))
-    return mix(fur,pink,1-smooth(.92,1.06,d))
+    paw = mix(fur,pink,1-smooth(.92,1.06,d))
+    return mix(paw, OUTLINE, COAT['toe_ink'](u, v, side, sole=True, master=True))
 
 
 def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=False):
@@ -474,6 +501,8 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
         pigment = color(u,v)
         dark = 1-smooth(52,167,np.mean(pigment,axis=2))
         strength = smooth(.54,1.35,np.abs(u-.5)*TAU) if name=='Head' else 1
+        if name=='Head':
+            strength *= 1-.58*smooth(.87,.98,v)
         # Across the frontal bib and shoulder cap retain the pale fur that
         # joins these volumes. The deeper three-quarter planes carry the shade.
         if name == 'Torso' or name.startswith('Foreleg'):
@@ -485,7 +514,9 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
         if name.startswith('Haunch'):
             # Shade the crest gradually as the thigh rounds away from the loin.
             strength = .14 + .86*smooth(.16,.46,v)
-        shade = (plane*dark*34 - (1-plane)*(1-dark)*32)*strength
+        # Keep only a trace of ambient colour in the atlas. The moving
+        # two-tone light in the player supplies the actual shadow.
+        shade = (plane*dark*5 - (1-plane)*(1-dark)*4)*strength
         painted = pigment + shade[...,None]*np.array([1,.93,.97])
         # Carry one charcoal tone across the flank seam. Fade back to the
         # painted muscle planes away from the crest and the two banks.
@@ -514,6 +545,9 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
         loop=list(range(sides))
         if rev:loop.reverse()
         faces.append(tuple(j*sides+k for k in loop))
+        if name=='Head' and rev:
+            coords.append(None)  # included in the chin disk below
+            continue
         # Give the closed end its own disk. Copy the adjacent coat colour
         # around the rim without painting over the longitudinal unwrap.
         cap = name + ('.end' if rev else '.start')
@@ -525,12 +559,41 @@ def tube(name, bands, sides, pos, weight, width, height, color, reverse_winding=
         tile(cap,20,20,paint_cap,detail=True)
         coords.append([uv(cap,.5+.48*math.cos(TAU*k/sides),
                           .5+.48*math.sin(TAU*k/sides)) for k in loop])
+    if name=='Head':
+        # A lifted head exposes the entire underside. Lay the last rings
+        # and cap out as one continuous disk. Cylindrical filtering at the
+        # pole would pull a spoke of black fur into every white triangle.
+        chin = 'Chin'
+        first = len(bands)-4
+        radii = [.46,.334,.19,.106]  # 363, 374, 380 and the end cap
+        def under_chin(u,v):
+            radius = np.hypot(u-.5,v-.5)
+            sector = np.arctan2(u-.5,v-.5)/TAU+.5
+            band = np.interp(radius,radii[::-1],bands[first:][::-1])
+            # Match the rim to the painted cheek. Ease out angle-dependent
+            # shadows as all meridians converge under the muzzle.
+            x,y,w,h = TILES[name]
+            patch = np.asarray(ATLAS)[y:y+h,x:x+w]
+            px,py = sector*(w-1.125),band*(h-1.125)
+            i,j = px.astype(int),py.astype(int)
+            a = mix(patch[j,i],patch[j,i+1],px-i)
+            b = mix(patch[j+1,i],patch[j+1,i+1],px-i)
+            return mix(np.array([246,241,245]),mix(a,b,py-j),smooth(.08,.32,radius))
+        tile(chin,160,160,under_chin)
+        def chin_uv(vertex):
+            ring, sector = divmod(vertex,sides)
+            angle = (sector/sides-.5)*TAU
+            r = radii[ring-first]
+            return uv(chin,.5+r*math.sin(angle),.5+r*math.cos(angle))
+        for i,face in enumerate(faces):
+            if min(face)>=first*sides:
+                coords[i]=[chin_uv(vertex) for vertex in face]
     if name.startswith('Foreleg'):
         # Unwrap the plantar rings onto a disk. The cylindrical coat UVs
         # compress the sole to one texel and split it at the back seam.
         sole = 'Paw pads.' + name[-1]
-        tile(sole,72,72,paw_print)
-        radii = (.49,.42,.26,.16)  # 941, 961, 973 and the 975 end cap
+        tile(sole,72,72,lambda u,v: paw_print(u,v,name[-1]))
+        radii = (.49,.433,.311,.171)  # 941, 961, 973 and the 975 end cap
         first = len(bands)-len(radii)
         def pad_uv(vertex):
             ring, sector = divmod(vertex,sides)
@@ -592,7 +655,13 @@ def loft(name,rows,width,height,sides):
         y = row(s)
         # Concentrate the existing radial edges across the three toe lobes
         # only at the pad. The ankle above keeps the original round section.
-        if name.startswith(('Foreleg','HindPaw')):
+        if name.startswith('HindPaw'):
+            # Ten arcs on the back foot. Give the outer toe a softer
+            # turn into the hock without pinching the front toe grooves.
+            toe_q = np.interp(abs(q)*5/math.pi, [0, 1, 2, 3, 4, 5],
+                              [0, .429, 1.136, 1.75, 2.39, math.pi])
+            q += float(smooth(873, 932, y))*(math.copysign(toe_q, q)-q)
+        if name.startswith('Foreleg'):
             toe_q = np.interp(abs(q),[0,math.pi/6,math.pi/3,math.pi/2,math.pi],
                                [0,.36,.73,math.pi/2,math.pi])
             q += float(smooth(903,938,y))*(math.copysign(toe_q,q)-q)
@@ -629,14 +698,22 @@ def loft(name,rows,width,height,sides):
             envelope = np.interp(y,[62,100,145,185,226,255,286,320,353,374,383.5],
                                   [6,127,178,194,203,203,197,176,138,85,2])
             soften = .93*(1-max(0,math.cos(q))**2)
-            preserve_outline = 1 - .90*math.exp(-((abs(q)-math.pi/2)/.12)**2)
+            # The last two latitudes turn under the jaw. Let the cheek
+            # lock merge into a smooth ellipse here, or the tip on the
+            # closing ring can cross its neighbour at full yawn.
+            tuft = .90*(1-float(smooth(358,382,y)))
+            preserve_outline = 1 - tuft*math.exp(-((abs(q)-math.pi/2)/.12)**2)
             x += (envelope-(r-l)/2)*math.sin(q)*soften*preserve_outline
             depth += HEAD_CARRY
         if name.startswith('Ear'):
             # A folded pinna turns forward over the ear pocket; its lower
             # rim returns into the temple instead of forming a round knob.
             fold = math.exp(-((row(s)-100)/20)**2)
-            depth += 19*fold*max(0,math.cos(q)) - 9*math.exp(-((row(s)-124)/13)**2)
+            depth += 23*fold*max(0,math.cos(q)) - 6*math.exp(-((row(s)-124)/15)**2)
+            # Fold over the temple, from a round padded root to a low rim.
+            tip = 1-float(smooth(67,147,y))
+            x += (1 if name.endswith('L') else -1)*(4-3*tip)
+            y += (9+1.5*math.cos(q))*tip
         if name=='Torso':
             # Carry the neck forward over the sternum, then sweep the back
             # toward the seated pelvis. Keep the feet in their planted position.
@@ -647,10 +724,13 @@ def loft(name,rows,width,height,sides):
             depth+=(np.interp(row(s),*zip(*BIB))-(d+rad))*front**1.5
             depth+=(np.interp(row(s),*zip(*WITHERS))-(d-rad))*back**1.5
         if name == 'Head':
-            # Give the masseter room behind the whisker pad, then narrow
-            # the underside of the chin without widening the drawn face.
-            cheek = math.exp(-((row(s)-292)/42)**2)
-            depth += 17*cheek*math.sin(q)**2 - 12*math.exp(-((row(s)-350)/20)**2)*max(0,math.cos(q))
+            # Broaden the jaw below the eyes (leaving the sockets and
+            # muzzle on the painted centreline) and round it in profile.
+            cheek = math.exp(-((row(s)-294)/67)**2)
+            x += (10.5*cheek+10*math.exp(-((row(s)-342)/32)**2))*math.sin(q)**3
+            x += 4.5*math.sin(q)**3*math.exp(-((row(s)-221)/94)**2)
+            depth += 19*cheek*math.sin(q)**2 - 4*math.exp(-((row(s)-350)/24)**2)*max(0,math.cos(q))
+            depth -= 6*max(0,-math.cos(q))**2*cheek
         if name == 'Torso':
             axilla = math.exp(-((row(s)-652)/85)**2 - ((abs(q)-.82)/.64)**2)
             # Clear the medial upper arm where it returns beneath the bib.
@@ -720,6 +800,11 @@ def loft(name,rows,width,height,sides):
             cleft = math.exp(-((abs(math.sin(q))-.40)/.16)**2)
             # Keep the toe tips softly scalloped from underneath as well.
             depth += ((8-12*cleft) if name.startswith('Foreleg') else (16-33*cleft))*foot
+            if name.startswith('Foreleg'):
+                # The middle toe leads slightly. A long pointed wedge here
+                # shows up in profile and on the pad during a face wash.
+                arch=math.exp(-((row(s)-944)/19)**2)*max(0,math.cos(q))**2
+                depth+=arch*(6-11*math.exp(-(q/.24)**2))
             y += 9*cleft*foot
             # The skin above the toe valleys lifts slightly towards the wrist.
             y -= 16*cleft*math.exp(-((row(s)-935)/13)**2)*max(0,math.cos(q))**2
@@ -747,10 +832,10 @@ def loft(name,rows,width,height,sides):
     if name == 'Head':
         # Close the jaw on one broad ring. Two stacked, sub-pixel end rings
         # used to overlap when the lower jaw opened.
-        selected = {y for y in selected if y<383} | {382}
+        selected = {y for y in selected if y<363} | {363,374,380,382}
     if name.startswith('HindPaw'):
-        # The first rows are completely inside the hock.
-        selected = {y for y in selected if y>=873 and y!=884}
+        # Spend a ring on the dorsal arc rather than inside the heel.
+        selected = {873, 898, 922, 942, 958, 971, 976}
     if name.startswith('Haunch'):
         selected = set(FLANK_ROWS[1:]) | {869,905,935,954,962}
     if name == 'Torso':
@@ -781,7 +866,7 @@ def panel_id(obj, value):
 
 # The flank opens between two meridians of the ribcage. Both thighs share
 # these heights with the trunk, then close into separate hocks below the seat.
-FLANK_INK = np.array([40,32,36])
+FLANK_INK = np.array([28,22,25])
 FLANK_ROWS = (525,581,637,675,695,738,780,812,849)
 
 
@@ -943,9 +1028,15 @@ def sew_limbs():
         def paint(u,v):
             phase = u*12
             border = np.interp(phase,phases,dist,period=12)
-            mask = smooth(-.045,.045,border - v**1.45*(dist.max()+.15))
+            # A rounded end to the saddle clears the turning elbow.
+            # The edge is one arc from the outer arm to the lateral bib.
+            turn = np.clip(1-border/dist.max(),0.,1.)
+            edge = .647*np.sqrt(1-turn*turn)
+            mask = (1-smooth(edge-.016,edge+.016,v))*smooth(-.05,.05,border)
             bottom = rim_color(leg_uv,phase)
             pigment = mix(bottom,dark,mask)
+            crease = COAT['shoulder_ink'](u,v,side)
+            pigment = mix(pigment, np.array([116,92,123]), .52*crease)
             return mix(rim_color(rib_uv,phase),pigment,smooth(0,.17,v))
         key = 'Axilla.'+side
         tile(key,150,36,paint)
@@ -1026,8 +1117,35 @@ def split_runtime_panels(body):
         bm.to_mesh(part.data)
         bm.free()
         part.data.update()
+        if not part.name.startswith('Foreleg.'):
+            for name in ('Splay','ToeCurl'):
+                part.shape_key_remove(part.data.shape_keys.key_blocks[name])
         part.data.normals_split_custom_set_from_vertices([normals[v.co[:]] for v in part.data.vertices])
         part.select_set(True)
+
+
+def profile_keys(body, tail):
+    """Shape portable profiles on the welded mesh before panel splitting."""
+    key=body.shape_key_add(name='Girth',from_mix=False)
+    key.slider_min=-1
+    key.value=0
+    # Match at both banks of each socket and ease out through the wrists,
+    # hocks and neck. The pads and their contact markers stay in place.
+    for v in key.data:
+        x,d,h=v.co
+        weight=smooth(.17,.69,h)*(1-smooth(1.14,1.67,h))
+        hip=smooth(.02,.46,d)*(1-smooth(1.14,1.67,h))
+        v.co.x+=x*.18*max(weight,.78*hip*smooth(.06,.29,h))
+    key=tail.shape_key_add(name='Plume',from_mix=False)
+    key.slider_min=-1
+    key.value=0
+    # Scale cross sections around the actual curved path. Both the first
+    # ring inside the pelvis and the tapping end of the tail remain fixed.
+    rings=np.array([v.co[:] for v in tail.data.vertices]).reshape(len(TAIL),-1,3)
+    s=np.linspace(0,1,len(TAIL))
+    weight=.5*smooth(0,.18,s)*(1-smooth(.78,1,s))
+    rings+=weight[:,None,None]*(rings-rings.mean(axis=1,keepdims=True))
+    key.data.foreach_set('co',rings.astype('f').ravel())
 
 
 def make_tail():
@@ -1072,10 +1190,10 @@ def make_tail():
         return {f'Tail.{a+1:02d}':1-f+a,f'Tail.{b+1:02d}':f-a}
     def paint(u,v):
         q=(u-.5)*TAU
-        base=base_ink(300+100*u,450*v,q)
+        base=base_ink(300+100*u,450*v)
         # A restrained second charcoal tone describes the upper curl on black fur.
         ridge=smooth(-.22,.62,-np.sin(q))*smooth(.015,.12,v)*(1-smooth(.32,.56,v))
-        return brush(base+ridge[...,None]*np.array([16,14,15]), TAIL_BASE, (56,43,47))
+        return brush(base+ridge[...,None]*6, TAIL_BASE, (40,33,36))
     return tube('Tail',np.linspace(0,1,len(TAIL)),12,at,weight,112,120,paint,reverse_winding=True)
 
 
@@ -1089,6 +1207,27 @@ def feature_depth(x,y):
         depths.append(-hit.y*SCALE if hit is not None else head_surface(px,py))
     values = np.array(depths).reshape(xs.shape)
     return values.item() if values.ndim == 0 else values
+
+
+def whisker_fan(obj, side):
+    """Turn a whole filament about its own follicle, preserving its length."""
+    from mathutils import Matrix
+    # Six triangular cross sections and a single tapered tip per strand.
+    points = obj.data.vertices
+    strand = 6*3+1
+    if len(points) < 2*strand or len(points) % strand:
+        raise ValueError(f'Unexpected whisker topology on {obj.name}')
+    sign = 1 if side == 'L' else -1
+    obj.shape_key_add(name='Basis')
+    key = obj.shape_key_add(name='Focus', from_mix=False)
+    key.value = 0.
+    for start in range(0, len(points), strand):
+        anchor = sum((points[j].co for j in range(start, start+3)), Vector())/3
+        lift = .19-.079*start/(len(points)-strand)
+        turn = Matrix.Rotation(-sign*lift, 3, 'Y') @ Matrix.Rotation(-sign*.306, 3, 'Z')
+        for j in range(start+3, start+strand):
+            key.data[j].co = anchor+turn@(points[j].co-anchor)
+    return obj
 
 
 def make_whiskers(side):
@@ -1122,8 +1261,8 @@ def make_whiskers(side):
     tile(strand,8*len(faces),10,lambda u,v: np.broadcast_to(CREAM, (*u.shape,3)),detail=True)
     islands = [[uv(strand,(i+u)/len(faces),v) for u,v in
                 ((.08,0),(.92,0),(.92,1),(.08,1))[:len(f)]] for i,f in enumerate(faces)]
-    return mesh_object(strand, verts, faces, islands,
-                       [{'Head':1}]*len(verts))
+    obj = mesh_object(strand, verts, faces, islands, [{'Head':1}]*len(verts))
+    return whisker_fan(obj, side)
 
 
 def eye_surface(x,y,box):
@@ -1155,6 +1294,16 @@ def eye_deform(x, y, box, kind):
     return x+dx*move,y+dy*move
 
 
+def socket(x, y, box, relief):
+    # Work in the original pixels for gaze, dilation and UVs. Seat the
+    # finished opening, including each expression, back on the new skull.
+    cx = 284 if box[0] < 300 else 428
+    px = cx+(x-cx)*1.056
+    py = 224+(y-222)*1.099
+    z = eye_surface(px,py,box)+relief
+    return np.column_stack(((px-350)/SCALE,-z/SCALE,(976-py)/SCALE)).astype('f')
+
+
 def eye_keys(ob, pixels, box, depth):
     ob.shape_key_add(name="Basis")
     xs,ys=np.array(pixels).T
@@ -1162,43 +1311,51 @@ def eye_keys(ob, pixels, box, depth):
         key=ob.shape_key_add(name=kind,from_mix=False)
         key.value=0
         x,y=eye_deform(xs,ys,box,kind)
-        z=eye_surface(x,y,box)+depth
-        coords=np.column_stack(((x-350)/SCALE,-z/SCALE,(976-y)/SCALE)).astype('f')
+        coords=socket(x,y,box,depth)
         key.data.foreach_set('co',coords.ravel())
+    # Move the gold inlay with its socket over the same curved face.
+    key=ob.shape_key_add(name='EyeSize',from_mix=False)
+    key.slider_min=-1
+    key.value=0
+    x=xs+.3*(xs-.5*(box[0]+box[2]))
+    y=ys+.3*(ys-.5*(box[1]+box[3]))
+    coords=socket(x,y,box,depth)
+    key.data.foreach_set('co',coords.ravel())
 
 
 def iris_mesh(side,box):
-    # Clip the illustrator's golden crescent against a four-pixel grid. Its inner
-    # contour surrounds the black pupil; a separate opaque color material can
-    # be edited without a shader patch or affecting the catchlight.
+    # Follow the two smooth arcs in the original gold crescent. Strips
+    # across the iris keep the black pupil and the lid curved even when
+    # the illustrated eye moves or dilates. Mirror around the nose.
     x0,y0,x1,y1=box
-    src=PORTRAIT[y0:y1+1,x0:x1+1,:3].astype(float)
-    xs = np.unique(np.r_[np.arange(0,x1-x0,4),x1-x0])
-    ys = np.unique(np.r_[np.arange(0,y1-y0,4),y1-y0])
-    mask=np.minimum(src[:,:,0]-src[:,:,2]-35,src[:,:,1]-74)[np.ix_(ys,xs)]
-    lookup={};pixels=[];faces=[]
-    def index(p):
-        key=(round(p[0],4),round(p[1],4))
-        if key not in lookup:
-            lookup[key]=len(pixels);pixels.append(key)
-        return lookup[key]
-    for i,j in zip(*np.where(np.maximum.reduce([mask[:-1,:-1],mask[1:,:-1],
-                                                 mask[:-1,1:],mask[1:,1:]])>=0)):
-        corners=[(x0+xs[j],y0+ys[i],mask[i,j]),(x0+xs[j],y0+ys[i+1],mask[i+1,j]),
-                 (x0+xs[j+1],y0+ys[i+1],mask[i+1,j+1]),(x0+xs[j+1],y0+ys[i],mask[i,j+1])]
-        points=[]
-        for a,b in zip(corners,corners[1:]+corners[:1]):
-            if a[2]>=0:points.append(a[:2])
-            if (a[2]>=0)!=(b[2]>=0):
-                t=a[2]/(a[2]-b[2])
-                points.append((a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t))
-        ids=list(dict.fromkeys(index(p) for p in points))
-        if len(ids)>=3:faces.append(ids)
+    def curve(a, b, c, d):
+        t = np.linspace(0, 1, 13)[:, None]
+        return (1-t)**3*a+3*(1-t)**2*t*b+3*(1-t)*t*t*c+t**3*d
+
+    outer=np.vstack((curve([249,208],[246,233],[262,250],[285,250]),
+                     curve([285,250],[301,250],[313,242],[319,231])[1:]))
+    inner=np.vstack((curve([275,204],[267,214],[270,240],[289,240]),
+                     curve([289,240],[302,240],[310,228],[306,213])[1:]))
+    across=5
+    pixels=[]
+    faces=[]
+    for j,(rim,pupil) in enumerate(zip(outer,inner)):
+        for i,t in enumerate(np.linspace(0,1,across+1)):
+            x,y=rim+(pupil-rim)*t
+            # The outer corner nestles beneath the arched upper lid.
+            bow=4*t*(1-t)
+            y-=bow*(2.8*np.exp(-(j/4)**2)+1.4*np.exp(-((24-j)/3)**2))
+            x+=bow*1.42*np.exp(-((24-j)/3)**2)
+            k=len(pixels)
+            pixels.append((x,y) if side=='R' else (711-x,y+.45))
+            if j and i:
+                f=(k-across-2,k-1,k,k-across-1)
+                faces.append(f if side=='R' else f[::-1])
     xx,yy=np.array(pixels).T
     # Seat the top of the iris under the lid. Keep clearance across its
     # moving face and carry the same depth offsets through every eye shape.
     offset = 2.8 + 3*smooth(0,12,yy-yy.min())
-    verts=[point(x,y,d) for x,y,d in zip(xx,yy,eye_surface(xx,yy,box)+offset)]
+    verts=socket(xx,yy,box,offset).tolist()
     patch = 'Iris.' + side
     tile(patch,32,24,lambda u,v: np.broadcast_to((222,183,65), (*u.shape,3)),detail=True)
     texcoords = [uv(patch,(x-x0)/(x1-x0),(y-y0)/(y1-y0)) for x,y in pixels]
@@ -1227,7 +1384,8 @@ def eye_patch(name, box):
     def paint(u,v):
         col=sample(x0+(x1-x0)*u,y0+(y1-y0)*v)[:,:,:3]
         gold=smooth(22,58,col[:,:,0]-col[:,:,2])*smooth(58,95,col[:,:,1])
-        return mix(col,INK,gold)
+        glint = np.hypot(x0+(x1-x0)*u-(297 if x0<300 else 431),y0+(y1-y0)*v-212)
+        return mix(mix(col,INK,gold),np.array([255,254,251]),1-smooth(5.2,5.94,glint))
     tile(name,int(x1-x0),int(y1-y0),paint)
     nx,ny=16,10
     pixels=[(x0+(x1-x0)*i/nx,y0+(y1-y0)*j/ny) for j in range(ny+1) for i in range(nx+1)]
@@ -1236,7 +1394,7 @@ def eye_patch(name, box):
     # the pupil. Carry the same inset through the seven expression shapes.
     edge=np.minimum.reduce((xx-x0,x1-xx,yy-y0,y1-yy))
     offset=2.5-4.5*(1-smooth(0,5,edge))
-    verts=[point(x,y,d) for x,y,d in zip(xx,yy,eye_surface(xx,yy,box)+offset)]
+    verts=socket(xx,yy,box,offset).tolist()
     faces=[];coords=[]
     for j in range(ny):
         for i in range(nx):
@@ -1251,15 +1409,7 @@ def eye_patch(name, box):
 def mouth_mesh():
     x0,y0,x1,y1=325,306,386,325
     tile('Mouth',x1-x0,y1-y0,lambda u,v:sample(x0+(x1-x0)*u,y0+(y1-y0)*v)[:,:,:3])
-    def interior(u,v):
-        # Rose lining and a rounded tongue share the lip's Open deformation.
-        rim = smooth(.32,.44,np.abs(u-.5)) + 1-smooth(.02,.14,v)
-        lining = mix(np.array([205,86,106]),np.array([154,56,78]),np.minimum(rim,1))
-        tip = np.hypot((u-.5)/.30,(v-.90)/.39)
-        tongue = mix(np.array([255,168,172]),np.array([241,125,141]),
-                     (1-smooth(.01,.04,np.abs(u-.5)))*(1-smooth(.60,.86,v)))
-        return mix(lining,tongue,1-smooth(.92,1.05,tip))
-    tile('Oral cavity',32,24,interior)
+    tile('Oral cavity',60,40,YAWN['lining'])
     # Trace the illustrated lip seam. Its two edges share vertices with the
     # inner mouth, so a half-open expression cannot expose the white muzzle.
     xs=[325,329,333,338,342,346,350,353,355,358,361,365,370,375,380,383,386]
@@ -1291,6 +1441,7 @@ def mouth_mesh():
     ob=mesh_object('Mouth',verts,faces,coords,[{'Head':1}]*len(verts))
     ob.shape_key_add(name='Basis')
     key=ob.shape_key_add(name='Open')
+    key.value=0
     for v,p in zip(key.data,opened):v.co=p
 
 
@@ -1484,19 +1635,23 @@ def build():
                                       [t.vertices[:] for t in head.data.loop_triangles],all_triangles=True)
     head.shape_key_add(name='Basis')
     lower_jaw=head.shape_key_add(name='Open')
+    lower_jaw.value=0
     for v in lower_jaw.data:
         v.co=open_jaw(v.co)
     loft('Torso',CHEST,384,230,16)
     for s in ('R','L'):
-        loft('Ear.'+s,EARS[s],140,53,12)
+        loft('Ear.'+s,EARS[s],140,53,16)
         loft('Foreleg.'+s,FORE[s],192,216,12)
         loft('Haunch.'+s,HAUNCH[s],160,150,12)
         loft('HindPaw.'+s,FEET[s],170,59,10)
     body = sew_limbs()
-    make_tail()
+    tail = make_tail()
+    COAT["install"](body, tail)
+    profile_keys(body,tail)
     eye_patch('Eye.R',(237,190,327,254))
     eye_patch('Eye.L',(382,190,473,254))
     mouth_mesh()
+    YAWN['sculpt'](head, bpy.data.objects['Mouth'])
     for side in WHISKERS:
         make_whiskers(side)
     with TemporaryDirectory() as temp:
@@ -1504,6 +1659,10 @@ def build():
         texture=bpy.data.images.load(str(path));texture.name='InkPaw • coat atlas';texture.pack()
     tex.image=texture
     RIG=make_rig()
+    RIG['portraitStance']=COAT['STANCES']['inkpaw'].rig()
+    # Pass the packed rectangles to the profile painter, including the
+    # jaw disk and soles. No hard-coded UV locations in the client.
+    RIG['coatTiles']={name:list(rect) for name,rect in TILES.items()}
     for ob in OBJECTS:
         ob.parent=RIG
         mod=ob.modifiers.new('Full-body skin','ARMATURE');mod.object=RIG

@@ -3,7 +3,9 @@ window.beginReview = async function (scene) {
   let seed = 1709;
   Math.random = () => (seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296;
   cat.freeze(); cat.releaseInputs(); cat.reset();
-  cat.options({coat:'inkpaw',deskKit:{layout:'108'},style:'2d',wardrobe:'none',festival:false,
+  // A fresh native CatPanel defaults to rhythm mode. Use synthetic codes
+  // in exact mode for switch measurements, without saving a preference.
+  cat.options({coat:'inkpaw',inputMode:'exact',persist:false,deskKit:{layout:'108'},wardrobe:'none',festival:false,
     role:'both',sleepAfter:120,tune:{nightOn:false}});
   await K.cat.art.pending;
   const figure = K.cat.art.mesh;
@@ -46,6 +48,7 @@ window.beginReview = async function (scene) {
     return {worldDistance:bestPoint?best:null,pixels:bestPoint?px(bestPoint).distanceTo(px(target)):null,mesh:bestMesh,checked:visited};
   }
   const key=K.keyboard.resolve(scene),tipNames=['ToeContact.R','ToeContact.L'];
+  if((scene==='F1'||scene==='Numpad1') && key?.code!==scene)throw Error('Missing 108-key switch '+scene);
   const tips=tipNames.map(n=>figure.getObjectByName(n));
   if(tips.some(t=>!t)) throw Error('Missing exported contact markers: '+tipNames.join(', '));
   const samples=window.reviewLog={scene,width:innerWidth,height:innerHeight,skins:skins.map(s=>s.name),frames:[]};
@@ -77,7 +80,9 @@ window.beginReview = async function (scene) {
       row.down=key?key.down:cat.state.mouseDown;
       if((key&&key.down&&!firstContact)||(scene==='mouse'&&[44,71,108].includes(n))){
         // Use the assigned hand at key contact, even if the other hand is closer.
-        const index=key?(cat.inspect().paws.L.key===scene?0:1):0;
+        const paws=cat.inspect().paws;
+        const index=key?[paws.L,paws.R].findIndex(p=>p.key===scene&&p.down):0;
+        if(index===-1)throw Error('No paw pressed '+scene);
         row.strikingToe=tipNames[index];row.surface=actualSurface(target,index===0?'R':'L');
         firstContact=true;
       }

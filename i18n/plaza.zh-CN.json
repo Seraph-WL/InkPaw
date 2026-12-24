@@ -1,0 +1,97 @@
+[
+  {
+    "kind": "desk",
+    "image": "ink-matcha.png",
+    "code": "IP-KYOTO",
+    "title": "京都抹茶雨夜",
+    "description": "青苔绿与米白键帽，点一盏小灯。",
+    "desk": {
+      "colors": {
+        "top": "#ecf0d5",
+        "modifier": "#98b99c",
+        "accent": "#f3c767",
+        "case": "#244e42",
+        "mouse": "#b9cf91",
+        "cup": "#a4b870"
+      },
+      "kit": "sleeper",
+      "ornament": "signal"
+    }
+  },
+  {
+    "kind": "desk",
+    "image": "ink-cocoa.png",
+    "code": "IP-COCOA",
+    "title": "午后热可可",
+    "description": "牛奶巧克力色，留一颗莓果红。",
+    "desk": {
+      "colors": {
+        "top": "#fff0dd",
+        "modifier": "#d8a686",
+        "accent": "#db675c",
+        "case": "#633934",
+        "mouse": "#eac6b0",
+        "cup": "#b5735a"
+      },
+      "kit": "vinyl",
+      "ornament": "none"
+    }
+  },
+  {
+    "kind": "desk",
+    "image": "ink-lemon.png",
+    "code": "IP-LEMON",
+    "title": "海盐柠檬纸",
+    "description": "淡蓝海盐和一片鲜柠檬。",
+    "desk": {
+      "colors": {
+        "top": "#f5fcff",
+        "modifier": "#85d2d9",
+        "accent": "#ffda55",
+        "case": "#236887",
+        "mouse": "#b6ede3",
+        "cup": "#fff093"
+      },
+      "kit": "soda",
+      "ornament": "pinwheel"
+    }
+  },
+  {
+    "kind": "desk",
+    "image": "ink-film.png",
+    "code": "IP-FILM",
+    "title": "深夜胶片",
+    "description": "夜蓝底片上，亮一格珊瑚橙。",
+    "desk": {
+      "colors": {
+        "top": "#bfc9df",
+        "modifier": "#7a83ac",
+        "accent": "#ff8958",
+        "case": "#262538",
+        "mouse": "#9096bd",
+        "cup": "#eb7052"
+      },
+      "kit": "rover",
+      "ornament": "none"
+    }
+  },
+  {
+    "kind": "desk",
+    "image": "ink-brass.png",
+    "code": "IP-BRASS",
+    "title": "旧书店黄铜",
+    "description": "旧书页、墨绿书脊和黄铜书签。",
+    "desk": {
+      "colors": {
+        "top": "#f4e2b8",
+        "modifier": "#b5b086",
+        "accent": "#e2a84a",
+        "case": "#46463b",
+        "mouse": "#c59962",
+        "cup": "#8d9d72"
+      },
+      "kit": "radio",
+      "ornament": "none"
+    }
+  }
+]

@@ -3,16 +3,77 @@
 <head>
 <title>墨爪桌宠</title>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' inkpaw-model://bundle/inkpaw-full.glb ipc: http://ipc.localhost">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' inkpaw-model://bundle/ ipc: http://ipc.localhost">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
   canvas { display: block; width: 100%; height: 100%; }
+  #music-plate{position:fixed;pointer-events:none;z-index:2;transform:translateX(-50%);box-sizing:border-box;
+    color:#1B1E28;background:#FAF6EE;border:1.5px solid #1B1E28;border-radius:.6em;box-shadow:0 2px 0 #1B1E28;
+    font:600 clamp(9px,3.15vw,16px)/1.35 system-ui,sans-serif;padding:.22em .68em;opacity:0;transition:opacity 220ms}
+  #music-plate:not([hidden]){display:flex;align-items:center;gap:.55em}
+  #music-plate.visible{opacity:1}
+  #music-plate b{display:flex;align-items:center;gap:.13em}
+  #music-plate i{width:.22em;height:.81em;background:#f4c052;border-radius:2px;animation:meter .62s ease-in-out infinite alternate}
+  #music-plate i:nth-child(2){height:1em;animation-delay:-.42s}
+  #music-plate i:last-child{animation-delay:-.24s}
+  #music-line,#music-prev{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #music-prev{position:absolute;inset:.22em .68em auto 2.15em;opacity:0}
+  @keyframes meter{to{transform:scaleY(.4)}}
+  @media(prefers-color-scheme:dark){
+    #music-plate{background:#171921;color:#F4F1EA;border-color:#F4C05266;box-shadow:0 2px 0 #101117}
+  }
+  @media(prefers-reduced-motion:reduce){#music-plate i{animation:none}}
+  #welcome{position:fixed;inset:clamp(3px,2.2vw,12px) clamp(4px,2vw,13px) auto;
+    display:flex;align-items:flex-start;justify-content:center;gap:.36em;pointer-events:none;z-index:5;
+    --ink:#211f27;--paper:#fff9ec;--line:#302933;--shadow:#211f27;
+    font:650 clamp(10px,3.8vw,16px)/1.35 system-ui,sans-serif;color:var(--ink)}
+  #welcome [hidden],#welcome[hidden],#welcome #welcome-permission[hidden]{display:none}
+  #welcome button,#welcome input{pointer-events:auto;font:inherit;color:inherit;cursor:pointer}
+  #welcome button{border:0;background:transparent;padding:0}
+  #welcome button:focus-visible,#welcome input:focus-visible{outline:2px solid #d18c19;outline-offset:2px}
+  #welcome-paper,#welcome #welcome-skip{background:var(--paper);border:1.5px solid var(--line);box-shadow:0 2px var(--shadow);border-radius:10px}
+  #welcome-paper{display:flex;align-items:center;gap:.52em;padding:.37em .69em;position:relative;max-width:82%;box-sizing:border-box;min-height:2.35em}
+  #welcome-paper::after{content:"";position:absolute;left:61%;bottom:-.38em;width:.55em;height:.55em;transform:rotate(45deg);
+    background:var(--paper);border:solid var(--line);border-width:0 1.5px 1.5px 0}
+  #welcome #welcome-skip{padding:.45em .6em;font-size:.9em;min-height:2.45em;white-space:nowrap}
+  #welcome-paper{margin-inline:auto}
+  #welcome #welcome-paper[hidden]~#welcome-skip{margin-left:auto}
+  #welcome-count{padding:.12em .35em;background:#f7c94a;color:#28212b;border-radius:5px;font:800 .94em/1.35 ui-monospace,monospace}
+  #welcome #welcome-permission{display:block;margin-top:.24em;font-size:.88em;text-decoration:underline;text-underline-offset:.15em}
+  #welcome-form{display:flex;gap:.5em;min-width:0}
+  #welcome #welcome-name{cursor:text;background:var(--paper);padding:.29em .22em;width:8.5em;min-width:0;max-width:38vw;border:none;border-radius:1px;border-bottom:1.5px solid var(--line)}
+  #welcome #welcome-save{flex:none;border-radius:6px;background:#f7c94a;color:#241d25;padding:.27em .55em}
+  #welcome[data-stage=name] #welcome-paper{padding:.29em .37em}
+  @media(prefers-color-scheme:dark){
+    #welcome{--ink:#fff4dc;--paper:#22242f;--line:#e6c885;--shadow:#101116}
+  }
+  @media(max-width:222px){
+    #welcome{gap:3px}
+    #welcome-paper{gap:3px;padding:3px 4px}
+    #welcome #welcome-name{max-width:27vw}
+    #welcome[data-stage=name] #welcome-form{flex-wrap:wrap;gap:.15em}
+  }
 </style>
 </head>
 <body>
+<section id="welcome" hidden>
+  <div id="welcome-paper">
+    <div><span id="welcome-hint" role="status"></span><button type="button" id="welcome-permission" hidden></button></div>
+    <output id="welcome-count"></output>
+    <form id="welcome-form" autocomplete="off" hidden>
+      <input id="welcome-name" type="text" maxlength="32" autocomplete="off" spellcheck="false" autocorrect="off" dir="auto">
+      <button type="submit" id="welcome-save"></button>
+    </form>
+  </div>
+  <button type="button" id="welcome-skip"></button>
+</section>
+<div id="music-plate" translate="no" hidden><b aria-hidden="true"><i></i><i></i><i></i></b><span id="music-prev" aria-hidden="true"></span><span id="music-line" dir="auto"></span></div>
 <script src="three.min.js"></script>
 <script src="tuning.js"></script>
-<script src="keyboard-layouts.js"></script><script src="desk-concepts.js"></script><script src="desk-objects.js"></script><script src="desk-studio.js"></script>
+<script src="keyboard-layouts.js"></script><script src="editions.js"></script>
+<script src="wear-slots.js"></script>
+<script src="edition-art.js"></script>
+<script src="desk-concepts.js"></script><script src="desk-objects.js"></script><script src="desk-studio.js"></script>
 <script src="core.js"></script>
 <script src="stroke-mesh.js"></script>
 <script src="scene-stickers.js"></script>
@@ -20,25 +81,24 @@
 <script src="mouse-cue.js"></script>
 <script src="keyboard.js"></script>
 <script src="cat-coat-art.js"></script>
-<script src="fur.js"></script>
 <script src="locales/catalog.js"></script>
 <script src="cat-profiles.js"></script>
 <script src="pet-models.js"></script>
-<script src="pet-art/anchors.js"></script>
 <script src="feline-turn.js"></script>
-<script src="feline-rest.js"></script>
-<script src="rest-props.js"></script>
-<script src="rest-side.js"></script>
-<script src="rest-drawing.js"></script>
+<script src="feline-tail.js"></script>
 <script src="GLTFLoader.js"></script>
 <script src="figure-outline.js"></script>
 <script src="inkpaw-cloth.js"></script>
+<script src="inkpaw-outfits.js"></script>
+<script src="inkpaw-profile.js"></script>
+<script src="spaniel-motion.js"></script>
+<script src="blue-outfits.js"></script>
+<script src="blue-motion.js"></script>
 <script src="inkpaw-full.js"></script>
-<script src="pet-art-rig.js"></script>
-<script src="sculpted-head.js"></script>
 <script src="cat.js"></script>
 <script src="shop-items.js"></script>
 <script src="key-counts.js"></script>
+<script src="pet-rewards.js"></script>
 <script src="life.js"></script>
 <script src="sound.js"></script>
 <script src="yowl.js"></script>
@@ -55,9 +115,13 @@
 <script src="gesture-face.js"></script>
 <script src="body-performance.js"></script>
 <script src="rest-transition.js"></script>
+<script src="companion-voice.js"></script>
 <script src="companion-rhythm.js"></script>
 <script src="key-performance.js"></script>
+<script src="tool-sessions.js"></script>
 <script src="companion-links.js"></script>
+<script src="desk-peek.js"></script>
+<script src="welcome.js"></script>
 <script src="behavior.js"></script>
 </body>
 </html>

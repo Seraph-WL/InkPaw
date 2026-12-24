@@ -5,7 +5,7 @@
   const buttons=[...document.querySelectorAll('nav [data-tab]')], pages=[...document.querySelectorAll('[data-section]')];
   const headings={
     猫咪:['我的伙伴','挑选或微调桌边陪你打字的小伙伴'],
-    衣柜:['墨爪杂货铺','用敲键攒下的小鱼干，换点小零食与桌边小物'],
+    衣柜:['墨爪杂货铺','收集活字，给伙伴换点零食与桌边小物'],
     桌面:['桌面工坊','自由搭配键鼠套装、茶杯、窗口穿透与本地音效'],
     习性:['脾气与专注','定个合拍的性格，开启番茄钟让它监督你休息'],
     相册:['留影与手账','留下可爱瞬间、查看今日手账，或把伙伴打包带去新电脑'],
@@ -39,10 +39,10 @@
   let keepSession=false;
   function protectEditor(event){
     const control=event.target.closest?.('button,input,select,textarea,summary,a,[role="button"]');
-    if(!control || control.matches('nav [data-tab],[data-segment],[data-pf],.backdrop-dots button,#preview-toggle,#quick-scale'))return;
-    if(control.matches('#desk-concept-studio select,#desk-concept-studio button.desk-design,[data-field="style"] select'))return;
+    if(!control || control.matches('nav [data-tab],[data-segment],[data-pf],#desk-editions,.backdrop-dots button,#preview-toggle,#quick-scale'))return;
+    if(control.matches('#desk-concept-studio select,#desk-concept-studio button.desk-design'))return;
     if(control.closest('[data-field]') &&
-       control.matches('button[data-coat],button.theme-choice,input[type="checkbox"],input[type="range"]'))return;
+       control.matches('button[data-coat],button.theme-choice,select,input[type="checkbox"],input[type="range"]'))return;
     keepSession=true;
   }
   for(const event of ['click','input','change']) document.addEventListener(event,protectEditor,true);
@@ -67,25 +67,33 @@
     for(const page of pages){
       page.hidden=true;
       const segmentNames=new Map();
-      for(const row of page.querySelectorAll('[data-segment],.care-row,.row,h2,.pet-grid button,.theme-choice,.bar button,[data-care],.tune-group summary,.partner-field,.desk-design,#keyboard-access')){
+      for(const row of page.querySelectorAll('[data-segment],.care-row,.row,h2,.pet-grid button,.theme-choice,.bar button,[data-care],#desk-mix summary,.partner-field,.desk-design,#keyboard-access,.tool-name')){
+        if(row.closest('#agent-clients'))continue;
         const hiddenAncestor=row.parentElement.closest('[hidden]:not([data-panel])');
-        if(row.hidden || (hiddenAncestor && hiddenAncestor!==page) || row.querySelector('.row,.care-row'))continue;
+        const gatedPrivacy=row.dataset.field==='privacy' && row.hidden;
+        if((row.hidden && !gatedPrivacy) || (hiddenAncestor && hiddenAncestor!==page) || row.querySelector('.row,.care-row'))continue;
         const name=(row.querySelector('label,.shop-name,strong')?.textContent||(row.matches('button')?row.textContent:row.firstChild?.textContent)||'').trim();
         if(!name || !name.toLowerCase().includes(q))continue;
         const segment=row.dataset.segment || row.closest('[data-panel]')?.dataset.panel;
         if(row.dataset.segment)segmentNames.set(segment,name);
         else if(row.matches('h2') && segmentNames.get(segment)===name)continue;
         const b=document.createElement('button'),place=document.createElement('small');b.type='button';b.append(name);
-        place.textContent=page.dataset.section;b.append(place);b.onclick=()=>{
+        place.textContent=headings[page.dataset.section][0];b.append(place);b.onclick=()=>{
           showTab(page.dataset.section);
           if(segment)selectSegment(page,segment);
           if(row.matches('.pet-filtered'))byId('pet-filters').querySelector('[data-pf=all]').click();
           window.revealShopResult?.(row);
           for(let group=row.closest('details');group;group=group.parentElement.closest('details'))group.open=true;
+          const anchor=gatedPrivacy ? byId('companion-privacy') : row;
           if(row.dataset.segment)main.scrollTop=0;
-          else row.scrollIntoView({block:'center'});
-          const target=row.matches('button')?row:row.querySelector('input,select,button,textarea');target?.focus({preventScroll:true});
-        };results.append(b);
+          else anchor.scrollIntoView({block:'center'});
+          const target=gatedPrivacy ? anchor.querySelector('[data-input-mode=exact]') :
+            row.matches('button,summary') ? row : row.querySelector('input,select,button,textarea');
+          if(!target || target.disabled){anchor.tabIndex=-1;anchor.focus({preventScroll:true});}
+          else target.focus({preventScroll:true});
+        };
+        if(row.id==='sleep-heading')results.prepend(b);
+        else results.append(b);
       }
     }
     if(!results.childElementCount)results.textContent='没有找到匹配的设置';
@@ -102,7 +110,6 @@
   studio.innerHTML='<h2>自定义猫咪</h2><label class="care-row">名字<input id="cat-name"></label><label class="care-row">基础花纹<select id="base-coat"><option value="lihua">狸花</option><option value="tuxedo">奶牛</option><option value="points">重点色</option><option value="calico">三花</option><option value="plain">纯色</option></select></label><div id="body-sliders"></div><div class="photo-tools"><label>从照片取色 <input id="cat-photo-file" type="file" accept="image/*"></label><select id="photo-swatch" aria-label="取色部位"></select></div><canvas id="photo-sample" hidden></canvas><p class="hint">选择部位后，点照片上的颜色。照片只在本机打开。</p><button id="save-cat">保存到我的猫咪</button>';
   byId('cat-editor').prepend(studio);
   const shelf=document.createElement('div');shelf.innerHTML='<h2>我的猫咪</h2><div class="bar"><select id="cat-shelf" aria-label="已保存的猫咪"></select><button id="use-stored">换上</button></div>';byId('cat-collection').append(shelf);
-  const status=document.createElement('p');status.id='cat-file-status';status.setAttribute('role','status');byId('import-cat').parentElement.after(status);
   function model(){
     const custom=care.custom||{};
     const def=CatProfiles.clean(custom.definition||{colors:{...baseCustom,eyeL:baseCustom.eye,eyeR:baseCustom.eye},marks:{stripes:true,muzzle:true},shape:{}});
@@ -116,7 +123,6 @@
     const same=list.findIndex(item=>item.name===def.name);if(same>=0)list[same]=def;else if(list.length<24)list.push(def);else return false;
     applyPrefs({catShelf:list});return true;
   }
-  window.rememberImportedCat=saveCat;
   byId('save-cat').onclick=()=>{const ok=saveCat(model());byId('save-cat').textContent=ok?'已保存':'收藏已满';};
   byId('use-stored').onclick=()=>{const def=care.catShelf?.[+byId('cat-shelf').value];if(def)choose(def);};
   byId('cat-name').oninput=e=>{
@@ -148,16 +154,21 @@
     const hex='#'+Array.from(rgb.slice(0,3),n=>n.toString(16).padStart(2,'0')).join('');
     const def=model();if(key==='eye')def.colors.eyeL=def.colors.eyeR=hex;else def.colors[key]=hex;choose(def);
   };
-  byId('export-cat').onclick=()=>send({exportCatName:care.coat==='custom'?model().name:CatProfiles.translatedName(care.coat,window.InkLocale?.language)});
-  byId('import-cat').onclick=()=>byId('profileFile').click();
+  byId('preview-voice').onclick=()=>send({test:'voice'});
+  byId('music-access').onclick=()=>send({systemAction:'musicAccess'});
   byId('keyboard-access').onclick=()=>send({systemAction:'privacy'});
+  byId('keyboard-restart').onclick=()=>send({systemAction:'restartInput'});
   byId('login-switch').onchange=e=>send({loginSwitch:e.target.checked});
   byId('login-settings').onclick=()=>send({systemAction:'loginItems'});
   byId('obs-switch').onchange=e=>send({obsSwitch:e.target.checked});
   byId('copy-obs').onclick=()=>{const field=byId('obs-url');field.focus();field.select();document.execCommand('copy');};
   window.validShortcut=s=>s && /^(?:Key[A-Z]|Digit\d|F(?:[1-9]|1[0-9])|Space|Home|End|Arrow(?:Up|Down|Left|Right))$/.test(s.code)&&['ctrl','alt','meta','shift'].every(k=>typeof s[k]==='boolean')&&(s.ctrl||s.alt||s.meta);
   const defaultHotkey={code:'F12',ctrl:true,alt:true,meta:false,shift:false};let recording=false;
-  function hotkeyLabel(){const s=care.hideShortcut||defaultHotkey;return ['ctrl','alt','shift','meta'].filter(k=>s[k]).map(k=>({ctrl:'Ctrl',alt:'Alt / ⌥',meta:'Win / ⌘',shift:'Shift'})[k]).concat(s.code.replace(/^Key|^Digit/, '')).join(' + ');}
+  function hotkeyLabel(){
+    const s=care.hideShortcut||defaultHotkey;
+    const keys=care.isMac?{ctrl:'⌃',alt:'⌥',shift:'⇧',meta:'⌘'}:{ctrl:'Ctrl',alt:'Alt',shift:'Shift',meta:'Win'};
+    return Object.keys(keys).filter(k=>s[k]).map(k=>keys[k]).concat(s.code.replace(/^Key|^Digit/, '')).join(care.isMac?' ':' + ');
+  }
   byId('record-shortcut').onclick=()=>{recording=true;byId('shortcut-note').textContent='按下新的组合键，Esc 取消。';};
   byId('record-shortcut').onblur=()=>{recording=false;byId('shortcut-note').textContent=hotkeyLabel();};
   byId('reset-shortcut').onclick=()=>applyPrefs({hideShortcut:defaultHotkey});
@@ -174,7 +185,7 @@
   function updateAvatar(def){
     const avatar=byId('active-cat');
     if(!def){clearTimeout(previewTimer);previewID++;previewKey='';avatar.src='portraits/'+(COAT_NAMES[care.coat]?care.coat:'inkpaw')+'.png';return;}
-    const key=JSON.stringify([def,care.hair,care.eye,care.style,care.wardrobe,care.collar,care.pattern]);
+    const key=JSON.stringify([def,care.eye,care.wardrobe,care.collar,care.festival]);
     if(key===previewKey)return;
     if(!previewKey)avatar.src='portraits/'+(def.inkpawPattern==='inkpaw'?'inkpaw':def.marks.calico?'calico':def.marks.tuxedo?'tuxedo':def.marks.points?'siamese':def.marks.stripes?'lihua':'grey')+'.png';
     previewKey=key;clearTimeout(previewTimer);
@@ -190,6 +201,12 @@
   for(const button of document.querySelectorAll('[data-care]')){
     button.onclick=()=>send({careAction:button.dataset.care});
   }
+  let petName='';
+  window.showPetName=name=>{
+    if((name||'')===petName)return;
+    petName=name||'';
+    window.refreshCareWindow();
+  };
   window.refreshCareWindow=()=>{
     document.querySelector('[data-care="lineup"]').hidden=!(care.catCount>1);
     window.inkPreview?.sync(care);
@@ -198,13 +215,12 @@
     byId('access-state').textContent=care.keyboardAccess===false?'键盘待授权':care.keyboardAccess===true?'键盘已连接':'键盘互动';
     byId('access-link').dataset.status=care.keyboardAccess===false?'waiting':'ok';
     document.documentElement.classList.toggle('is-mac',!!care.isMac);
-    byId('stage-tag').textContent=CatProfiles.usesInkPaw(care)?'3D 骨骼':'绘本插画';
-    byId('active-name').translate=care.coat!=='custom';
+    byId('active-name').translate=!petName && care.coat!=='custom';
     byId('search-key').textContent=care.isMac?'⌘ F':'Ctrl F';
     const timer=document.querySelector('[data-care="pomodoro"]');
     timer.textContent=care.pomodoro?'结束番茄钟':'开始番茄钟';timer.setAttribute('aria-pressed',!!care.pomodoro);
     const custom=care.coat==='custom',def=custom?model():null;
-    updateAvatar(def);byId('active-name').textContent=custom?def.name:(COAT_NAMES[care.coat]||'墨爪');studio.hidden=!custom;
+    updateAvatar(def);byId('active-name').textContent=custom?def.name:petName||COAT_NAMES[care.coat]||'墨爪';studio.hidden=!custom;
     if(custom){
       if(document.activeElement!==byId('cat-name'))byId('cat-name').value=def.name;
       byId('base-coat').value=def.marks.tuxedo?'tuxedo':def.marks.points?'points':def.marks.calico?'calico':def.marks.stripes?'lihua':'plain';
@@ -213,12 +229,17 @@
     const list=care.catShelf||[],select=byId('cat-shelf'),prior=select.value;select.replaceChildren();list.forEach((d,i)=>select.add(new Option(d.name,i)));if(prior&&+prior<list.length)select.value=prior;shelf.hidden=!list.length;
     const login=care.login||{};
     byId('login-switch').checked=!!login.on;
-    byId('login-switch').disabled=!care.login;byId('login-status').textContent=login.status||'';
+    byId('login-switch').disabled=!care.login || !!login.disabled;byId('login-status').textContent=login.status||'';
     byId('login-settings').hidden=!login.approval;
     const obs=care.obs||{};byId('obs-switch').checked=!!obs.url;byId('obs-status').textContent=obs.error|| (obs.url?'已启动 · '+Math.round(360*care.scale)+' × '+Math.round(368*care.scale):'已关闭');
     byId('obs-url').value=obs.url||'';byId('obs-url').hidden=byId('copy-obs').hidden=!obs.url;
-    byId('keyboard-permission').textContent=care.keyboardAccess===false?'等待系统允许键盘互动':care.keyboardAccess===true?'键盘互动已连接':'等待桌宠连接';
-    byId('access-controls').hidden=!(care.isMac&&care.keyboardAccess===false);
+    const paused=care.inputMode==='paused', restart=care.isMac && care.keyboardNeedsRestart && care.keyboardAccess===false;
+    byId('keyboard-permission').textContent=paused?'已暂停':
+      restart?/*i18n*/ '键盘互动尚未连接，请重新启动墨爪使更改生效。':
+      care.keyboardAccess===false?'等待系统允许键盘互动':care.keyboardAccess===true?'键盘互动已连接':'等待桌宠连接';
+    if(restart && !paused)byId('access-state').textContent=/*i18n*/ '需要重新启动';
+    byId('access-controls').hidden=!care.isMac || paused;
+    byId('keyboard-restart').hidden=!restart || paused;
     if(!recording)byId('shortcut-note').textContent=hotkeyLabel();
   };
   let initial;try{initial=localStorage.getItem('care-tab');}catch{}

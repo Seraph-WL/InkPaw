@@ -7,7 +7,8 @@ final class DesktopInput {
     private unowned let host: AppDelegate
     private var observers: [Any] = []
     private var tap: CFMachPort?
-    private var retryAt: TimeInterval?
+    private var checkAccessAt: TimeInterval?
+    private(set) var needsRestart = false
     private var pressedKeys: [Int: TimeInterval] = [:]
     private var mouseButtons: Set<Int> = []
     private var padState = [Int]()
@@ -19,10 +20,21 @@ final class DesktopInput {
     func stop() {
         observers.forEach(NSEvent.removeMonitor)
         observers.removeAll()
+        detachKeyboard()
+        checkAccessAt = nil
+        needsRestart = false
+        clearState()
+    }
+
+    private func detachKeyboard() {
         if let tap { CFMachPortInvalidate(tap) }
         tap = nil
-        retryAt = nil
-        clearState()
+        pressedKeys.removeAll()
+    }
+
+    func setNaming(_ active: Bool) {
+        if active { detachKeyboard() }
+        else if checkAccessAt != nil { beginKeyboard() }
     }
 
     func clearState() {
@@ -44,6 +56,7 @@ final class DesktopInput {
 
     private func mouse(_ event: NSEvent) {
         guard !host.links.blocked else { return }
+        if let window = event.window, window === host.permissionGuide.panel { return }
         let button: Int
         let down: Bool
         switch event.type {
@@ -77,6 +90,7 @@ final class DesktopInput {
     }
 
     func key(_ scan: Int, pressed: Bool, milliseconds: Int64? = nil) {
+        guard !host.naming else { return }
         host.links.checkSecure()
         guard !host.links.blocked else { return }
         let code = KeyMap.code(scan)
@@ -118,22 +132,38 @@ final class DesktopInput {
         for (scan, start) in pressedKeys where now - start > 0.4 {
             if !CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(scan)) { key(scan, pressed: false) }
         }
-        if let retryAt, now >= retryAt {
+        if let checkAccessAt, now >= checkAccessAt {
+            let wasAllowed = host.keyboardAllowed
             beginKeyboard()
-            if host.keyboardAllowed { host.reportStatus() }
+            if !wasAllowed && host.keyboardAllowed { host.reportStatus() }
         }
     }
 
     func beginKeyboard() {
         guard !host.links.paused else { return }
-        let wasAllowed = host.keyboardAllowed
-        host.keyboardAllowed = CGPreflightListenEventAccess() && attachKeyboard()
-        retryAt = host.keyboardAllowed ? nil : ProcessInfo.processInfo.systemUptime + 2
-        if wasAllowed != host.keyboardAllowed { host.updateStatusTitle() }
+        let allowed = CGPreflightListenEventAccess()
+        if !allowed { detachKeyboard() }
+        recordKeyboardAccess(authorized: allowed, attached: allowed && (host.naming || attachKeyboard()))
+        checkAccessAt = ProcessInfo.processInfo.systemUptime + 2
+    }
+
+    func recordKeyboardAccess(authorized: Bool, attached: Bool) {
+        guard !host.links.paused else { return }
+        let wasAllowed = host.keyboardAllowed, previousRestart = needsRestart
+        needsRestart = authorized && !attached && !host.naming
+        host.keyboardAllowed = authorized && attached
+        if wasAllowed && !host.keyboardAllowed { host.js("cat.releaseInputs()") }
+        if previousRestart != needsRestart || wasAllowed != host.keyboardAllowed {
+            host.permissionGuide.refresh()
+            host.updateStatusTitle()
+        }
     }
 
     private func attachKeyboard() -> Bool {
-        if let tap, CFMachPortIsValid(tap) { return true }
+        if let tap, CFMachPortIsValid(tap) {
+            if !CGEvent.tapIsEnabled(tap:tap) { CGEvent.tapEnable(tap:tap,enable:true) }
+            return CGEvent.tapIsEnabled(tap:tap)
+        }
         let kinds: [CGEventType] = [.keyUp, .keyDown, .flagsChanged]
         let mask = kinds.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
         let context = Unmanaged.passUnretained(self).toOpaque()
@@ -150,7 +180,7 @@ final class DesktopInput {
         tap = port
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
-        return true
+        return CGEvent.tapIsEnabled(tap:port)
     }
 
     private func dispatch(_ kind: CGEventType, _ event: CGEvent) {

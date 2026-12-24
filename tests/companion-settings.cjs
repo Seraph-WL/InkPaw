@@ -27,23 +27,56 @@ const fs=require('node:fs');
       musicEnabled:true,agentEnabled,agentPath:'/Applications/InkPaw.app/Contents/Resources/inkpaw-mcp/cli.js',
       agentInfo:agentEnabled?{port:35921,token:'a'.repeat(32)}:null
     }),{language,agentEnabled});
+    await p.evaluate(()=>initCare({isMac:false,tune:{},musicDisplay:'unknown'}));
+    assert.equal(await p.textContent('#shortcut-note'),'Ctrl + Alt + F12');
+    assert(await p.locator('[name=musicDisplay][value=title]').isChecked());
+    assert.equal(await p.evaluate(()=>decodeProfile({type:'inkpaw-profile',version:1,settings:{coat:'inkpaw',musicDisplay:'lyrics',musicEnabled:true}}).musicDisplay),undefined);
     await init('zh');
+    assert.equal(await p.textContent('#shortcut-note'),'⌃ ⌥ F12');
     await p.click('[data-tab="系统"]');
     const panel=p.locator('#settings-main');
     await p.locator('#companion-privacy').evaluate(el=>el.scrollIntoView({block:'center'}));
     await shot('privacy');
+    const privacy=p.locator('#companion-privacy [data-field=privacy] input');
     for(const m of ['exact','paused','rhythm']){
       await p.click('[data-input-mode="'+m+'"]');
+      assert.equal(await privacy.isEnabled(),m==='exact');
+      assert.equal(await privacy.isVisible(),m==='exact');
       assert.equal(await p.evaluate(()=>messages.filter(m=>m.prefs).at(-1).prefs.inputMode),m);
     }
+    await p.locator('#search').fill('隐藏按键提示');
+    await p.locator('#search-results button').click();
+    assert(await p.locator('[data-input-mode=exact]:focus').count());
+    assert.equal(await p.evaluate(()=>care.inputMode),'rhythm');
+    await p.keyboard.press('Enter');
+    await p.locator('#search').fill('隐藏按键提示');
+    await p.locator('#search-results button').click();
+    assert(await privacy.evaluate(el=>document.activeElement===el));
+    await privacy.check();
+    assert(await p.evaluate(()=>messages.filter(m=>m.prefs).at(-1).prefs.privacy));
     await p.click('[data-tab="习性"]');
     await p.fill('#focusGoal','完成登录页面');
     await p.press('#focusGoal','Enter');
     assert.equal(await p.evaluate(()=>messages.filter(m=>m.prefs).at(-1).prefs.focusGoal),'完成登录页面');
     await p.locator('#companion-music').evaluate(el=>el.scrollIntoView({block:'center'}));
     await shot('focus-music');
+    const modes=p.locator('[name=musicDisplay]');
+    assert.equal(await modes.count(),3);
+    assert(await p.locator('#netease-access').isHidden());
+    await p.evaluate(()=>initCare({isMac:true,musicEnabled:true,netEaseAccessNeeded:true,tune:{}}));
+    await p.locator('#music-access').click();
+    assert.equal(await p.evaluate(()=>messages.at(-1).systemAction),'musicAccess');
+    assert(await modes.nth(1).isChecked());
+    for(const mode of ['notes','title','lyrics']){
+      await p.locator('[value="'+mode+'"][name=musicDisplay]').check();
+      assert.equal(await p.evaluate(()=>messages.filter(m=>m.prefs).at(-1).prefs.musicDisplay),mode);
+      assert.equal(await p.locator('#lyrics-note').isVisible(),mode==='lyrics');
+    }
     await p.locator('#musicEnabled').click();
-    assert(await p.locator('#musicTitles').isDisabled());
+    assert(await p.locator('#netease-access').isHidden());
+    for(const el of [p.locator('#musicPhones'),p.locator('#demo-music'),...await modes.all()])assert(await el.isDisabled());
+    await p.locator('#musicEnabled').click();
+    assert(await modes.last().isChecked() && await p.locator('#demo-music').isEnabled());
     await p.click('[data-tab="系统"]');
     await p.click('[data-segment="ai"]');
     assert(!await p.locator('#agent-connection').isVisible());
@@ -57,6 +90,9 @@ const fs=require('node:fs');
       if(lang!=='zh')assert.notEqual(label,'编程伴侣');
       if(lang==='ko'||lang==='zh')await shot('agent-'+lang);
     }
+    assert((await p.evaluate(()=>messages.filter(m=>m.toolAction==='inspect'))).length>=1);
+    assert(!await p.locator('#agent-clients').isVisible());
+    await p.locator('#tool-manual summary').click();
     const buttons=p.locator('#agent-clients button');
     assert.equal(await buttons.count(),6);
     for(let i=0;i<6;i++){

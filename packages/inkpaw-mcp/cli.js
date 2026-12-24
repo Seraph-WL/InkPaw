@@ -9,7 +9,7 @@ const capabilities = {tools: {}};
 const legacy = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const modern = '2026-07-28';
 const supportedVersions = [modern, ...legacy];
-const states = ['thinking', 'coding', 'waiting', 'done', 'error', 'idle'];
+const states = ['thinking', 'coding', 'working', 'waiting', 'done', 'error', 'idle'];
 const desks = ['cream', 'sage', 'dark', 'pink', 'mint'];
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const schema = (key, properties) => ({type: 'object', required: [key], properties, additionalProperties: false});

@@ -23,6 +23,10 @@ nodes = asset['nodes']
 bound = [n for n in nodes if 'mesh' in n]
 assert bound and all('skin' in n for n in bound)
 names = {n.get('name') for n in nodes}
+tiles = next(n['extras']['coatTiles'] for n in nodes if n.get('name') == 'InkPawRig')
+assert {'Head', 'Chin', 'Torso', 'Tail', 'Paw pads.R', 'Paw pads.L'} <= tiles.keys()
+for x, y, w, h in tiles.values():
+    assert x >= 3 and y >= 3 and x+w+3 <= 1024 and y+h+3 <= 1024
 for side in ['L','R']:
     for name in ['ForeUpper','ForeLower','ForePaw','ToeContact']:
         assert name + '.' + side in names
@@ -39,10 +43,24 @@ for node in bound:
         assert {'POSITION','JOINTS_0','WEIGHTS_0'} <= p['attributes'].keys()
         count += asset['accessors'][p['indices']]['count']//3
     name = node['name']
+    assert not any(mesh.get('weights', [])), ('non-neutral corrective shapes', name)
+    if name in ('Torso','Haunch.L','Haunch.R','Foreleg.L','Foreleg.R','Tail'):
+        poses = {'Loaf', 'SideRest', 'BoardRest', 'Reach', 'Crouch'}
+        if name != 'Tail':
+            poses.update({'Sit','Girth'})
+        else:
+            poses.update({'Coil', 'Tap', 'ShortTap', 'Plume'})
+        if name.startswith('Foreleg.'):
+            poses.update({'Splay', 'ToeCurl'})
+        assert poses == set(mesh['extras']['targetNames']), name
     if name.startswith(('Iris.','Eye.')):
-        assert {'Blink','LookLeft','LookRight','LookUp','LookDown','Dilate','Constrict'} == set(mesh['extras']['targetNames'])
+        assert {'Blink','LookLeft','LookRight','LookUp','LookDown','Dilate','Constrict','EyeSize'} == set(mesh['extras']['targetNames'])
+    elif name == 'Head':
+        assert mesh['extras']['targetNames'] == ['Open','Yawn']
+    elif name.startswith('Whiskers.'):
+        assert mesh['extras']['targetNames'] == ['Focus']
     elif name == 'Mouth':
-        assert mesh['extras']['targetNames'] == ['Open']
+        assert mesh['extras']['targetNames'] == ['Open','Yawn','LipArc']
     main += count
 total = 2*main + 4
 assert main <= 6000 and total <= 15000, (main,total)

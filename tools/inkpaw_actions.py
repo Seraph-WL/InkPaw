@@ -13,32 +13,36 @@ from mathutils import Euler, Quaternion
 # Each beat gives a frame and a fraction of an individual bone's gesture.
 # The stagger between ears/head and successive tail segments leads the motion.
 LISTEN = (
-    ("Ear.L", (3, -18, 17), [(1, 0), (5, 1), (25, .8), (38, 0)]),
-    ("Ear.R", (-4, 13, -8), [(1, 0), (8, 1), (26, .6), (38, 0)]),
-    ("Neck", (0, 0, 12), [(1, 0), (13, 1), (28, .88), (38, 0)]),
-    ("Head", (-4, 8, 18), [(1, 0), (16, 1), (28, .95), (38, 0)]),
+    # Near pinna finds the sound, the far one checks again on the way back.
+    ("Ear.L", (3, -18, 17), [(1, 0), (5, 1), (10, .74), (24, .86), (38, 0)]),
+    ("Ear.R", (-4, 13, -8), [(1, 0), (4, -.09), (9, 1), (24, .48), (28, .72), (39, 0)]),
+    ("Neck", (0, 0, 12), [(1, 0), (4, .02), (14, 1), (25, .91), (38, 0)]),
+    ("Head", (-4, 8, 18), [(1, 0), (6, .025), (16, 1), (21, .91), (27, .96), (40, 0)]),
 )
 
 LIFT = (
-    # The blade slides first. Flex the wrist on lift and unfold before
-    # the paw bears weight again, leaving the opposite paw planted.
-    ("Scapula.L", (-7, 0, -3), [(1, 0), (9, 1), (25, .8), (40, 0)]),
-    ("ForeUpper.L", (-30, -8, 0), [(1, 0), (14, 1), (27, 1), (42, 0)]),
-    ("ForeLower.L", (-58, -12, 0), [(1, 0), (17, 1), (27, 1), (41, 0)]),
-    ("ForePaw.L", (68, 0, 0), [(1, 0), (11, .86), (19, 1), (27, .95), (38, 0)]),
-    ("Head", (11, -10, 13), [(1, 0), (19, 1), (28, 1), (42, 0)]),
+    # Load the opposite foreleg. The blade leads on the way up, the pad
+    # uncurls before landing and the shoulder takes up the last of the load.
+    ("Scapula.L", (-7, 0, -3), [(1, 0), (5, -.08), (12, 1), (26, .88), (38, .16), (44, 0)]),
+    ("ForeUpper.L", (-30, -8, 0), [(1, 0), (5, 0), (16, 1), (26, .96), (42, 0)]),
+    ("ForeLower.L", (-58, -12, 0), [(1, 0), (6, 0), (18, 1), (27, .93), (41, 0)]),
+    ("ForePaw.L", (68, 0, 0), [(1, 0), (5, 0), (13, .81), (19, 1), (25, .87), (29, .95), (39, 0)]),
+    ("Head", (11, -10, 13), [(1, 0), (9, .57), (20, 1), (28, .91), (43, 0)]),
+    ("Ear.L", (3, -9, 8), [(1, 0), (7, 1), (20, .63), (37, 0)]),
 )
 
 REACH = (
-    ("Neck", (-13, 0, 0), [(1, 0), (16, 1), (30, 1), (48, 0)]),
-    ("Head", (-18, 3, -8), [(1, 0), (19, 1), (24, .94), (31, .90), (48, 0)]),
-    ("Ear.L", (8, -5, -8), [(1, 0), (17, .5), (29, 1), (48, 0)]),
-    ("Ear.R", (7, 6, 9), [(1, 0), (17, .5), (29, 1), (48, 0)]),
+    # Orient the ears first. Follow the high point with the chin and let
+    # the neck soften a moment before looking back down.
+    ("Neck", (-13, 0, 0), [(1, 0), (5, -.045), (16, 1), (29, .92), (44, 0)]),
+    ("Head", (-18, 3, -8), [(1, 0), (6, 0), (19, 1), (24, .92), (31, .97), (48, 0)]),
+    ("Ear.L", (8, -5, -8), [(1, 0), (6, .86), (17, .43), (28, 1), (44, 0)]),
+    ("Ear.R", (7, 6, 9), [(1, 0), (9, .76), (19, .65), (31, .94), (47, 0)]),
 )
 
 TAIL = tuple(
     (f"Tail.{i+1:02d}", rotation,
-     [(1, 0), (12+i*2, 1), (34+i*2, -.48), (49+i*2, .03*i), (60, 0)])
+     [(1, 0), (5+i, -.10), (15+i*2, 1), (34+i*2, -.48), (49+i, .035*i), (60, 0)])
     for i, rotation in enumerate([
         (0, -9, 6), (0, -12, 10), (0, -12, 14), (0, -15, 15), (0, -17, 20)
     ])
@@ -53,13 +57,13 @@ ACTIONS = (
 )
 
 
-def install_actions(rig):
+def install_actions(rig, actions=ACTIONS):
     """Populate the newly built rig's Action Editor and leave the rest pose active."""
     animation = rig.animation_data_create()
-    moving_joints = {joint for _, _, _, channels in ACTIONS for joint, _, _ in channels}
+    moving_joints = {joint for _, _, _, channels in actions for joint, _, _ in channels}
     library = {}
     fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
-    for action_id, name, peak, channels in ACTIONS:
+    for action_id, name, peak, channels in actions:
         tracks = {}
         action = bpy.data.actions.new("InkPaw - " + name)
         action.use_fake_user = True

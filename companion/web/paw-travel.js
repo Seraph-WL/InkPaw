@@ -3,7 +3,7 @@
 // The painted silhouette, the fallback skeleton and every keyboard layout use
 // the same world-space end point. Resolve that target before updating the arm.
 K.createPawTravel = function createPawTravel({state, options, springs, restMotion, stopping, mousing, usingController, lick, cupPose}) {
-  const {V, cat, keyboard, mouseProp} = K;
+  const {V, smooth, cat, keyboard, mouseProp} = K;
   const target = V(), local = V();
   const restPose = restMotion.pose;
   const stopElbow = V(-.62, .32, .86);
@@ -19,6 +19,7 @@ K.createPawTravel = function createPawTravel({state, options, springs, restMotio
   }
 
   function restPaw(paw, out) {
+    if (cat.art.seatedPad(paw.side < 0 ? 'L' : 'R', out)) return out;
     const dog = cat.species === 'dog';
     const surface = keyboard.group.visible ? .27 : dog ? .12 : .08;
     return out.set(shoulder(paw).x + paw.side * (dog ? .052 : -.055), surface, dog ? .64 : .31);
@@ -60,32 +61,35 @@ K.createPawTravel = function createPawTravel({state, options, springs, restMotio
       if (hand) { target.copy(hand[0]); return hand[1]; }
     }
     if (name === 'R' && K.shopItems?.swat) { target.copy(K.shopItems.swat); return 13; }
-    if (episode?.kind === 'swat' && name === episode.paw && u < .6) {
-      target.copy(shoulder(paw));
-      target.x += paw.side * .85;
-      target.y += -.38 + .15 * Math.sin(u * Math.PI / .6);
-      target.z += .35;
+    if (episode?.kind === 'swat' && name === episode.paw) {
+      // Curl in before the swipe. The tip passes its neighbour on the
+      // delivery beat (.25 s), then circles down to the same support.
+      const coil = smooth(.01, .12, u) * (1 - smooth(.12, .21, u));
+      const catSwipe = cat.species === 'cat';
+      const bat = (catSwipe ? smooth(.075, .24, u) : smooth(.10, .23, u)) * (1 - smooth(.31, .74, u));
+      // Continue down and forward past the contact, then lift the
+      // carpus on the way home instead of rewinding the same path.
+      const sweep = smooth(.17, .33, u) * (1 - smooth(.33, .62, u));
+      restPaw(paw, target);
+      target.x += paw.side * ((catSwipe ? .78 : .82) * bat - .045 * coil);
+      target.y += .16 * coil + (catSwipe ? .49 : .27) * bat + .11 * Math.sin(Math.PI * bat) - .068 * sweep;
+      target.z += .085 * coil + (catSwipe ? .325 : .21) * bat + .13 * sweep;
       return 12;
     }
 
     const floor = grounded(paw, t, side);
     if (floor) return floor;
-    if (!episode && t < state.friendTapUntil) {
-      restPaw(paw, target);
-      target.x -= paw.side * .09;
-      target.y += .1 + .08 * Math.sin(19 * (t - state.friendTapUntil) + paw.side * Math.PI / 2);
-      target.z += .16;
-      return 6;
-    }
     if (name === 'L') {
+      // Once the stroke ends, a new click owns this paw even while the
+      // cheek and eyes ease out of the nuzzle. mousing excludes active petting.
+      if (mousing(t)) return 0;
       if (!episode && state.rub > .02 && !state.asleep && t - state.lastKey > .35) {
-        if (mousing(t)) mouseProp.top(target); else restPaw(paw, target);
+        restPaw(paw, target);
         target.x -= .06 * state.rub;
         target.y += (.14 + .025 * Math.sin((t - state.lastPetDown) * 6)) * state.rub;
         target.z -= .035 * state.rub;
         return 4.2;
       }
-      if (mousing(t)) return 0;
     } else if (state.act?.kind === 'groom') {
       const progress = (t - state.act.t0) / state.act.dur;
       if (progress > .08 && progress < .86) {
@@ -136,8 +140,18 @@ K.createPawTravel = function createPawTravel({state, options, springs, restMotio
 
   function updatePaw(name, paw, t, dt) {
     paw.onMouse = false;
-    const age = t - paw.t0;
+    paw.onPad = false;
+    let age = t - paw.t0;
     if (paw.key && paw.down) {
+      // At desktop refresh rates a whole short strike can fit between
+      // renders. Preserve the lift on the first frame and land on the next.
+      if (cat.art.fullFigure && paw.stroke && !paw.shownStrike) {
+        paw.shownStrike = true;
+        if (!paw.nudge && !paw.stroke.demonstration && ((dt > .023 && paw.dur < .04) || age >= paw.dur)) {
+          age = .61 * paw.dur;
+          paw.t0 = t - age;
+        }
+      }
       followKey(paw, age, dt);
       return;
     }
@@ -146,8 +160,9 @@ K.createPawTravel = function createPawTravel({state, options, springs, restMotio
     paw.elbowWant = null;
     paw.aimWant = state.lying && restPose.aimed ? restPose.aims[side] : null;
     let frequency;
-    if (usingController(t) && state.scene?.kind !== 'push' && options.role !== 'mouse' && !state.nag && !state.asleep) {
-      K.gamepad.grip(paw.side, target);
+    if (usingController(t) && state.boardSlam==null && state.scene?.kind !== 'push' && options.role !== 'mouse' && !state.nag && !state.asleep) {
+      K.gamepad.grip(paw.side, target, t);
+      paw.onPad = true;
       frequency = 6;
     } else {
       frequency = gesture(name, paw, t, side);

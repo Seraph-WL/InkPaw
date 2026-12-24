@@ -2,7 +2,7 @@
 
 K.createCupPlay = function createCupPlay({state, options, paw, rest, splash, cancel}) {
   const {cup, V, life} = K;
-  const hand = V();
+  const hand = V(), home = V();
   const tabletopEdge = -1.5;
   const between = (low, high) => low + (high - low) * Math.random();
   const unit = value => Math.min(1, Math.max(0, value));
@@ -65,44 +65,84 @@ K.createCupPlay = function createCupPlay({state, options, paw, rest, splash, can
     }
   }
 
+  function contactOffset() {
+    if (K.cat.art.mesh?.name !== 'InkPawFullFigure') return .085 + .72 * cup.radius;
+    // The toe marker sits inside the broad pad. Use the outer fur at
+    // rim height, including the slight tilt as the cup slides away.
+    const angle = cup.group.rotation.z;
+    return .139 + cup.radius * Math.cos(angle) - .86 * cup.group.userData.top * Math.sin(angle);
+  }
+
   function pushPaw(scene, time) {
     const {b, u} = beatOf(scene, time);
     const center = cup.group.position;
-    const pad = .085 + .72 * cup.radius;
-    const rimY = center.y + .13;
+    const pad = contactOffset();
+    const rimY = center.y + .52 * cup.group.userData.top;
     const rimZ = center.z + .7 * cup.radius + .055;
     const lifted = () => hand.set(center.x + pad + .09, rimY + .21, rimZ + .04);
+    const arc = (start, end, phase, lift) => {
+      const blend = ease(phase);
+      hand.lerpVectors(start, end, blend);
+      hand.y += lift * Math.sin(Math.PI * blend);
+      return hand;
+    };
     switch (b.kind) {
-      case 'reach':
+      case 'reach': {
+        b.from ??= paw.pos.clone();
         scene.raised = true;
-        return [lifted(), 5.4];
+        // Tuck the wrist before stretching out to inspect the rim.
+        return [arc(b.from, lifted(), u, .17), 7];
+      }
       case 'hover':
-      case 'check':
+      case 'check': {
         if (!scene.raised) return null;
-        lifted().y += .01 * Math.cos(time * 8);
+        // A glance away draws the wrist in. When watching the rim again,
+        // trace a smaller arc towards it without nudging the cup early.
+        const check=b.kind==='check', arc=Math.sin(Math.PI*u)**2;
+        lifted().x += (check?.093:-.031)*arc;
+        hand.y += (check?.054:-.046)*arc;
+        hand.z += (check?.086:-.025)*arc;
         return [hand, 5.8];
+      }
       case 'tap': {
         b.startX ??= center.x;
         const depth = Math.min(b.distance, Math.max(0, b.startX - tabletopEdge - .1));
-        if (u > .63) return [lifted(), 6.1];
-        // Descend first, then brush across the rim. Hold the end point while
-        // the actual paw spring catches up; only its position can move the cup.
-        const travel = ease((u - .17) / .32);
-        return [hand.set(b.startX + pad - travel * depth, rimY, rimZ), 10.8];
+        // Lower, feel the resistance, then flick the paw up and away.
+        const touch = ease(u / .24) * (1 - ease((u - .60) / .35));
+        const travel = ease((u - .21) / .32);
+        const contact = home.set(b.startX + pad - travel * depth, rimY, rimZ);
+        lifted().lerp(contact, touch);
+        if (u > .60) hand.y += .043 * Math.sin(Math.PI * touch);
+        return [hand, 10.8];
       }
       case 'shove':
-        if (u < .23) { lifted().y += .075; return [hand, 7]; }
         b.startX ??= center.x;
-        return [hand.set(b.startX + pad + (tabletopEdge - .09 - b.startX) * ease((u - .23) / .48), rimY, rimZ), 12.8];
+        b.from ??= paw.pos.clone();
+        if (u < .19) {
+          lifted().x += .065;
+          hand.y += .065;
+          return [hand.lerp(b.from,1-ease(u/.19)), 8];
+        }
+        home.set(b.startX + pad + (tabletopEdge - .09 - b.startX) * ease((u - .33) / .53), rimY, rimZ);
+        lifted().x += .065;
+        hand.y += .065;
+        return [hand.lerp(home,ease((u-.19)/.17)), 12.8];
       case 'caught': return [hand.copy(scene.cupFreeze), 15];
-      case 'retreat': return [rest(hand), 2];
-      case 'watch': return u < .25 ? [hand.copy(paw.pos), 3] : null;
+      case 'retreat':
+      case 'watch':
+        b.from ??= paw.pos.clone();
+        // Keep the paw out for a beat after losing the cup. The return
+        // clears the keyboard lip before the pad takes weight again.
+        return [arc(b.from, rest(home), (u-.13)/.74, .22), 6.5];
       default: return null;
     }
   }
 
   let cupFade = 1;
   function updateCup(time, step, waterBowl) {
+    // A seated companion has the actual cup. Her hands own its motion
+    // until it is planted again, including an interrupted return.
+    if(cup.carried)return;
     // Clear the mug during the approach. Fade it back even if a key
     // interrupts the sip, respecting hidden, spilled and respawning cups.
     cupFade = unit(cupFade + (waterBowl ? -1 : 1)*step/.28);
@@ -143,9 +183,9 @@ K.createCupPlay = function createCupPlay({state, options, paw, rest, splash, can
     let speed = state.cupV || 0;
     const stroke = scene?.kind === 'push' ? beatOf(scene, time).b.kind : '';
     const fingertip = paw.pos;
-    const rim = .72 * cup.radius + .085;
+    const rim = contactOffset();
     const touch = (stroke === 'tap' || stroke === 'shove') && dt > 0 &&
-      Math.abs(fingertip.y - p.y - .13) < .14 &&
+      Math.abs(fingertip.y - p.y - .52 * obj.userData.top) < .065 &&
       Math.abs(fingertip.z - p.z - .7 * cup.radius - .055) < .2;
     const compression = p.x + rim - fingertip.x;
     if (touch && compression > 0 && compression < .42) {

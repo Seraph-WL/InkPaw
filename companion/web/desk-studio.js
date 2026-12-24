@@ -2,9 +2,9 @@
 'use strict';
 const DeskStudio = (() => {
   const clocks=[
-    {id:'clock-brass',name:'黄铜双铃钟',cost:2},
-    {id:'clock-tomato',name:'番茄厨房钟',cost:3},
-    {id:'clock-orbit',name:'星轨电子钟',cost:4},
+    {id:'clock-brass',name:'黄铜双铃钟',cost:12},
+    {id:'clock-tomato',name:'番茄厨房钟',cost:16},
+    {id:'clock-orbit',name:'星轨电子钟',cost:22},
   ];
   const boards={classic:'经典键帽',wood:'胡桃木键盘',metal:'拉丝铝键盘',arcade:'霓虹街机键盘',custom:'我的键盘图案'};
   const mice={classic:'经典鼠标',pebble:'磨砂鹅卵石',racer:'竞速条纹鼠标',trackball:'复古轨迹球',custom:'我的鼠标图案'};
@@ -95,12 +95,25 @@ const DeskStudio = (() => {
 window.cleanDeskKit=DeskStudio.clean;
 
 (() => {
-  const parent=document.getElementById('desk-props');
-  if(!parent)return;
-  const root=document.createElement('div');root.className='form-list surface-card';parent.after(root);
-  const title=document.createElement('h2');title.textContent='键盘、鼠标与时钟';root.before(title);
+  const root=document.getElementById('desk-props');
+  if(!root)return;
   const fields={},uploads={},thumbs={};let clockPreview,clockLoad;
   const kit=()=>care.deskKit||{};
+  const source=document.getElementById('desk-source'),file=document.getElementById('desk-file');
+  const result=document.getElementById('desk-result');
+  window.importDesk=async input=>{
+    try{
+      if(input instanceof File && input.size>InkDesk.limit)throw Error();
+      const work=InkDesk.parse(typeof input==='string'?input:await input.text());
+      applyPrefs(InkDesk.prefs(work.desk,kit()));
+      result.textContent='已应用 '+work.name;
+      source.value='';
+    }catch{result.textContent='桌搭格式无效，请检查文件或分享码。';}
+  };
+  document.getElementById('desk-open').onclick=()=>file.click();
+  file.onchange=()=>{if(file.files[0])window.importDesk(file.files[0]);file.value='';};
+  document.getElementById('desk-apply').onclick=()=>window.importDesk(source.value);
+  source.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)window.importDesk(source.value);};
   const save=changed=>applyPrefs({deskKit:{...kit(),...changed}});
   function row(label,input){
     const wrap=document.createElement('label');wrap.className='care-row';
@@ -128,7 +141,13 @@ window.cleanDeskKit=DeskStudio.clean;
   const autoNote=document.createElement('output');autoNote.textContent=autoCount+' 键';
   layoutField.onchange=()=>save({layout:layoutField.value});
   layoutLabel.append(layoutName,layoutField,autoNote);studio.append(layoutLabel);fields.layout={field:layoutField,fallback:'auto'};
-  const heading=document.createElement('h2');heading.textContent='精选案头套装';studio.append(heading);
+  const headingRow=document.createElement('div');headingRow.className='block-heading desk-set-heading';
+  const heading=document.createElement('h2');heading.textContent='精选案头套装';
+  const matching=document.createElement('button');
+  matching.type='button';matching.id='desk-editions';matching.className='text-action';
+  matching.textContent=/*i18n*/ '配套耳机与摆件 →';
+  matching.onclick=()=>window.openDeskEditions(care.board);
+  headingRow.append(heading,matching);studio.append(headingRow);
   const gallery=document.createElement('div');gallery.className='desk-designs';studio.append(gallery);
   const designButtons=new Map();
   for(const [id,d] of Object.entries(DeskConcepts.designs)){
@@ -139,20 +158,22 @@ window.cleanDeskKit=DeskStudio.clean;
     button.onclick=()=>applyPrefs({board:id,deskKit:{...kit(),keyboard:id,mouse:id,cupStyle:id,ornament:d.ornament||'none'}});
   }
   const objects=document.getElementById('desk-objects');
-  const cupSwitch=parent.querySelector('[data-field="cup"]');if(cupSwitch)objects.append(cupSwitch);
   select('cupStyle','杯子款式',DeskObjects.cups,'classic',objects);
   select('ornament','桌面小物',DeskObjects.ornaments,'none',objects);
   const toyHint=document.createElement('p');toyHint.className='hint';objects.after(toyHint);
   select('keyboard','键盘材质',DeskStudio.boards,'classic');
   select('mouse','鼠标造型',DeskStudio.mice,'classic');
-  select('controller','桌面模式',{auto:'键鼠 · 按设置跟随手柄',gamepad:'常驻手柄'},'auto');
   const clockOptions={classic:'经典番茄徽章',custom:'我的时钟图案'};
   for(const item of DeskStudio.clocks)clockOptions[item.id]=item.name;
   select('clock','番茄钟外观',clockOptions,'classic');
-  const size=document.createElement('input');size.type='range';size.min=60;size.max=210;size.step=5;
-  const sizeRow=row('番茄钟大小',size),readout=document.createElement('output');sizeRow.append(readout);
-  size.oninput=()=>readout.value=size.value+'%';
-  size.onchange=()=>{set({key:'clockSize'},+size.value);window.inkPreview?.sync(care);};
+  const controller=document.createElement('select');
+  controller.id='desk-controller';
+  for(const [id,name] of [['auto','键鼠'],['follow','跟随手柄'],['gamepad','常驻手柄']])controller.add(new Option(name,id));
+  controller.onchange=()=>applyPrefs({
+    deskKit:{...kit(),controller:controller.value==='gamepad'?'gamepad':'auto'},
+    tune:{...care.tune,gamepadOn:controller.value!=='auto'}
+  });
+  row('手柄模式',controller);
   let shop;
   const message=document.createElement('p');message.className='hint';message.setAttribute('role','status');root.append(message);
   async function imageData(file){
@@ -198,7 +219,7 @@ window.cleanDeskKit=DeskStudio.clean;
       draw(null);if(url)DeskStudio.localImage(url,draw);
     }
     for(const [key,wrap] of Object.entries(uploads))wrap.hidden=fields[key].field.value!=='custom';
-    size.value=care.tune?.clockSize??TUNING.clockSize;readout.value=size.value+'%';
+    controller.value=kit().controller==='gamepad'?'gamepad':care.tune?.gamepadOn?'follow':'auto';
     for(const item of DeskStudio.clocks){
       const owned=shop?.clocks?.find(c=>c.id===item.id)?.owned||care.wardrobeOwned?.includes(item.id);
       fields.clock.field.querySelector('option[value="'+item.id+'"]').disabled=!owned;

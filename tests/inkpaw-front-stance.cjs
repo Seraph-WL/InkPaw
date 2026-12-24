@@ -11,7 +11,7 @@ const {chromium} = require('./chromium-file-scene.cjs');
   try {
     const page = await browser.newPage({viewport:{width:480,height:490}});
     const web = process.env.INKPAW_TEST_WEB || path.resolve(__dirname,'../companion/web');
-    await page.addInitScript(()=>{Math.random=()=>.42;});
+    await page.addInitScript(()=>{let seed=420;Math.random=()=>(seed=seed*48271%2147483647)/2147483647;});
     await page.goto(pathToFileURL(path.join(web,'index.html')).href+'?dev&nopointer');
     await page.waitForFunction(()=>window.cat?.step && K.cat.art.mesh?.name==='InkPawFullFigure');
     const result = await page.evaluate(async()=>{
@@ -65,7 +65,10 @@ const {chromium} = require('./chromium-file-scene.cjs');
     assert(sitting.drift<4 && sitting.splay<3 && sitting.setback>.08,'Align the seated wrists below the shoulders with flexion in depth');
     for(const [name,m] of Object.entries(lying)){
       assert(m.center<7 && m.separation>35 && m.clearance>30,name+' paws must flank the chin');
-      assert(m.clearance<(name==='resting'?51:45),name+' paws project too far beyond the chin');
+      // The awake sphinx pose bears weight on both elbows with the chin
+      // well above them. Only the sleeping poses lower a cheek onto a paw.
+      if(name==='resting')assert(m.clearance>61 && m.clearance<79,'awake chin must clear the wrists');
+      else assert(m.clearance<45,name+' paws project too far beyond the chin');
       assert(m.peakStep<.20,name+' elbow jumped during lowering');
       assert(m.splay<15 && m.setback>.03,name+' elbows must fold behind the shoulders');
     }

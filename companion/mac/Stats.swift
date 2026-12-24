@@ -7,12 +7,14 @@ final class StatsWindow: NSObject {
     private(set) var window: NSWindow?
     private(set) var view: WKWebView?
     private var ready = false
+    private var openWeekly = false
 
     init(app: AppDelegate) {
         self.app = app
     }
 
-    func show() {
+    func show(weekly: Bool = false) {
+        openWeekly = weekly
         if window == nil {
             let browser = WKWebView(frame: CGRect(origin: .zero, size: CGSize(width: 380, height: 720)))
             let card = NSWindow(contentRect: browser.bounds, styleMask: [.closable, .miniaturizable, .titled],
@@ -50,11 +52,16 @@ final class StatsWindow: NSObject {
         let definition = custom["definition"] as? [String: Any] ?? custom
         var shape: [String: String] = [:]
         for key in ["species", "silhouette"] { shape[key] = definition[key] as? String }
+        var profile: [String: Any] = ["coat": app.coat, "custom": shape, "tune": app.tune]
+        if openWeekly {
+            profile["weekly"] = true
+            openWeekly = false
+        }
         let arguments: [String: Any] = [
             "saved": app.memoryJSON,
             "language": InkLanguage.setting(app.defaults),
             "system": InkLanguage.system,
-            "profile": ["coat": app.coat, "custom": shape] as [String: Any]
+            "profile": profile
         ]
         view?.callAsyncJavaScript("initStats(JSON.parse(saved), language, system, profile)", arguments: arguments,
                                   in: nil, in: .page, completionHandler: nil)
@@ -77,6 +84,8 @@ extension StatsWindow: WKNavigationDelegate, WKScriptMessageHandler {
         if let save = request["save"] as? [String: Any],
            let file = save["name"] as? String, let bytes = save["base64"] as? String {
             app?.saveToPictures(name: file, base64: bytes)
+        } else if request["readWeekly"] as? Bool == true {
+            app?.cats.first?.js("cat.readWeekly()")
         } else if request["refresh"] != nil {
             refresh()
         }

@@ -1,0 +1,12 @@
+.glyph-tile {
+  --size: 25px;
+  display:inline-grid; place-items:center; flex:none;
+  width:var(--size); height:var(--size); box-sizing:border-box;
+  border:1.5px solid #271f19; border-radius:4px;
+  box-shadow:0 2px 0 #382c24,inset 0 1px #fffc;
+  background:#fff3d6; color:#231e1a;
+  font:900 calc(var(--size) * .68)/1 'Source Han Serif SC','Noto Serif SC','Songti SC','Hiragino Mincho ProN','STSong','SimSun',serif;
+  letter-spacing:0;
+}
+.glyph-tile.rare {background:#bf362b;color:white;box-shadow:0 2px 0 #4d2119,inset 0 0 0 1px #ffb996}
+.glyph-tile[hidden] {display:none}

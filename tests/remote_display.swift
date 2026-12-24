@@ -60,7 +60,9 @@ import ScreenCaptureKit
         let area = screen.visibleFrame
         let stale = CGPoint(x: area.maxX - 11, y: area.midY - 166)
         let otherScreen = screens.first { $0 != screen } ?? screen
-        let other = CGPoint(x: otherScreen.visibleFrame.midX - 162, y: otherScreen.visibleFrame.midY - 166)
+        // AppKit snaps a fractional window origin on odd-sized work areas.
+        // Use whole points so this checks relocation independently of rounding.
+        let other = CGPoint(x: otherScreen.visibleFrame.midX.rounded() - 162, y: otherScreen.visibleFrame.midY.rounded() - 166)
         for (key, value) in [("originX", stale.x), ("originY", stale.y), ("cat2.originX", other.x), ("cat2.originY", other.y)] {
             defaults.set(Double(value), forKey: key)
         }

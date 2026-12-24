@@ -17,7 +17,8 @@ async function main(){
       Math.random=()=>(seed=seed*48271%2147483647)/2147483647;
       window.webkit={messageHandlers:{cat:{postMessage(m){if(m.shopState)window.shop=m.shopState;}}}};
     });
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
+    const web=process.env.INKPAW_TEST_WEB||path.resolve(__dirname,'../companion/web');
+    await page.goto(pathToFileURL(path.join(web,'index.html')).href+'?dev&nopointer');
     await page.waitForFunction(()=>window.cat?.step && K.cat?.art?.mesh?.name==='InkPawFullFigure');
     await page.evaluate(installContactProbe);
     const report=await page.evaluate(async()=>{
@@ -34,7 +35,7 @@ async function main(){
       const key=()=>{cat.key('KeyK',true);cat.step(.1);cat.key('KeyK',false);};
       const report={};
       // Check the full world-space pedestal, not just the mouth marker or
-      // the centre of the bowl. Only the second child (tongue) moves to eat.
+      // the centre of the bowl. The food can rise while the foot stays put.
       const trayBounds=new THREE.Box3(),lip=K.V();
       let minClearance=Infinity;
       function onDesk(bowl){
@@ -124,14 +125,29 @@ async function main(){
           cat.reset();cat.step(.55);
           check(request('use:'+id).outcome?.id===id,'start '+id);
           const elbow=K.cat.art.mesh.getObjectByName('ForeLower.L'),v=K.V(),last=elbow.getWorldPosition(K.V());
-          let peak=0;
+          const rig=K.cat.art.mesh,skull=rig.getObjectByName('Head Mesh').skeleton;
+          const head=rig.getObjectByName('Head'),bind=skull.boneInverses[skull.bones.indexOf(head)];
+          const irises=['R','L'].map(side=>rig.getObjectByName('Iris.'+side));
+          let peak=0,initialYaw=0,tracked=false;
           for(let i=0;i<275;i++){
             if(trial && i%12===0)cat.mouseMove(Math.sin(i)*38,Math.cos(i)*24);
             cat.step(1/60);
             const hits=window.probeContacts();
             check(!hits.length,id+' '+i+' '+hits.join(','));
+            // The ball rolls away after the paw has stopped. Inspect the
+            // rendered skull and both iris keys, allowing for a short blink.
+            if(id==='yarn' && (i===30 || i>=229 && i<=239)){
+              const ray=K.V(0,0,1).transformDirection(new THREE.Matrix4().multiplyMatrices(head.matrixWorld,bind));
+              const yaw=Math.atan2(ray.x,ray.z);
+              if(i===30)initialYaw=yaw;
+              else if(yaw>initialYaw+.16 && ray.y<-.35)tracked||=irises.every(eye=>{
+                const key=name=>eye.morphTargetInfluences[eye.morphTargetDictionary[name]];
+                return eye.visible && key('LookDown')>.38 && key('LookRight')>.18;
+              });
+            }
             elbow.getWorldPosition(v);peak=Math.max(peak,last.distanceTo(v));last.copy(v);
           }
+          if(id==='yarn')check(tracked,'lost sight of the rolling ball');
           check(peak<.24,'elbow popped '+id+' '+peak);
           check(K.shopItems.catchCount===3 && !K.shopItems.playing,'toy missed '+id);
           report[id]={peak,contacts:K.shopItems.catchCount};
@@ -145,7 +161,7 @@ async function main(){
         cat.reset();cat.step(.65);request('use:yarn');
         let start,prior,rotation;
         for(let i=0;i<hz*4.4;i++){
-          cat.step(1/hz);
+          cat.step(1/hz,hz);
           if(!K.shopItems.gaze)continue;
           const x=K.shopItems.gaze.x;
           const spin=K.scene.getObjectByName('shop-yarn').children[0].rotation.z;
@@ -168,7 +184,7 @@ async function main(){
               let landings=0,pressed=false;
               cat.key(code,true);cat.key(code,false);
               for(let i=1;i<hz*.34;i++){
-                cat.step(1/hz);
+                cat.step(1/hz,hz);
                 const hits=window.probeContacts();
                 check(!hits.length,[action,at,code,hz,i,hits].join(' '));
                 if(cap.down && !pressed){

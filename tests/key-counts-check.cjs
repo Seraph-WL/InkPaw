@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {webcrypto} = require('node:crypto');
-const sources = ['key-counts.js','life.js'].map(f => fs.readFileSync(path.join(__dirname,'../companion/web',f),'utf8'));
+const sources = ['key-counts.js','pet-rewards.js','editions.js','wear-slots.js','life.js'].map(f => fs.readFileSync(path.join(__dirname,'../companion/web',f),'utf8'));
 function open(storage, initial) {
   const scope = {K:{}, window:{addEventListener(){}}, crypto:webcrypto,
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},

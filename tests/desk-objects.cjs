@@ -35,7 +35,7 @@ const {chromium}=require('./chromium-file-scene.cjs');
         ok(grip[0]>120,id+' cup behind mouse paw '+grip);
         if(toy.model)ok(grip[1]>90,id+' curio behind mouse paw '+grip);
         cat.mouseButton(false,0);cat.step(.9);
-        const cold=['soda','rover'].includes(id);
+        const cold=['soda','rover','fizz','lagoon'].includes(id);
         const wisps=cup.group.children.filter(c=>c.isMesh && c.visible).length;
         ok(cold?wisps===0:wisps>0,'steam state '+id);
         ok(cup.model.children[0]===cup.hitMeshes[0],id+' cup collision model');

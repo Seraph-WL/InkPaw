@@ -1,0 +1,20 @@
+[package]
+name = "inkpaw-connect"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Per-user programming tool adapters and bounded loopback status relay for InkPaw"
+
+[dependencies]
+jsonc-parser = { version = "0.34", features = ["cst", "serde_json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3.27"
+toml_edit = "0.25"
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
+panic = "abort"

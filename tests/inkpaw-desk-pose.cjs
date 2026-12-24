@@ -10,8 +10,9 @@ const {chromium}=require('./chromium-file-scene.cjs');
     args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   try {
     const page=await browser.newPage({viewport:{width:480,height:490}});
-    await page.addInitScript(()=>{Math.random=()=>.42;});
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../companion/web/index.html')).href+'?dev&nopointer');
+    await page.addInitScript(()=>{let seed=420;Math.random=()=>(seed=seed*48271%2147483647)/2147483647;});
+    const web=process.env.INKPAW_TEST_WEB||path.resolve(__dirname,'../companion/web');
+    await page.goto(pathToFileURL(path.join(web,'index.html')).href+'?dev&nopointer');
     await page.waitForFunction(()=>window.cat?.step && K.cat.art?.mesh?.name==='InkPawFullFigure');
     await page.evaluate(require('./full-figure-review/contact-probe.cjs'));
     const report=await page.evaluate(async()=>{

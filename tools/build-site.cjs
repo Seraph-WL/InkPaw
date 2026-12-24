@@ -1,30 +1,93 @@
-// Node 20+. Run from a checkout so the website always ships the same rig as the app.
+// Node 20+ and Python 3.9+. Run from a checkout so the website always ships the same rig as the app.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const {read} = require('./validate-plaza.cjs');
 const root = path.join(__dirname,'..');
-const out = path.join(root,'build/site');
+const destination = path.join(root,'build/site');
+const local = process.argv.includes('--local-packages');
+if (process.argv.slice(2).some(v=>v!=='--local-packages')) throw Error('Usage: node tools/build-site.cjs [--local-packages]');
+// Validate before replacing a working build. This command never sends copy to a model.
+require('node:child_process').execFileSync('python3',['tools/i18n.py','check'],{cwd:root,stdio:'inherit'});
 const web = 'companion/web';
 const readText = name => fs.readFileSync(path.join(root,name),'utf8');
-const works = read(path.join(root,'plaza/index.json'));
-const html = readText('site/index.html');
+read(path.join(root,'plaza/index.json'));
+let html = readText('site/index.html');
 const scene = readText(web+'/index.html');
 function copy(source, dest=source) {
   fs.cpSync(path.join(root,source), path.join(out,dest), {recursive:true});
 }
-fs.rmSync(out, {recursive:true,force:true});
+fs.mkdirSync(path.dirname(destination),{recursive:true});
+const staging = fs.mkdtempSync(path.join(root,'build/.site-'));
+const out=path.join(staging,'site');
+process.on('exit',()=>fs.rmSync(staging,{recursive:true,force:true}));
 copy('site','.');
+copy(web+'/inkdesk.js');
+// Only release downloads and the local preview can be framed.
+const release = require('../site/release.js');
+const {mac,win}=release;
+if (local) {
+  // Explicit loopback QA build only. Public builds never copy development artifacts.
+  const prefix = require('node:child_process').execFileSync('python3',['tools/package-name.py'],{cwd:root,encoding:'utf8'}).trim();
+  const version = JSON.parse(readText('companion/win/package.json')).version;
+  if (!/^\d+\.\d+\.\d+(?:-dev\.\d+)?$/.test(version)) throw Error('Unexpected local package version');
+  const sums=[];
+  fs.mkdirSync(path.join(out,'downloads'));
+  for(const [pkg,field] of [[mac,'url'],[mac,'archive'],[win,'url'],[win,'portable']]){
+    const name=path.basename(pkg[field]);
+    if(!/^InkPaw-(?:macOS\.(?:dmg|zip)|Windows-x64(?:-setup\.exe|\.zip))$/.test(name)) throw Error('Unexpected package name');
+    const file=path.join(root,prefix+name.slice('InkPaw'.length));
+    const relative='downloads/'+name;
+    const target=path.join(out,relative);
+    fs.copyFileSync(file,target);
+    sums.push(require('node:crypto').createHash('sha256').update(fs.readFileSync(target)).digest('hex')+'  '+name);
+    html=html.replaceAll(pkg[field],relative);
+    pkg[field]=relative;
+  }
+  release.version=version;
+  mac.mirror=win.mirror=mac.command=win.command='';
+  release.checksums='downloads/SHA256SUMS';
+  fs.writeFileSync(path.join(out,release.checksums),sums.sort().join('\n')+'\n');
+  fs.writeFileSync(path.join(out,'release.js'),'const RELEASE = '+JSON.stringify(release,null,2)+';\n');
+}
+const {checksums} = release;
+function remoteOrigin(url) {
+  if (!url || /^\/(?!\/)/.test(url) || (local && url.startsWith('downloads/'))) return '';
+  const endpoint = new URL(url);
+  if (endpoint.protocol !== 'https:') throw Error('Use HTTPS for external release URLs');
+  return endpoint.origin;
+}
+const frames = new Set([mac.url,mac.archive,mac.mirror,win.url,win.mirror,win.portable,checksums].map(remoteOrigin).filter(Boolean));
+if (frames.has('https://github.com')) frames.add('https://release-assets.githubusercontent.com');
+const policy = ["default-src 'self'", "frame-src 'self' "+[...frames].join(' ')];
+fs.writeFileSync(path.join(out,'index.html'),html.replace("default-src 'self'",policy.join('; ')));
 copy('plaza/index.json');
 copy('LICENSE');
 copy('companion/NOTICE.txt');
 copy(web+'/THREE_LICENSE');
-const images = new Set(works.map(item=>item.image));
+const images = new Set();
+const vm = require('node:vm');
+const kits=vm.runInNewContext(readText(web+'/editions.js')+'\n'+readText(web+'/desk-concepts.js')+';Object.keys(DeskConcepts.designs)');
+for(const id of kits) images.add('desk-set-'+id+'.png');
 for (const [,file] of html.matchAll(/src="portraits\/([a-z0-9-]+\.png)"/g)) images.add(file);
 for (const file of images) copy(web+'/portraits/'+file, 'portraits/'+file);
 // No desktop preferences, native bridge pages, other pets' textures or recorder UI.
-for (const [,script] of scene.matchAll(/<script src="([\w./-]+\.js)"/g)) copy(web+'/'+script);
+for (const [,script] of scene.matchAll(/<script src="([\w./-]+\.js)"/g)) {
+  // This display-only build has no saved profiles or non-InkPaw figure
+  // downloads. Keep historical internal save IDs out of the public bundle.
+  const file=web+'/'+script;
+  fs.mkdirSync(path.dirname(path.join(out,file)),{recursive:true});
+  fs.writeFileSync(path.join(out,file),readText(file).replaceAll('deepseekChan','blueFish'));
+}
 copy(web+'/pet-art/inkpaw-full.glb');
 fs.writeFileSync(path.join(out,web,'index.html'),scene.replace('<html ', '<html data-site-preview '));
 fs.writeFileSync(path.join(out,'.nojekyll'),'');
-console.log(out);
+// Keep the serving directory intact until all validations and copies have succeeded.
+const previous=path.join(staging,'previous');
+if(fs.existsSync(destination))fs.renameSync(destination,previous);
+try {fs.renameSync(out,destination);}
+catch(error) {
+  if(fs.existsSync(previous))fs.renameSync(previous,destination);
+  throw error;
+}
+console.log(destination);

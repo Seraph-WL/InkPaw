@@ -64,6 +64,9 @@ async function run(info) {
   assert(replies[6].result.supportedVersions.includes('2026-07-28'));
   assert.deepEqual(requests, [{state: 'coding', tool: 'Codex', note: '工具'},
     {state: 'say', note: '🐾'.repeat(280)}, {state: 'desk', note: 'sage'}]);
+  const working=await rpc([call(7,'inkpaw_set_state',{state:'working'})]);
+  assert.equal(working[0].result.isError,false);
+  assert.deepEqual(requests.pop(),{state:'working'});
 
   const bad = await rpc([
     '{', null, request(1, 'unknown'), call(2, 'unknown', {}), call(3, 'inkpaw_set_state', {state: 'say'}),

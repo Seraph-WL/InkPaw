@@ -57,11 +57,11 @@ private enum SceneCheck {
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         guard scene.loadBundledPage("index") else { throw ProbeFailure("Missing web/index.html.") }
-        try await wait(for: "typeof window.cat?.key === 'function'", in: scene)
+        try await wait(for: "typeof window.cat?.key === 'function' && !!\(CatPanel.projectedEyes)", in: scene)
         _ = try await scene.evaluateJavaScript(setup + "\n;cat.cursor(300,40); cat.key('KeyF',true); cat.state.ticks=0; true")
         try await Task.sleep(for: .seconds(1))
         let result = try await scene.evaluateJavaScript("""
-            JSON.stringify({rafPerSec:cat.state.ticks, head:cat.hitTest(171,135),
+            JSON.stringify({rafPerSec:cat.state.ticks, head:cat.hitTest(...\(CatPanel.projectedEyes)),
                             body:cat.hitTest(171,240), empty:cat.hitTest(20,20)})
             """)
         print("page state after 1s:", result ?? "nil")
@@ -86,13 +86,13 @@ private enum SceneCheck {
         case let .settings(file):
             host.settings.show()
             guard let page = host.settings.view else { throw ProbeFailure("Missing settings window.") }
-            try await wait(for: "document.readyState === 'complete' && !!document.querySelector('#habit-typeRate')", in: page)
+            try await wait(for: "document.readyState === 'complete' && !!document.querySelector('#habit-pomoFocus')", in: page)
             _ = try await page.evaluateJavaScript("""
-                (() => { const slider = document.querySelector('#habit-typeRate');
-                  slider.value = 13; slider.dispatchEvent(new Event('input', {bubbles:true})); return true; })()
+                (() => { const slider = document.querySelector('#habit-pomoFocus');
+                  slider.value = 30; slider.dispatchEvent(new Event('input', {bubbles:true})); return true; })()
                 """)
             try await Task.sleep(for: .milliseconds(500))
-            guard host.tune["typeRate"] as? Int == 13 else { throw ProbeFailure("Slider preference was not saved.") }
+            guard host.tune["pomoFocus"] as? Int == 30 else { throw ProbeFailure("Slider preference was not saved.") }
             print("saved tune:", host.tune)
             try await writePNG(of: page, to: file)
         case let .pair(directory):
@@ -125,6 +125,13 @@ private enum SceneCheck {
 }
 
 MainActor.assumeIsolated {
+    // Read-only diagnostic. Does not start the app, change a setting, request
+    // an entitlement or open a second window.
+    if CommandLine.arguments.dropFirst().elementsEqual(["--startup-status"]) {
+        let automatic = UserDefaults.standard.object(forKey: "autoUpdate") as? Bool ?? true
+        print("login=\(LoginItem.statusLabel) autoUpdate=\(automatic)")
+        exit(0)
+    }
     let application = NSApplication.shared
     let mode = LaunchMode(arguments: CommandLine.arguments)
     switch mode {

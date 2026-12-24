@@ -12,15 +12,47 @@ extension WKWebView {
     }
 }
 
+// The desktop panel stays nonactivating. A click in the one-time naming
+// control can temporarily make it key without activating the application.
+final class PetPanel: NSPanel {
+    var acceptsName = false
+    override var canBecomeKey: Bool { acceptsName }
+    override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        if acceptsName, event.type == .leftMouseDown, let view = contentView as? WebCatView,
+           view.cat?.hit == "welcome", !ignoresMouseEvents {
+            makeKey()
+            makeFirstResponder(view)
+        }
+        super.sendEvent(event)
+    }
+}
+
 @MainActor
 final class CatPanel: NSObject {
+    // Diagnostics need the rendered head, including the camera's view offset.
+    // A fixed pixel can fall on the chest as the seated pose breathes.
+    static let projectedEyes = """
+        (() => {
+            if (!window.cat?.state?.ticks) return null;
+            const eyes = K.V();
+            if (!K.cat.art.eyeCenter(eyes)) return null;
+            eyes.project(K.camera);
+            return [Math.round((1 + eyes.x) * innerWidth / 2),
+                    Math.round((1 - eyes.y) * innerHeight / 2)];
+        })()
+        """
+
     let index: Int
     weak var app: AppDelegate?
     let webView: WebCatView
-    let panel: NSPanel
+    let panel: PetPanel
     private(set) var pageReady = false
     var hit = "none"
     var dragging = false
+    var peek: DesktopPeek?
+    var fullscreenPeekActive = false
     private var unlocked = false
     var lastFriend: CGPoint?
     var lastCursor = CGPoint(x: -1, y: -1)
@@ -38,7 +70,7 @@ final class CatPanel: NSObject {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.suppressesIncrementalRendering = true
         webView = WebCatView(frame: .zero, configuration: configuration)
-        panel = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless],
+        panel = PetPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless],
                         backing: .buffered, defer: false)
         super.init()
 
@@ -50,6 +82,7 @@ final class CatPanel: NSObject {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isMovable = false
+        panel.becomesKeyOnlyIfNeeded = true
 
         webView.cat = self
         webView.underPageBackgroundColor = .clear
@@ -61,7 +94,17 @@ final class CatPanel: NSObject {
         if !webView.loadBundledPage("index") { app.log("Missing bundled scene for panel \(index + 1)") }
     }
 
+    func updateNamingFocus() {
+        let enabled = isMain && app?.naming == true && app?.passesClicks == false && peek == nil
+        if panel.acceptsName && !enabled {
+            panel.makeFirstResponder(nil)
+            if panel.isKeyWindow { panel.resignKey() }
+        }
+        panel.acceptsName = enabled
+    }
+
     func updateMouseTarget() {
+        updateNamingFocus()
         // The panel and the page must agree until mouse-up. Releasing
         // Option while pressing a prop must not invalidate the captured tap.
         guard !webView.trackingPress else { return }
@@ -69,7 +112,14 @@ final class CatPanel: NSObject {
             unlocked = held
             js("cat.unlock(\(held))")
         }
-        let interactive = hit != "none" && app?.passesClicks != true
+        let target: Bool
+        switch hit {
+        case "welcome": target = isMain && app?.onboarding == true && peek == nil
+        case "peek": target = peek != nil
+        case "pet", "drag", "desk", "cup", "lamp", "press", "mail": target = peek == nil
+        default: target = false
+        }
+        let interactive = target && app?.passesClicks != true
         panel.ignoresMouseEvents = !interactive
     }
 
@@ -104,6 +154,7 @@ extension CatPanel: WKScriptMessageHandler, WKNavigationDelegate {
 
     private func resetPage(_ reason: String) {
         pageReady = false
+        if isMain { app?.setNaming(false) }
         hit = "none"
         webView.cancelPress()
         updateMouseTarget()

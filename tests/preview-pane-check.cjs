@@ -1,16 +1,17 @@
 // Local file (WK-style bridge) and Tauri/WebView2 origin. No global input or external sites.
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium,serveFigures}=require('./chromium-file-scene.cjs');
 const root=path.resolve(__dirname,'../companion/web');
 const fixture=`<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' file:; script-src 'self'; style-src 'unsafe-inline'">
 <style>#scene-mount,iframe{width:300px;height:307px;border:0}</style>
 <input id=focus-test><button id=preview-toggle><i></i><span class=toggle-label></span></button><div id=desk-preview><div id=scene-mount></div>
-<button data-test=drink data-animal=both>drink</button><button data-preview-action=typing>typing</button><button data-preview-action=pet>pet</button><button data-preview-action=curious>curious</button><button data-preview-action=push>push</button><button data-preview-action=yawn>yawn</button><button data-preview-action=turnaround>turn</button></div>
+<select id=preview-motion></select><button id=replay-motion>Replay</button><button data-preview-action=typing>typing</button><button data-preview-action=pet>pet</button><button data-preview-action=curious>curious</button><button data-preview-action=push>push</button><button data-preview-action=yawn>yawn</button><button data-preview-action=turnaround>turn</button></div>
 <script src="cat-profiles.js"></script><script src="preview-pane.js"></script>`;
 
 async function check(browser,dir,windows) {
   const context=await browser.newContext({viewport:{width:1040,height:850}});
+  if(!windows)await serveFigures(context,dir);
   const external=[],errors=[];
   await context.addInitScript(windows=>{
     window.__hostCalls=[];window.__audioStarts=0;
@@ -60,12 +61,30 @@ async function check(browser,dir,windows) {
   assert.equal(await page.evaluate(()=>document.activeElement.id),'focus-test');
   await page.evaluate(()=>inkPreview.setOwned(['saturn']));
   await child.waitForFunction(()=>K.cat.outfit.kind==='saturn');
+  // The pointer sweep above also dilates the pupils. Sample the neutral
+  // baseline before measuring the independent curious demo.
+  await child.waitForFunction(()=>K.cat.eyes[0].pupil.scale.x<.05);
   await child.evaluate(()=>{
-    window.__gaze=0; window.__keys=false; window.__squint=false;
+    window.__frames=0; window.__gaze=0; window.__keys=false; window.__squint=false;
     const render=K.renderer.render.bind(K.renderer),baseline=K.cat.eyes[0].pupil.scale.x;
+    window.valueAt=(name,key)=>{
+      const part=K.cat.art.mesh.getObjectByName(name);
+      return part.morphTargetInfluences[part.morphTargetDictionary[key]];
+    };
+    window.facing=()=>{
+      const world=K.cat.art.mesh.matrixWorld;
+      // Standing pets lean forward. Measure yaw on the desk plane and
+      // reject a reclining or rolled pose before projecting its heading.
+      if(K.V(0,1,0).transformDirection(world).y<.8)return 0;
+      const forward=K.V(0,0,1).transformDirection(world);
+      forward.y=0;
+      return forward.normalize().z;
+    };
     K.renderer.render=(...args)=>{
+      // Several offscreen silhouette passes belong to one presentation.
+      if(args[0]===K.scene && args[1]===K.camera)window.__frames++;
       window.__keys ||= ['KeyF','KeyJ','Space'].some(code=>K.keyboard.resolve(code).down);
-      window.__squint ||= K.cat.eyes.every(eye=>eye.arc.visible&&!eye.iris.visible);
+      window.__squint ||= ['Eye.L','Eye.R'].every(name=>valueAt(name,'Blink')>.85);
       window.__gaze=Math.max(window.__gaze,K.cat.eyes[0].pupil.scale.x-baseline);
       return render(...args);
     };
@@ -79,28 +98,28 @@ async function check(browser,dir,windows) {
     await child.waitForFunction(predicate);
   }
   assert.deepEqual(await child.evaluate(()=>[K.life.mem.days,K.life.mem.bond,K.life.mem.wardrobe.totalKeys,window.__audioStarts,window.__hostCalls]),[{},0,0,0,[]]);
-  await page.locator('[data-test=drink]').click();
+  await page.locator('#preview-motion').selectOption('drink');
   await child.waitForFunction(()=>K.scene.getObjectByName('mealProp')?.visible && K.scene.getObjectByName('mealProp').userData.kind==='water');
   await page.locator('[data-preview-action=push]').click();
   await page.mouse.move(box.x+15,box.y+20,{steps:4});
   await child.waitForFunction(()=>K.cup.group.position.x < K.cup.home.x-.10,undefined,{timeout:25000});
   await child.waitForFunction(()=>!K.cup.group.visible);
   await page.locator('[data-preview-action=yawn]').click();
-  await child.waitForFunction(()=>K.cat.art.mesh.material.uniforms.jaw.value>.75);
-  await child.waitForFunction(()=>K.cat.art.mesh.material.uniforms.jaw.value<.015);
+  await child.waitForFunction(()=>valueAt('Mouth','Open')>.75);
+  await child.waitForFunction(()=>valueAt('Mouth','Open')<.015);
   await page.locator('[data-preview-action=turnaround]').click();
-  await child.waitForFunction(()=>K.cat.art.mesh?.getObjectByName('turningCat')?.rotation.y>2.9);
-  await child.waitForFunction(()=>K.cat.art.mesh?.getObjectByName('turningCat')?.visible===false);
+  await child.waitForFunction(()=>facing()<-.95);
+  await child.waitForFunction(()=>facing()>.999);
   // After the demo expires a visible preview should still breathe and sway at
   // a low frame rate. Reduced motion returns it to a still frame.
   await page.waitForTimeout(2900);
-  const from=await child.evaluate(()=>K.renderer.info.render.frame);
+  const from=await child.evaluate(()=>window.__frames);
   await page.waitForTimeout(1200);
-  const count=await child.evaluate(()=>K.renderer.info.render.frame)-from;
+  const count=await child.evaluate(()=>window.__frames)-from;
   assert.ok(count>=2&&count<=15,'可见预览的待机绘制次数 '+count);
   await page.emulateMedia({reducedMotion:'reduce'});await page.waitForTimeout(600);
-  const paused=await child.evaluate(()=>K.renderer.info.render.frame);await page.waitForTimeout(420);
-  assert.equal(await child.evaluate(()=>K.renderer.info.render.frame),paused,'减少动态时停止待机重绘');
+  const paused=await child.evaluate(()=>window.__frames);await page.waitForTimeout(420);
+  assert.equal(await child.evaluate(()=>window.__frames),paused,'减少动态时停止待机重绘');
   await page.locator('#preview-toggle').click();
   await page.waitForFunction(()=>!document.querySelector('#scene-mount iframe'));
   assert.equal(await page.locator('#preview-toggle i').count(),1);

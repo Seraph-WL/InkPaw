@@ -7,11 +7,11 @@ const {pathToFileURL} = require('node:url');
 const web = process.env.INKPAW_TEST_WEB || path.resolve(__dirname, '../../companion/web');
 const durations = {
   pet:1.8, typing:5, curious:2.3, bubble:3.6, push:10, yawn:3.1, turnaround:8.3,
-  annoy:5, smash:2, groom:3.5, stretch:5, drink:7, snack:6.5, resting:8,
-  sidelying:9, sleeping:6, inkpawListen:3, inkpawLift:3, inkpawLook:3, inkpawTail:3,
+  annoy:5, smash:2, groom:3.5, stretch:6, drink:8, snack:7.5, resting:8.5,
+  sidelying:10, sleeping:6, inkpawListen:3, inkpawLift:3, inkpawLook:3, inkpawTail:3,
   board:6, knead:5.8, nag:6, sitting:2, drag:2.1, wake:5.8, squint:2.2,
   slowBlink:1.5, tilt:2, look:2.4, ear:.55, tail:1.2, nudge:3, friendtyping:2,
-  swat:1.2, oops:1.6, space:1.2, save:2.2, clipboard:2.5, play:4.6
+  swat:1.2, oops:1.6, space:1.2, save:2.2, clipboard:2.5, play:4.6, music:8
 };
 
 function clock() {
@@ -22,8 +22,8 @@ function clock() {
   performance.now=()=>stamp;
   window.requestAnimationFrame=callback=>{pending.set(++handle,callback);return handle;};
   window.cancelAnimationFrame=id=>pending.delete(id);
-  window.advancePreview=()=>{
-    stamp+=1000/24+.001;
+  window.advancePreview=(milliseconds=1000/24+.001)=>{
+    stamp+=milliseconds;
     const scheduled=[...pending.values()];
     pending.clear();
     scheduled.forEach(callback=>callback(stamp));
@@ -46,20 +46,41 @@ function record(duration) {
   const renderer=K.renderer, render=renderer.render.bind(renderer);
   // The diagnostic camera observes the same solve. The active input camera,
   // contact projections and keyboard coordinates stay in the desktop frame.
-  const sideCamera=K.camera.clone(),turn=new THREE.Quaternion().setFromAxisAngle(K.V(0,1,0),Math.PI*.39);
-  const pivot=K.V(.25,.9,0);
-  sideCamera.position.sub(pivot).applyQuaternion(turn).add(pivot);
-  sideCamera.quaternion.premultiply(turn);
-  sideCamera.translateX(.30);
-  sideCamera.zoom=.78;
-  sideCamera.updateProjectionMatrix();
-  sideCamera.updateMatrixWorld();
-  const views=[K.camera,sideCamera].map(camera=>{
+  function observer(degrees){
+    const camera=K.camera.clone(), angle=degrees*Math.PI/180;
+    const pivot=K.V(.20,.94,-.98);
+    camera.clearViewOffset();
+    camera.fov=20;
+    camera.position.copy(pivot).add(K.V(11.7*Math.sin(angle),3.5,11.7*Math.cos(angle)));
+    camera.lookAt(pivot);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    return camera;
+  }
+  const views=[K.camera,observer(78),observer(151)].map(camera=>{
     const sheet=document.createElement('canvas');
     sheet.width=1920;sheet.height=245;
     return {camera,sheet,ctx:sheet.getContext('2d')};
   });
   renderer.render=()=>{};
+  const tongue=node('Wash tongue'), paw=node('Foreleg.L');
+  function lickingGap(){
+    if(!tongue?.visible || !window.posedVertices)return null;
+    // Measure from the free end of the actual tongue to the upper
+    // surface of the toes. The contact marker lies under the sole.
+    const attr=tongue.geometry.attributes.position;
+    let end=0;
+    for(let i=1;i<attr.count;i++)if(attr.getZ(i)>attr.getZ(end))end=i;
+    const tip=tongue.localToWorld(K.V().fromBufferAttribute(attr,end));
+    const verts=window.posedVertices(paw.name), indices=paw.geometry.index.array;
+    const triangle=new THREE.Triangle();
+    let gap=Infinity;
+    for(let i=0;i<indices.length;i+=3){
+      triangle.set(verts[indices[i]],verts[indices[i+1]],verts[indices[i+2]]);
+      gap=Math.min(gap,triangle.closestPointToPoint(tip,v).distanceToSquared(tip));
+    }
+    return Math.sqrt(gap);
+  }
   let cell=0;
   try {
     for(let i=0;i<count;i++){
@@ -71,7 +92,9 @@ function record(duration) {
       const bowl=prop?.visible?prop.getWorldPosition(v).toArray():null;
       const key=K.keyboard.resolve('Space');
       const space=key?.down?K.keyboard.keyTop(key,v).toArray():null;
-      samples.push({points,rotations,blink,bowl,space,contacts:window.probeContacts?.()});
+      const contacts=window.probeContacts?.();
+      if(contacts)contacts.push(...window.probeTailContacts());
+      samples.push({points,rotations,blink,bowl,space,contacts,lickGap:lickingGap()});
       if(!capture.has(i))continue;
       // The outline uses nested renders. Keep those enabled for the captured draw.
       renderer.render=render;
@@ -111,13 +134,17 @@ async function main(){
       const frame=await (await page.locator('#scene-mount iframe').elementHandle()).contentFrame();
       await frame.waitForFunction(()=>typeof K!=='undefined' && K.cat?.art?.mesh?.name==='InkPawFullFigure',null,{polling:50});
       await frame.evaluate(()=>{for(let i=0;i<8;i++)advancePreview();});
-      if(process.env.INKPAW_CONTACTS==='1')await frame.evaluate(require('./contact-probe.cjs'));
+      if(id==='groom'||process.env.INKPAW_CONTACTS==='1')await frame.evaluate(require('./contact-probe.cjs'));
+      // The settings picker disables listening while the local preference is
+      // off. Use the same switch in this isolated preview before recording.
+      if(id==='music')await page.evaluate(()=>applyPrefs({musicEnabled:true,musicPhones:true}));
       await page.locator('#more-actions').click();
       await picker.selectOption(id);
       await frame.waitForFunction(id=>window.auditAction===id,id,{polling:10});
       const {images,...series}=await frame.evaluate(record,durations[id]);
       fs.writeFileSync(path.join(output,id+'.png'),Buffer.from(images[0],'base64'));
       fs.writeFileSync(path.join(output,id+'-side.png'),Buffer.from(images[1],'base64'));
+      fs.writeFileSync(path.join(output,id+'-rear.png'),Buffer.from(images[2],'base64'));
       fs.writeFileSync(path.join(output,id+'.json'),JSON.stringify({id,label,order,hz:24,...series}));
       if(errors.length)throw Error(id+': '+errors.join(', '));
       console.log(id,label,series.samples.length);
@@ -125,4 +152,5 @@ async function main(){
   }finally{await browser.close();}
 }
 exports.clock=clock;
+exports.durations=durations;
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});

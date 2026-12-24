@@ -1,7 +1,7 @@
 // Each desktop or preview owns its own agenda, including unplayed partner replies.
 'use strict';
 K.createIdleEncounters = function ({state, options, springs, paws, held, tail, clock,
-  startScene, hasFloorPose, floorTime, mousing, strike, tailPat, say, post}) {
+  startScene, hasFloorPose, floorTime, mousing, strike, tailPat, askAfterTap, post}) {
   const {keyboard} = K;
   const floorVisits = ['drink', 'resting', 'stretch'];
   // Relative frequencies are independent of how long a chosen gesture occupies the pet.
@@ -97,7 +97,7 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
     }
     if (!scene.said && elapsed >= .8) {
       scene.said = true;
-      say('喵?', 1.8);
+      askAfterTap();
     }
   }
 
@@ -112,14 +112,22 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
     if (reserved && wait <= floorTime.sidelying) return null;
     // Only a ball can be played with alone. Leave enough time to put
     // it down before a scheduled visit, and never take food from storage.
-    if(K.cat.art.id==='inkpaw' && options.persist && idle>=24 && remaining>8 &&
+    if(K.cat.art.fullFigure && options.persist && idle>=24 && remaining>8 &&
        t>=nextBall && K.life.mem.wardrobe.owned.includes('yarn'))return 'ball';
     if (t >= floorReady && idle >= 12 && remaining > 10 && hasFloorPose()) return 'floor';
     return null;
   }
   function fidget(t, idle) {
     const canYawn = idle > 40;
-    if(!K.deskPreview && K.cat.art.id==='inkpaw' && Math.random()<.42){
+    const profile=K.cat.coat.brush;
+    if(profile && !K.deskPreview && Math.random()<.43){
+      const kind=Math.random()<.62?profile.favourite:profile.second;
+      if(kind!==lastFidget && (kind!=='inkpawLift' || (idle>8 && options.role!=='mouse'))){
+        perform(kind,t);
+        return;
+      }
+    }
+    if(!K.deskPreview && K.cat.art.fullFigure && Math.random()<.42){
       const choices=['inkpawListen','inkpawLook','inkpawTail'];
       if(idle>8 && options.role!=='mouse')choices.push('inkpawLift');
       const available=choices.filter(id=>id!==lastFidget);
@@ -143,7 +151,7 @@ K.createIdleEncounters = function ({state, options, springs, paws, held, tail, c
     if (state.act && t >= state.act.t0 + state.act.dur) state.act = null;
     if (state.scene || quiet || state.nag || state.asleep || state.turnAt != null) return near;
 
-    if(!K.deskPreview && K.cat.art.id==='inkpaw'){
+    if(!K.deskPreview && K.cat.art.fullFigure){
       if(usingPad || state.lying || state.yawn || state.mouseDown || paws.L.down || paws.R.down)return near;
       if(invitation && (state.lastInput>invitation.since || t>invitation.until))invitation=null;
       if(invitation && t<invitation.at)return near;

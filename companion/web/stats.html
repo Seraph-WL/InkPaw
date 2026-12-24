@@ -5,12 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost">
   <title>今日陪伴手账</title>
+  <link rel="stylesheet" href="tiles.css">
   <style>
     :root {
       color-scheme:light dark;
       --desk:#F1F3F7; --paper:#F7F6F2; --tile:#FFFFFF; --ink:#1B1E28; --sub:#596070;
       --edge:#1B1E28; --line:#D9DFEA; --rule:#ABB2BF; --wash:#FFFDF7;
       --seal:#E84C3D; --gold:#F7CA45; --bar:#F4D883; --track:#E6E9F0;
+      --cinnabar:#BA392F; --stamp-ink:#FFF7E9; --active:var(--gold); --accent:var(--ink);
+      --serif:"Source Han Serif SC","Noto Serif SC","Songti SC","Hiragino Mincho ProN","STSong","SimSun",serif;
       --dots:radial-gradient(#DDD9CE 1px,transparent 1px);
       --shadow:0 4px 0 var(--ink); --key:0 4px 0 var(--seal);
     }
@@ -19,47 +22,87 @@
         --desk:#121317; --paper:#1C1E25; --tile:#181A20; --ink:#F4F1EA; --sub:#9DA2B0;
         --edge:rgba(255,255,255,.10); --line:var(--edge); --rule:#555968; --wash:#24242B;
         --seal:#E85848; --gold:#F4C052; --bar:#AC8540; --track:#404350;
+        --cinnabar:#C44232; --active:rgba(244,192,82,.16); --accent:#F5C762;
         --dots:none; --shadow:0 6px 18px #0004; --key:0 4px 16px #F4F1EA1C;
       }
     }
     * { box-sizing:border-box; }
+    [hidden] { display:none!important; }
     body { margin:0; background:var(--desk) var(--dots) center / 24px 24px; color:var(--ink); font:12px/16px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif; font-variant-numeric:tabular-nums; }
-    main { width:min(360px,100%); margin:12px auto; }
-    article { padding:20px 18px 16px; position:relative; background:var(--paper); border-radius:16px; overflow:hidden; border:1.5px solid var(--edge); box-shadow:var(--shadow); }
-    #stripe { position:absolute; top:0; left:18px; width:58px; height:5px; border-radius:2px; background:var(--gold); }
+    main { width:min(360px,100%); margin:10px auto; }
+    nav { display:flex; gap:6px; margin-bottom:10px; }
+    nav button { flex:1; padding:7px; color:var(--sub); background:transparent; border-color:transparent; }
+    nav button[aria-selected="true"] { background:var(--active); border-color:var(--edge); color:var(--accent); box-shadow:0 2px 0 var(--edge); }
+    button:focus-visible,article:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    article { padding:16px 18px 13px; position:relative; background:var(--paper); border-radius:16px; overflow:hidden; border:1.5px solid var(--edge); box-shadow:var(--shadow); }
     h1,h2,p,ol,dl,dd,ul { margin:0; }
-    h1 { font-size:22px; line-height:29px; margin:5px 0 1px; }
+    h1,#post-title { font-size:22px; line-height:29px; margin:5px 0 1px; }
     h2 { font-size:13px; line-height:18px; }
     header,.reward { display:flex; justify-content:space-between; align-items:center; gap:5px; }
-    .mast { border-bottom:1px dashed var(--rule); padding-bottom:13px; }
+    .mast { border-bottom:1px dashed var(--rule); padding-bottom:10px; }
+    .mast > :first-child { margin-right:auto; }
     #seal { display:inline-block; color:var(--seal); transform:rotate(-1.5deg); border:1.5px solid; border-radius:4px; font-size:11px; font-weight:750; padding:2px 7px; }
-    #frame { flex:none; width:76px; height:76px; padding:5px; background:var(--tile); border:1.5px solid var(--edge); border-radius:38px; }
-    #portrait { width:100%; height:100%; object-fit:contain; }
+    .impression { flex:none; background:var(--cinnabar); color:var(--stamp-ink); border-radius:4px; padding:2px; transform:rotate(-3deg); }
+    .impression > span { display:grid; place-items:center; border:1px solid; border-radius:2px; }
+    #term-seal { margin-right:7px; font:800 14px/16px var(--serif); }
+    #term-seal > span { padding:2px; }
+    #today-stamp {position:absolute;bottom:-3px;right:-6px;--size:27px}
+    #frame { position:relative;flex:none; width:76px; height:76px; padding:5px; background:var(--tile); border:1.5px solid var(--edge); border-radius:38px; }
+    #portrait,#post-portrait { width:100%; height:100%; object-fit:contain; }
     time,.detail,dt,small { font-size:11px; color:var(--sub); font-weight:400; }
-    .reward { padding:12px 0; }
-    #fishCount { display:flex; gap:5px; align-items:baseline; font-size:26px; font-weight:750; line-height:31px; }
+    .reward { padding:10px 0; }
+    #tileCount { display:flex; gap:5px; align-items:baseline; font-size:26px; font-weight:750; line-height:31px; }
     #reward-unit { font-size:12px; }
-    #fish { display:flex; gap:2px; color:var(--ink); }
-    #fish svg { width:23px; height:23px; }
+    #tiles {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 4px;padding-bottom:2px}
+    #tiles .glyph-tile {--size:23px}
+    .tile-more {padding:2px 6px;border:1px solid var(--line);background:var(--wash);color:var(--sub);font-size:11px;font-weight:600;border-radius:12px}
+    @media (max-width:340px){#tiles .glyph-tile {--size:20px} #tiles {column-gap:3px}}
     dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
     dl div { background:var(--tile); border:1px solid var(--line); padding:8px 9px; border-radius:10px; }
     dd { display:flex; align-items:baseline; gap:3px; font-size:16px; font-weight:700; line-height:22px; margin-top:2px; }
-    #focus { padding:12px 3px; color:var(--sub); }
+    #focus { padding:10px 3px; color:var(--sub); }
     #sessions { font-size:14px; color:var(--ink); }
     #goals { list-style:none; padding:0; color:var(--ink); overflow-wrap:anywhere; }
     #goals li { margin-top:4px; display:flex; gap:6px; }
     #goals b { color:var(--ink); flex:none; }
-    .bond { background:var(--wash); border:1px solid var(--line); padding:11px 12px; border-radius:11px; color:var(--ink); }
+    .bond { background:var(--wash); border:1px solid var(--line); padding:9px 12px; border-radius:11px; color:var(--ink); }
+    #next,#note { text-wrap:balance; }
     progress { display:block; appearance:none; width:100%; height:8px; margin:7px 0; border:0; background:var(--track); border-radius:3px; overflow:hidden; }
     progress::-webkit-progress-bar { background:var(--track); }
     progress::-webkit-progress-value { background:var(--gold); border-radius:3px; }
-    .trend { margin-top:16px; }
+    .trend { margin-top:12px; }
     #chart { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); padding:0; list-style:none; margin-top:8px; }
     #chart li { display:flex; flex-direction:column; align-items:center; color:var(--sub); font-size:11px; }
-    .plot { display:flex; width:100%; height:60px; justify-content:center; align-items:flex-end; margin-bottom:4px; }
+    .plot { display:flex; width:100%; height:52px; justify-content:center; align-items:flex-end; margin-bottom:4px; }
     .plot i { width:19px; height:var(--height); border-radius:5px; background:var(--bar); }
     #chart li:last-child { font-weight:700; color:var(--ink); }
     #chart li:last-child i, #chart li:focus i, #chart li:hover i { background:var(--gold); }
+    #chart li.is-zero .plot i { height:3px; background:var(--line); }
+    #postcard { padding:22px 22px 20px; }
+    #postcard .mast { padding-bottom:18px; }
+    .post-brand { color:var(--cinnabar); font:700 16px/20px Georgia,serif; }
+    @media (prefers-color-scheme:dark) { .post-brand { color:#FF8675; } }
+    .postage { position:relative; flex:none; padding:4px; border:1px solid var(--rule); background:var(--tile); transform:rotate(3deg); }
+    #post-portrait { display:block; width:62px; height:66px; background:var(--wash); border:1px solid var(--bar); }
+    .postmark { position:absolute; width:58px; height:24px; right:54px; bottom:10px; }
+    .print { display:grid; justify-items:center; gap:16px; padding:24px 0; }
+    .print h3 { display:flex; align-items:center; gap:10px; margin:0; font-size:12px; line-height:18px; color:var(--sub); }
+    .print i { width:32px; height:1px; background:var(--rule); }
+    #week-seal { padding:5px; border-radius:8px; }
+    #week-seal > span { width:104px; height:104px; border:2px solid; border-radius:4px; font:900 80px/1 var(--serif); }
+    #week-seal.empty { color:var(--cinnabar); background:var(--wash); }
+    #blank-mark { width:58px; height:58px; }
+    #week-caption { color:var(--ink); }
+    #week-stats { display:block; padding:0 6px; }
+    #week-stats div { display:flex; justify-content:space-between; gap:8px; align-items:center; background:none; border:0; border-bottom:1px dashed var(--rule); border-radius:0; padding:8px 0; }
+    #week-stats dt { color:var(--ink); font-size:13px; }
+    #week-stats dd { display:block; font-size:17px; margin:0; overflow-wrap:anywhere; text-align:right; }
+    #letter { position:relative; padding:16px 34px 16px 16px; margin-top:20px; background:var(--wash); border:1px solid var(--line); border-radius:10px; }
+    #note { font:600 15px/1.65 Georgia,var(--serif); overflow-wrap:anywhere; }
+    #note span { display:inline-block; max-width:100%; }
+    #note:lang(en) { font-weight:500; line-height:1.5; }
+    #note:lang(ko) { word-break:keep-all; }
+    #paw { position:absolute; width:22px; height:22px; bottom:9px; right:9px; transform:rotate(14deg); }
     footer { display:flex; gap:8px; margin-top:12px; }
     button { padding:10px 20px; background:var(--paper); border:1px solid var(--line); border-radius:10px; color:var(--ink); font:inherit; font-weight:600; cursor:pointer; }
     #save { flex:1; background:var(--ink); color:var(--paper); border:1.5px solid var(--ink); box-shadow:var(--key); }
@@ -71,15 +114,19 @@
 </head>
 <body>
   <main>
-    <article id="journal">
-      <div id="stripe"></div>
+    <nav role="tablist" aria-labelledby="today-tab weekly-tab">
+      <button type="button" role="tab" id="today-tab" aria-selected="true" aria-controls="journal">今日日报</button>
+      <button type="button" role="tab" id="weekly-tab" aria-selected="false" aria-controls="postcard" tabindex="-1">本周邮简</button>
+    </nav>
+    <article id="journal" role="tabpanel" aria-labelledby="today-tab" tabindex="0">
       <header class="mast">
-        <div><span id="seal">墨爪记 · 日报</span><h1>今日陪伴手账</h1><time id="date"></time></div>
-        <div id="frame"><img id="portrait" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20fill%3D%22%23F7CA45%22%3E%3Cellipse%20cx%3D%2212%22%20cy%3D%2227%22%20rx%3D%225%22%20ry%3D%227%22/%3E%3Cellipse%20cx%3D%2224%22%20cy%3D%2217%22%20rx%3D%225%22%20ry%3D%228%22/%3E%3Cellipse%20cx%3D%2240%22%20cy%3D%2217%22%20rx%3D%225%22%20ry%3D%228%22/%3E%3Cellipse%20cx%3D%2252%22%20cy%3D%2227%22%20rx%3D%225%22%20ry%3D%227%22/%3E%3Cpath%20d%3D%22M18%2039q14-23%2028%200c9%2014-2%2018-9%2014q-5-3-10%200c-7%204-18%200-9-14%22/%3E%3C/svg%3E"></div>
+        <div><span id="seal" class="stamped">墨爪记 · 日报</span><h1>今日陪伴手账</h1><time id="date"></time></div>
+        <div id="term-seal" class="impression stamped" role="img" translate="no" hidden><span></span></div>
+        <div id="frame"><img id="portrait" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20fill%3D%22%23F7CA45%22%3E%3Cellipse%20cx%3D%2212%22%20cy%3D%2227%22%20rx%3D%225%22%20ry%3D%227%22/%3E%3Cellipse%20cx%3D%2224%22%20cy%3D%2217%22%20rx%3D%225%22%20ry%3D%228%22/%3E%3Cellipse%20cx%3D%2240%22%20cy%3D%2217%22%20rx%3D%225%22%20ry%3D%228%22/%3E%3Cellipse%20cx%3D%2252%22%20cy%3D%2227%22%20rx%3D%225%22%20ry%3D%227%22/%3E%3Cpath%20d%3D%22M18%2039q14-23%2028%200c9%2014-2%2018-9%2014q-5-3-10%200c-7%204-18%200-9-14%22/%3E%3C/svg%3E"><span id="today-stamp" translate="no" hidden></span></div>
       </header>
       <section class="reward" aria-label="今天获得的奖励">
-        <div><h2 class="detail">今日入账</h2><p id="fishCount"><span id="reward-count">0</span><small id="reward-unit"></small></p></div>
-        <span id="fish" aria-hidden="true"></span>
+        <div><h2 class="detail">今日收进</h2><p id="tileCount"><small id="reward-prefix" hidden></small><span id="reward-count">0</span><small id="reward-unit"></small></p></div>
+        <span id="tiles" translate="no"></span>
       </section>
       <dl id="grid"></dl>
       <section id="focus">
@@ -96,10 +143,33 @@
         <ol id="chart" aria-labelledby="week-title"></ol>
       </section>
     </article>
-    <footer><button type="button" id="save" disabled>保存手账卡片</button><button type="button" id="refresh">刷新</button></footer>
+    <article id="postcard" role="tabpanel" aria-labelledby="weekly-tab" tabindex="0" hidden>
+      <header class="mast">
+        <div><b class="post-brand" translate="no">InkPaw</b><h2 id="post-title">本周邮简</h2><p class="detail" id="week-date"></p></div>
+        <div class="postage stamped">
+          <img id="post-portrait" alt="">
+          <img alt="" class="postmark" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 58 24'%3E%3Cpath fill='none' stroke='%23B78F57' stroke-width='1.4' stroke-opacity='.8' d='M1 6q7-5 14 0t14 0 14 0 14 0M1 12q7-5 14 0t14 0 14 0 14 0M1 18q7-5 14 0t14 0 14 0 14 0'/%3E%3C/svg%3E">
+        </div>
+      </header>
+      <section class="print" aria-labelledby="print-title">
+        <h3 id="print-title"><i></i><span id="main-glyph">本周主字</span><span id="week-caption" hidden></span><span id="empty-week" hidden>等本周第一枚活字</span><i></i></h3>
+        <div id="week-seal" class="impression stamped" translate="no"><span><span id="week-glyph"></span><img id="blank-mark" alt="" hidden></span></div>
+      </section>
+      <dl id="week-stats">
+        <div><dt>本周总敲键</dt><dd id="week-keys"></dd></div>
+        <div><dt>最常陪伴时段</dt><dd id="week-peak"></dd></div>
+        <div><dt>本周专注次数</dt><dd id="week-focus"></dd></div>
+      </dl>
+      <div id="letter">
+        <p id="note"></p>
+        <img id="paw" class="stamped" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='%23CF4334'%3E%3Cellipse cx='11' cy='27' rx='6' ry='8'/%3E%3Cellipse cx='24' cy='16' rx='6' ry='9'/%3E%3Cellipse cx='40' cy='16' rx='6' ry='9'/%3E%3Cellipse cx='53' cy='27' rx='6' ry='8'/%3E%3Cpath d='M18 39q14-23 28 0c9 14-2 18-9 14q-5-3-10 0c-7 4-18 0-9-14'/%3E%3C/svg%3E">
+      </div>
+    </article>
+    <footer><button type="button" id="save" disabled><span id="save-day">保存手账卡片</span><span id="save-week" hidden>保存邮简分享图</span></button><button type="button" id="refresh">刷新</button></footer>
     <p id="saved" class="detail" role="status"></p>
   </main>
   <script src="cat-profiles.js"></script>
+  <script src="tuning.js"></script>
   <script src="pet-rewards.js"></script>
   <script src="locales/catalog.js"></script>
   <script src="locales/ui.js"></script>
@@ -114,21 +184,30 @@
       ['共同敲键','keys','下'], ['摸头呼噜','pets','次'], ['案头打盹','napSec','分'],
       ['推掉水杯','pushes','个'], ['起身休息','breaks','次'], ['慢眨眼','blinks','次'],
     ];
-    let data = null, reward = PetRewards.forPet();
+    let data = null, tune = {};
+    const tabs = [byId('today-tab'), byId('weekly-tab')];
+    const portraits = [byId('portrait'), byId('post-portrait')];
+    portraits[1].src = portraits[0].src;
+    byId('blank-mark').src = byId('paw').src;
+    const isWeekly = () => !byId('postcard').hidden;
 
     function summary(memory, today = new Date()) {
       const records = memory?.days || {}, dateKey = dayKey(today), entry = records[dateKey] || {};
       const keys = rounds(entry.keys), saved = memory?.wardrobe?.totalKeys;
       const lifetime = Math.max(keys, Number.isFinite(saved) ? rounds(saved) :
         Object.values(records).reduce((total, day) => total + rounds(day?.keys), 0));
-      const flags = entry.fishFlags | 0;
-      const activity = (flags & 1) + (flags & 2) + ((flags >>> 2) & 1);
+      const activity = PetRewards.activityTotal({tileFlags: entry.tileFlags ?? entry.fishFlags});
+      const glyphs = PetRewards.recent(entry.glyphs);
       const bond = Math.max(0, Number.isFinite(memory?.bond) ? memory.bond : 0);
       const tier = tiers.filter(([threshold]) => bond >= threshold).length - 1;
       const [base, label] = tiers[tier], nextTier = tiers[tier + 1];
       const firstDay = /^\d{4}-\d{2}-\d{2}$/.test(memory?.firstMet) ? Date.parse(memory.firstMet) : NaN;
       const together = Number.isFinite(firstDay) ? Math.max(1, (Date.parse(dateKey) - firstDay) / 86400000 + 1) : 1;
-      const weekdays = new Intl.DateTimeFormat(InkLocale.language, {weekday:'short'});
+      const locale=InkLocale.language;
+      const date=locale.startsWith('zh')
+        ? today.toLocaleDateString(locale,{month:'long',day:'numeric'})+' · '+today.toLocaleDateString(locale,{weekday:'long'})
+        : today.toLocaleDateString(locale,{month:'long',day:'numeric',weekday:'long'});
+      const weekdays = new Intl.DateTimeFormat(locale, {weekday:'short'});
       const week = Array.from({length:7}, (_, i) => {
         const day = localDay(today, i - 6), date = dayKey(day);
         return {date, name:i === 6 ? InkLocale.text('今天') : weekdays.format(day), keys:rounds(records[date]?.keys), today:i === 6};
@@ -136,8 +215,9 @@
       const goals = Array.isArray(entry.goals) ? entry.goals.filter(g => typeof g==='string' && g.trim()) : [];
       return {
         focus:rounds(entry.focus), goals,
-        dateKey, date:today.toLocaleDateString(InkLocale.language, {month:'long', day:'numeric', weekday:'long'}),
-        fish:activity + Math.floor(lifetime / 300) - Math.floor((lifetime - keys) / 300),
+        dateKey, date, term:PetRewards.solarTerm(today),
+        tiles:activity + Math.floor(lifetime / PetRewards.step) - Math.floor((lifetime - keys) / PetRewards.step),
+        glyphs, stamp:glyphs.filter(g=>g.rare).at(-1) || glyphs.at(-1),
         stats:metrics.map(([title, field, unit]) => [InkLocale.text(title), rounds(field === 'napSec' ? entry[field] / 60 : entry[field]), InkLocale.language==='en' && field!=='napSec' ? '' : InkLocale.text(unit)]),
         level:InkLocale.text(label), together,
         progress:nextTier ? (bond - base) / (nextTier[0] - base) : 1,
@@ -151,26 +231,70 @@
       if (content !== undefined) el.textContent = content;
       return el;
     }
+    function renderWeekly(today, format) {
+      const week = PetRewards.weekly(data, today);
+      const dates = new Intl.DateTimeFormat(InkLocale.language, {year:'numeric',month:'short',day:'numeric'});
+      byId('week-date').textContent = dates.formatRange(new Date(week.weekKey+'T12:00:00'), localDay(today,0));
+      byId('week-keys').textContent = format.format(week.keys);
+      byId('week-focus').textContent = format.format(week.focus);
+      const clock = h => String(h % 24).padStart(2,'0') + ':00';
+      byId('week-peak').textContent = week.peakHour === null ? '—' : clock(week.peakHour) + '–' + clock(week.peakHour+1);
+      byId('week-seal').classList.toggle('empty', !week.glyph);
+      byId('week-glyph').textContent = week.glyph ? PetRewards.face(week.glyph) : '';
+      byId('week-glyph').hidden = !week.glyph;
+      byId('blank-mark').hidden = !!week.glyph;
+      byId('main-glyph').hidden = !week.glyph;
+      byId('empty-week').hidden = !!week.glyph;
+      const caption = byId('week-caption');
+      caption.hidden = !week.glyph || InkLocale.language !== 'en';
+      caption.textContent = caption.hidden ? '' : '· ' + PetRewards.glyphs.find(g => g.ch === week.glyph).en;
+      const note = InkLocale.text(weeklyMessage(tune,week.weekKey));
+      // Let short Chinese sentences wrap at pauses, not in the middle of a word.
+      if (InkLocale.language.startsWith('zh')) {
+        byId('note').replaceChildren(...note.match(/[^，。！？…]+[，。！？…]*/g).map(part => element('span',part)));
+      } else byId('note').textContent = note;
+    }
     function render() {
       if (!data) return;
-      const s = summary(data), format = new Intl.NumberFormat(InkLocale.language);
+      const today = new Date(), format = new Intl.NumberFormat(InkLocale.language);
+      byId('save').disabled = false;
+      if (isWeekly()) return renderWeekly(today, format);
+      const s = summary(data, today);
+      const term = byId('term-seal'), label = InkLocale.text(s.term);
+      term.hidden = !s.term;
+      term.title = label;
+      term.setAttribute('aria-label',label);
+      const face = InkLocale.language === 'en' ? s.term : label;
+      term.firstElementChild.replaceChildren(...[...face].map(ch => element('span',ch)));
       byId('date').dateTime = s.dateKey;
       byId('date').textContent = s.date;
-      byId('reward-count').textContent = format.format(s.fish);
-      byId('reward-unit').textContent = PetRewards.units(reward, s.fish);
-      const icon = {
-        '小鱼干':'M21 12c-4-6-10-6-14-2L3 8v8l4-2c4 4 10 4 14-2Z M14 9a4 4 0 0 0 0 6 M16.5 11.5h1',
-        '骨头饼干':'M9 9h6a3 3 0 1 1 5 3 3 3 0 1 1-5 3H9a3 3 0 1 1-5-3 3 3 0 1 1 5-3Z',
-        '贝壳':'M10 19 3 11C1 4 23 4 21 11L14 19Z M12 18V6 M11 18 7 7 M13 18 17 7'
-      }[reward.name];
-      byId('fish').replaceChildren(...Array.from({length:Math.min(s.fish,5)}, () => {
-        const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
-        const path = document.createElementNS(svg.namespaceURI,'path');
-        svg.setAttribute('viewBox','0 0 24 24');
-        path.setAttribute('d',icon); path.setAttribute('fill','none'); path.setAttribute('stroke','currentColor');
-        path.setAttribute('stroke-width','1.7'); path.setAttribute('stroke-linejoin','round');
-        svg.append(path); return svg;
+      const prefix = byId('reward-prefix');
+      prefix.hidden = !['ja','ko'].includes(InkLocale.language);
+      prefix.textContent = prefix.hidden ? '' : InkLocale.text('活字');
+      byId('reward-count').textContent = format.format(s.tiles);
+      byId('reward-unit').textContent = PetRewards.units(s.tiles);
+      const stamp = byId('today-stamp');
+      stamp.hidden = !s.stamp;
+      stamp.className = 'glyph-tile' + (s.stamp?.rare ? ' rare' : '');
+      stamp.title = s.stamp ? InkLocale.text('今日活字印') + ' · ' + PetRewards.tooltip(s.stamp) : '';
+      stamp.textContent = s.stamp ? PetRewards.face(s.stamp.ch) : '';
+      // A legacy entry can have earnings without faces. The introductory
+      // print has a face but no spending value, so it does not replace an earning.
+      const faces = s.tiles + Number(s.glyphs.some(g => g.source === 'first'));
+      const recent = faces ? s.glyphs.slice(-Math.min(6,faces)) : [];
+      const strip = byId('tiles');
+      strip.replaceChildren(...recent.map(g => {
+        const tile = element('span',PetRewards.face(g.ch));
+        tile.className = 'glyph-tile' + (g.rare ? ' rare' : '');
+        tile.title = PetRewards.tooltip(g);
+        return tile;
       }));
+      const remaining = s.tiles - recent.filter(g => g.source !== 'first').length;
+      if (remaining>0) {
+        const more = element('span','+'+format.format(remaining));
+        more.className = 'tile-more';
+        strip.append(more);
+      }
       byId('sessions').textContent = format.format(s.focus);
       byId('goals').replaceChildren(...s.goals.map(goal => {
         const item = element('li');
@@ -197,31 +321,58 @@
         const tip = d.date + ' · ' + format.format(d.keys);
         item.tabIndex = 0;
         item.setAttribute('aria-label', tip + ' ' + InkLocale.text('下'));
-        item.style.setProperty('--height', 100 * d.keys / high + '%');
+        if(d.keys===0)item.classList.add('is-zero');
+        else item.style.setProperty('--height', 100 * d.keys / high + '%');
         item.onmouseenter = item.onfocus = () => { byId('tip').textContent = tip; };
         item.onmouseleave = item.onblur = () => { byId('tip').textContent = ''; };
         return item;
       }));
-      byId('save').disabled = false;
     }
 
+    function selectTab(weekly, fromEnvelope = false) {
+      const changed = weekly !== isWeekly();
+      for (const [index, tab] of tabs.entries()) {
+        const active = index === Number(weekly);
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        byId(tab.getAttribute('aria-controls')).hidden = !active;
+      }
+      byId('save-day').hidden = weekly;
+      byId('save-week').hidden = !weekly;
+      byId('saved').textContent = '';
+      render();
+      if (weekly && (changed || fromEnvelope)) window.webkit?.messageHandlers?.stats?.postMessage({readWeekly:true});
+    }
+    tabs.forEach((tab,index) => {
+      tab.onclick = () => selectTab(index === 1);
+      tab.onkeydown = event => {
+        if (!['ArrowRight','ArrowLeft','Home','End'].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1-index;
+        selectTab(next === 1);
+        tabs[next].focus();
+      };
+    });
     window.initStats = (memory, language, system, prefs) => {
       data = memory || {};
-      reward = PetRewards.forPet(prefs);
+      if (prefs?.tune !== undefined) tune = prefs.tune || {};
       if (language) InkLocale.set(language, system);
-      render();
+      if (prefs?.weekly === true) selectTab(true,true);
+      else render();
     };
     window.showPortrait = url => {
       if (typeof url !== 'string' || !url.startsWith('data:image/png;base64,')) return;
-      const portrait = byId('portrait');
-      portrait.onload = () => { portrait.hidden = false; };
-      portrait.onerror = () => { portrait.hidden = true; };
-      portrait.src = url;
+      for (const portrait of portraits) {
+        portrait.onload = () => { portrait.hidden = false; };
+        portrait.onerror = () => { portrait.hidden = true; };
+        portrait.src = url;
+      }
     };
 
     // Use actual DOM positions, including wrapped goals, to keep the PNG in sync.
     function drawCard() {
-      const card = byId('journal'), box = card.getBoundingClientRect(), c = element('canvas');
+      // The weekly share never visits the daily journal or its private focus goals.
+      const card = byId(isWeekly() ? 'postcard' : 'journal'), box = card.getBoundingClientRect(), c = element('canvas');
       c.width = Math.ceil(box.width * 2); c.height = Math.ceil(box.height * 2);
       const ctx = c.getContext('2d');
       ctx.scale(2,2);
@@ -253,7 +404,7 @@
       function paint(el) {
         // Measure the stamp in its unrotated box. DOM ranges otherwise
         // include the transformed bounds and rotate the lettering twice.
-        if (el.id==='seal') {
+        if (el.classList.contains('stamped')) {
           const rotation = new DOMMatrix(getComputedStyle(el).transform);
           const previous = el.style.transform;
           ctx.save();
@@ -280,6 +431,9 @@
           ctx.fillStyle=color;
           ctx.beginPath(); ctx.roundRect(x,y,width,h,radius); ctx.fill();
         };
+        if (el.classList.contains('glyph-tile')) {
+          ctx.save(); ctx.translate(0,2); rect(css.borderTopColor); ctx.restore();
+        }
         rect(css.backgroundColor);
         if (el===card) ctx.clip();
         if (css.borderTopStyle==='solid') {
@@ -295,18 +449,12 @@
           ctx.strokeStyle=css.borderBottomColor; ctx.setLineDash([3,3]);
           ctx.beginPath(); ctx.moveTo(x,y+h-.5); ctx.lineTo(x+w,y+h-.5); ctx.stroke(); ctx.setLineDash([]);
         }
-        if (el.id==='portrait' && el.complete && el.naturalWidth) {
+        if (el.tagName==='IMG' && el.complete && el.naturalWidth) {
           const ratio = Math.min(w/el.naturalWidth,h/el.naturalHeight);
           const pw=ratio*el.naturalWidth, ph=ratio*el.naturalHeight;
           ctx.drawImage(el,x+(w-pw)/2,y+(h-ph)/2,pw,ph);
         }
         if (el.id==='meter' && el.value) rect(css.getPropertyValue('--gold'),w*el.position);
-        if (el.tagName==='svg') {
-          ctx.save(); ctx.translate(x,y); ctx.scale(w/24,h/24);
-          ctx.lineWidth=1.7; ctx.lineJoin='round'; ctx.strokeStyle=css.color;
-          ctx.stroke(new Path2D(el.firstChild.getAttribute('d'))); ctx.restore();
-          return;
-        }
         for (const child of el.childNodes) {
           if (child.nodeType===Node.ELEMENT_NODE) paint(child);
           else if (child.nodeType===Node.TEXT_NODE && child.data.trim()) paintText(child,css);
@@ -317,10 +465,12 @@
     }
 
     byId('save').onclick = async () => {
-      const portrait = byId('portrait');
+      const weekly = isWeekly(), portrait = portraits[Number(weekly)];
       if (portrait.src && !portrait.complete) await portrait.decode().catch(() => {});
+      if (weekly !== isWeekly()) return;
       const url = drawCard().toDataURL('image/png');
-      const name = '墨爪键盘猫-小结-' + dayKey(new Date()) + '.png';
+      const name = weekly ? '墨爪键盘猫-本周邮简-' + PetRewards.weekKey() + '.png' :
+        '墨爪键盘猫-小结-' + dayKey(new Date()) + '.png';
       const host = window.webkit?.messageHandlers?.stats;
       if (host) {
         host.postMessage({save:{name, base64:url.slice(url.indexOf(',') + 1)}});
@@ -338,7 +488,9 @@
     if (new URLSearchParams(location.search).has('demo')) {
       const today = new Date(), days = {};
       [370,820,2517,0,3100,702,1029].forEach((keys, i) => {
-        days[dayKey(localDay(today, i - 6))] = {keys, pets:6, napSec:1320, pushes:1, breaks:2, focus:2, goals:['修完登录页样式'], blinks:3, fishFlags:7};
+        const hours = Array(24).fill(0);
+        hours[15] = keys;
+        days[dayKey(localDay(today, i - 6))] = {keys, hours, pets:6, napSec:1320, pushes:1, breaks:2, focus:2, goals:['修完登录页样式'], blinks:3, tileFlags:7, glyphs:[{ch:"茶",source:"keys"},{ch:"墨",source:"focus"},{ch:"灯",source:"keys"}]};
       });
       initStats({firstMet:dayKey(localDay(today, -18)), bond:63, days});
     }
