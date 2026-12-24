@@ -199,11 +199,19 @@ impl Store {
             && self.counters.is_none()
     }
 
-    // Only attempt initial registration when the user's choice can persist.
-    pub fn claim_login_default(&mut self) -> bool {
+    // Missing = undecided on a new profile, false = retry an incomplete
+    // registration, true = registration verified or the user made a choice.
+    pub fn needs_login_default(&self) -> bool {
         self.can_write_preferences && self.can_write_counters
-            && self.get("loginDefaultApplied").is_none()
-            && self.edit_preference("loginDefaultApplied", Some(Value::Bool(true))).is_ok()
+            && match self.get("loginDefaultApplied") {
+                None => self.is_new_profile(),
+                Some(Value::Bool(false)) => true,
+                _ => false,
+            }
+    }
+
+    pub fn finish_login_default(&mut self) {
+        self.set("loginDefaultApplied", Value::Bool(true));
     }
 
     pub fn fullscreen_modes(&self) -> (bool, bool) {
@@ -305,13 +313,14 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("settings.json");
         let mut s = Store::open(file.clone());
-        assert!(s.claim_login_default());
+        assert!(s.needs_login_default());
+        s.finish_login_default();
         assert!(s.is_new_profile());
-        assert!(!s.claim_login_default());
+        assert!(!s.needs_login_default());
         assert!(!shared_preference("loginDefaultApplied"));
-        assert!(!Store::open(file.clone()).claim_login_default());
+        assert!(!Store::open(file.clone()).needs_login_default());
         std::fs::write(file.clone(), b"not a profile").unwrap();
-        assert!(!Store::open(file).claim_login_default());
+        assert!(!Store::open(file).needs_login_default());
     }
 
     #[test]

@@ -15,7 +15,7 @@ import WebKit
         PermissionSystem(appURL: Bundle.main.bundleURL, temporary: temporary,
             open: { self.opened.append($0); return self.success },
             reveal: { self.revealed.append($0) },
-            desk: { PermissionDesk(front:self.front,area:self.area,target:self.target,avoid:[]) },
+            desk: { PermissionDesk(front:self.front,area:self.area,target:self.front ? self.target : nil,avoid:[]) },
             quit: { self.quit += 1 },
             restart: { url, completion in self.restarted.append(url); completion(true,nil) },
             requestAccess:{ self.requests += 1 },install:{ done in self.installs += 1; done(self.success) })
@@ -82,21 +82,73 @@ private enum PermissionCheck {
         guide.refresh()
     }
 
-    static func verifyDrag(_ card: PermissionCard) throws {
-        guard let item = card.icon.draggingItem(), let writer = item.item as? NSURL else {
-            throw Failure(reason:"missing URL pasteboard writer")
+    static func verifyDrag(_ card: PermissionCard, install: Bool = false) throws {
+        let mouse = { (r: CGRect) in CGPoint(x:r.midX, y:r.midY) }
+        for area in [card.icon.frame,card.heading.frame,card.detail.frame,CGRect(x:78,y:28,width:4,height:8)] {
+            let point = mouse(area)
+            let hit = card.hitTest(card.convert(point,to:card.superview))
+            try expect(hit === card,"title, text, icon and whitespace start a drag")
+            guard let item = card.draggingItem(at:point), let writer = item.item as? NSURL else {
+                throw Failure(reason:"missing URL pasteboard writer")
+            }
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            try expect(board.writeObjects([writer]),"private drag pasteboard")
+            let files = board.readObjects(forClasses: [NSURL.self],options:[.urlReadingFileURLsOnly:true]) as? [URL]
+            try expect(board.types?.contains(.fileURL) == true && files?.count == 1 &&
+                       files?.first?.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL &&
+                       item.draggingFrame.width > card.bounds.width/2 && item.draggingFrame.contains(point),
+                       "drag keeps the grip point and carries one actual bundle")
         }
-        let board = NSPasteboard.withUniqueName()
-        defer { board.releaseGlobally() }
-        try expect(board.writeObjects([writer]),"private drag pasteboard")
-        let files = board.readObjects(forClasses: [NSURL.self],options:[.urlReadingFileURLsOnly:true]) as? [URL]
-        try expect(board.types?.contains(.fileURL) == true && files?.count == 1 &&
-                   files?.first?.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL &&
-                   item.draggingFrame.width > 32, "drag payload must be the running .app file")
-        card.icon.onDrag?(true)
-        try expect(card.window?.ignoresMouseEvents == true, "floating bar must yield during drag")
-        card.icon.onDrag?(false)
-        try expect(card.window?.ignoresMouseEvents == false, "cancelling drag must restore controls")
+        for button in [card.primary,card.secondary,card.close] {
+            let point=card.convert(mouse(button.frame),to:card.superview)
+            try expect(card.hitTest(point) === button, "buttons stay clickable")
+        }
+        let mask=card.operations(for:.outsideApplication)
+        try expect(card.operations(for:.withinApplication).isEmpty && !mask.contains(.move) &&
+                   mask == (install ? .copy : [.copy,.link,.generic]),"system and installer masks differ")
+    }
+
+    static func loginPolicy() async throws {
+        let domain="local.inkpaw.logincheck."+UUID().uuidString
+        let defaults=UserDefaults(suiteName:domain)!
+        defer { defaults.removePersistentDomain(forName:domain) }
+        var state:SMAppService.Status = .notFound
+        var attempts=0
+        let item=LoginItem(defaults:defaults,available:true,status:{state},change:{ enabled in
+            attempts+=1
+            if attempts==1 { throw CocoaError(.fileWriteUnknown) }
+            state=enabled ? .enabled : .notRegistered
+        })
+        defaults.set(true, forKey:"onboarded")
+        item.noteFirstLaunch()
+        try expect(!item.applyInitialDefault() && attempts==0,"do not infer consent from an existing profile")
+        defaults.removeObject(forKey:"onboarded")
+        item.noteFirstLaunch()
+        try expect(DesktopPreferences.isNewProfile(defaults),"pending login default does not skip onboarding")
+        defaults.set(0.90, forKey:"catScale")
+        try expect(item.applyInitialDefault() && !defaults.bool(forKey:LoginItem.initialized) && attempts==0,"not found is retryable")
+        state = .notRegistered
+        var refreshed=false
+        item.startDefaultRegistration { refreshed=true }
+        try expect(attempts==1 && !defaults.bool(forKey:LoginItem.initialized),"transient register failure is not a choice")
+        try await wait("delayed login registration") { refreshed }
+        try expect(state == .enabled && attempts==2 && defaults.bool(forKey:LoginItem.initialized),"retry registers the freshly installed copy")
+        item.set(false)
+        try expect(!item.applyInitialDefault() && attempts==3 && state == .notRegistered,"manual off survives restart")
+        defaults.removeObject(forKey:LoginItem.initialized)
+        defaults.removeObject(forKey:"catScale")
+        item.noteFirstLaunch()
+        state = .requiresApproval
+        try expect(!item.applyInitialDefault() && attempts==3 && item.settings["approval"] as? Bool == true &&
+                   item.settings["on"] as? Bool == false,"pending approval is not reported as active")
+        defaults.removeObject(forKey:LoginItem.initialized)
+        item.noteFirstLaunch()
+        state = .notRegistered
+        try expect(!item.applyInitialDefault() && attempts==4 && state == .enabled,"first launch registers by default")
+        state = .notRegistered
+        try expect(!item.applyInitialDefault() && attempts==4,"external opt-out survives launch")
+        print("PASS first-launch login, temporary failure, retry, pending approval and manual opt-out")
     }
 
     static func placement() throws {
@@ -144,7 +196,7 @@ private enum PermissionCheck {
         try expect(app.loginItem.settings["disabled"] as? Bool == true && loginCalls==0, "no login service access")
         try expect((defaults.persistentDomain(forName:domain) ?? [:]).isEmpty && desk.opened.isEmpty && desk.revealed.isEmpty,
                    "no persisted defaults, automatic folder or settings actions")
-        try verifyDrag(card)
+        try verifyDrag(card,install:true)
         try pictures(guide,defaults:defaults,name:"install")
         desk.success=false
         try click(card.primary)
@@ -209,6 +261,20 @@ private enum PermissionCheck {
         try expect(defaults.bool(forKey:InputPermissionGuide.resumeKey),"allow a single system restart during first-run permission")
         try verifyDrag(card)
         try pictures(guide,defaults:defaults,name:"input")
+        let frame = panel.frame
+        card.onDrag?(true)
+        desk.target.origin.x+=90
+        guide.refresh()
+        try expect(frame == panel.frame, "do not move the source while dragging")
+        card.onDrag?(false)
+        card.onDrop?([])
+        try expect(guide.stage == .rejected && !app.keyboardAllowed,"rejected drop shows add instructions")
+        try pictures(guide,defaults:defaults,name:"rejected")
+        card.onDrop?(.link)
+        try expect(guide.stage == .dropped && !app.keyboardAllowed,"drop alone does not imply permission")
+        try pictures(guide,defaults:defaults,name:"dropped")
+        desk.target.origin.x-=90
+        guide.show(.welcome)
         defaults.set("en",forKey:"language")
         app.pushOptions()
         try await wait("live welcome and guide language change") {
@@ -217,10 +283,12 @@ private enum PermissionCheck {
                 && card.heading.stringValue == InkLanguage.text("在「输入监控」中打开墨爪",defaults:defaults)
         }
         try click(card.primary)
-        try expect(guide.panel===panel && desk.opened.count==2,"one helper even on repeat")
+        try expect(guide.panel===panel && desk.opened.count==3,"one helper even on repeat")
+        let fixedPosition=panel.frame
         desk.front=false
         guide.refresh()
-        try expect(panel.isVisible && desk.requests==2,"registration and guide survive system prompt")
+        try expect(panel.frame==fixedPosition,"a file picker cannot push the guide to centre screen")
+        try expect(panel.isVisible && desk.requests==3,"registration and guide survive system prompt")
         desk.front=true
         desk.target.origin.x-=280
         guide.refresh()
@@ -289,7 +357,8 @@ private enum PermissionCheck {
             try await settings.evaluateJavaScript("care.keyboardAccess && document.getElementById('keyboard-restart').hidden") as? Bool == true
         }
         guide.show(.settings)
-        try expect(guide.panel==nil,"already allowed opens the pane without another guide")
+        try expect(guide.panel?.isVisible == true,"explicit settings help remains available with cached permission")
+        guide.dismiss()
         app.input.recordKeyboardAccess(authorized:false,attached:false)
         try expect(guide.panel==nil,"revocation must not automatically reopen a guide")
         guide.show(.settings)
@@ -307,7 +376,7 @@ private enum PermissionCheck {
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)
         Task { @MainActor in
-            do { try placement(); try installer(); try relaunch(); try await permission(); exit(0) }
+            do { try placement(); try await loginPolicy(); try installer(); try relaunch(); try await permission(); exit(0) }
             catch { fputs("FAIL \(error)\n",stderr); exit(1) }
         }
         application.run()

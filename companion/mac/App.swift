@@ -189,6 +189,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             permissionGuide.showInstallation()
             return
         }
+        #if INKPAW_DISTRIBUTION
+        loginItem.noteFirstLaunch()
+        #endif
         loadDesktopPanels()
         if defaults.bool(forKey: "obsEnabled") { setOBS(true) }
 
@@ -200,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.toolTip = InkLanguage.text("墨爪 · 点开养猫设置，右键打开菜单", defaults: defaults)
         links.start()
         #if INKPAW_DISTRIBUTION
-        loginItem.applyInitialDefault()
+        loginItem.startDefaultRegistration { [weak self] in self?.settings.refresh() }
         updates.schedule()
         #endif
         updateStatusTitle()

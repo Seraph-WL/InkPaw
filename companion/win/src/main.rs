@@ -1738,7 +1738,11 @@ fn on_menu(app: &AppHandle, command: &str) {
 
 fn set_autostart(app: &AppHandle, desired: Mode) {
     if let Err(e) = autostart::set(desired) { log(&format!("could not change startup preference: {e}")); }
-    else { host(app).autostart=autostart::current(); }
+    else {
+        let mut h=host(app);
+        h.autostart=autostart::current();
+        if h.autostart == desired { h.store.finish_login_default(); }
+    }
 }
 
 fn toggle_admin(app: &AppHandle) {

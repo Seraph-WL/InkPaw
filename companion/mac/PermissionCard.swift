@@ -2,11 +2,9 @@ import AppKit
 
 // Use the existing bundle's file URL. Do not drag a rendered image, a path
 // string or an application located by bundle identifier (which can be stale).
-final class PermissionAppIcon: NSView, NSDraggingSource {
+final class PermissionAppIcon: NSView {
     let fileURL: URL
     private let image: NSImage
-    private var pressed: NSEvent?
-    var onDrag: ((Bool) -> Void)?
     private var imageFrame: CGRect { CGRect(x: 4,y: 9,width: 54,height: 54) }
 
     init(url: URL) {
@@ -35,39 +33,79 @@ final class PermissionAppIcon: NSView, NSDraggingSource {
         }
     }
 
+}
+
+// The entire guide except the controls is a file drag source. Keep the
+// preview separate from the pasteboard, which carries one real application.
+final class PermissionCard: NSView, NSDraggingSource {
+    var onDrag: ((Bool) -> Void)?
+    var onDrop: ((NSDragOperation) -> Void)?
+    private var pressed: NSEvent?
+    private var installing = false
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
-    override func mouseDown(with event: NSEvent) { pressed = event }
-    override func mouseUp(with event: NSEvent) { pressed = nil }
-    override func mouseDragged(with event: NSEvent) {
-        guard let start = pressed else { return }
-        let p = event.locationInWindow, origin = start.locationInWindow
-        guard hypot(p.x-origin.x,p.y-origin.y) >= 3, let item = draggingItem() else { return }
-        pressed = nil
-        let session = beginDraggingSession(with: [item], event: start, source: self)
-        session.animatesToStartingPositionsOnCancelOrFail = true
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        for button in [primary,secondary,close] where hit === button || hit.isDescendant(of:button) {
+            return hit
+        }
+        return self
     }
 
-    func draggingItem() -> NSDraggingItem? {
-        guard fileURL.isFileURL, fileURL.pathExtension.lowercased() == "app",
-              FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
-        let item = NSDraggingItem(pasteboardWriter: fileURL as NSURL)
-        item.setDraggingFrame(imageFrame, contents: image)
+    override func resetCursorRects() {
+        addCursorRect(bounds,cursor:.openHand)
+        for button in [primary,secondary,close] { addCursorRect(button.frame,cursor:.arrow) }
+    }
+
+    override func mouseDown(with event:NSEvent) { pressed=event }
+    override func mouseUp(with event:NSEvent) { pressed=nil }
+    override func mouseDragged(with event:NSEvent) {
+        guard let start=pressed else { return }
+        let p=event.locationInWindow, origin=start.locationInWindow
+        guard hypot(p.x-origin.x,p.y-origin.y)>=3 else { return }
+        pressed=nil
+        guard let item=draggingItem(at:convert(p,from:nil)) else { return }
+        let session=beginDraggingSession(with:[item],event:event,source:self)
+        session.animatesToStartingPositionsOnCancelOrFail=true
+    }
+
+    func draggingItem(at point:CGPoint) -> NSDraggingItem? {
+        let url=icon.fileURL
+        guard url.isFileURL, url.pathExtension.lowercased()=="app",
+              Bundle(url:url)?.executableURL != nil,
+              let bitmap=bitmapImageRepForCachingDisplay(in:bounds) else { return nil }
+        cacheDisplay(in:bounds,to:bitmap)
+        let preview=NSImage(size:bounds.size)
+        preview.addRepresentation(bitmap)
+        let item=NSDraggingItem(pasteboardWriter:url as NSURL)
+        // Retain the grip point on the scaled card so the cursor never jumps.
+        let scale:CGFloat=0.68
+        let rect=NSRect(x:point.x*(1-scale),y:point.y*(1-scale),
+                        width:bounds.width*scale,height:bounds.height*scale)
+        item.setDraggingFrame(rect,contents:preview)
         return item
     }
 
-    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        // The installer tile must never move the running app or make an alias.
-        context == .outsideApplication ? .copy : []
+    func operations(for context:NSDraggingContext) -> NSDragOperation {
+        guard context == .outsideApplication else { return [] }
+        // File installation must copy. Privacy panes can negotiate a link
+        // or a generic import. Never offer a move of a running application.
+        return installing ? .copy : [.copy,.link,.generic]
     }
-    func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) { onDrag?(true) }
-    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        // A successful drop does not tell us whether the user approved access.
-        onDrag?(false)
-    }
-}
 
-final class PermissionCard: NSView {
+    func draggingSession(_ session:NSDraggingSession, sourceOperationMaskFor context:NSDraggingContext) -> NSDragOperation {
+        operations(for:context)
+    }
+    func draggingSession(_ session:NSDraggingSession, willBeginAt screenPoint:NSPoint) {
+        onDrag?(true)
+    }
+    func draggingSession(_ session:NSDraggingSession, endedAt screenPoint:NSPoint, operation:NSDragOperation) {
+        onDrag?(false)
+        onDrop?(operation)
+    }
+
     let icon: PermissionAppIcon
     let heading = NSTextField(wrappingLabelWithString: "")
     let detail = NSTextField(wrappingLabelWithString: "")
@@ -128,20 +166,35 @@ final class PermissionCard: NSView {
         switch stage {
         case .missing:
             heading.stringValue = text(/*i18n*/ "在「输入监控」中打开墨爪")
-            detail.stringValue = text(/*i18n*/ "列表里没有墨爪？把左侧图标拖进列表，再打开开关。若系统提示，请退出并重新打开墨爪。")
+            detail.stringValue = [
+                text(/*i18n*/ "列表里已有墨爪？打开右侧开关即可。"),
+                text(/*i18n*/ "找不到？先点左下角「＋」，按提示验证。"),
+                text(/*i18n*/ "把整条提示拖进文件选择窗口，点「添加」。")
+            ].joined(separator: "\n")
         case .failed:
             heading.stringValue = text(/*i18n*/ "请手动打开「系统设置」")
-            detail.stringValue = text(/*i18n*/ "在「隐私与安全性」中选择「输入监控」。把左侧图标拖进列表，打开墨爪旁的开关。")
+            detail.stringValue = text(/*i18n*/ "在「隐私与安全性」中打开「输入监控」。点「＋」后，将这条提示拖进选取窗口。")
+        case .rejected:
+            heading.stringValue = text(/*i18n*/ "先点列表左下角的「＋」")
+            detail.stringValue = [
+                text(/*i18n*/ "按提示验证身份，等文件选择窗口打开。"),
+                text(/*i18n*/ "把整条提示拖进文件选择窗口，点「添加」。"),
+                text(/*i18n*/ "也可以在「应用程序」里手动选择墨爪。")
+            ].joined(separator: "\n")
+        case .dropped:
+            heading.stringValue = text(/*i18n*/ "选中墨爪后，点「添加」")
+            detail.stringValue = text(/*i18n*/ "回到「输入监控」，打开墨爪旁的开关。若系统提示，请重新启动墨爪。")
         case .restart:
             heading.stringValue = text(/*i18n*/ "已允许输入监控")
             detail.stringValue = text(/*i18n*/ "键盘互动尚未连接，请重新启动墨爪使更改生效。")
         case .install, .installFailed:
-            heading.stringValue = stage == .install ? text(/*i18n*/ "先安装墨爪") : text(/*i18n*/ "可将左侧图标拖入「应用程序」")
+            heading.stringValue = stage == .install ? text(/*i18n*/ "先安装墨爪") : text(/*i18n*/ "可将这条提示拖入「应用程序」")
             detail.stringValue = stage == .install
-                ? text(/*i18n*/ "移入后将自动启动。也可以把左侧图标拖到「应用程序」文件夹。")
-                : text(/*i18n*/ "把左侧图标拖到「应用程序」文件夹，关闭此窗口，再从那里打开墨爪。")
+                ? text(/*i18n*/ "移入后将自动启动。也可以拖动这条提示到「应用程序」文件夹。")
+                : text(/*i18n*/ "将这条提示拖到「应用程序」文件夹，关闭此窗口，再从那里打开墨爪。")
         }
         let installation = stage == .install || stage == .installFailed
+        installing = installation
         let restart = stage == .restart
         primary.keyEquivalent = installation ? "\r" : ""
         primary.title = installation ? text(/*i18n*/ "一键移入应用程序")
@@ -153,6 +206,7 @@ final class PermissionCard: NSView {
         icon.setAccessibilityLabel(text(/*i18n*/ "拖动墨爪应用"))
         icon.toolTip = icon.fileURL.path
         arrange(width: width)
+        window?.invalidateCursorRects(for:self)
     }
 
     private func arrange(width: CGFloat) {

@@ -6,6 +6,7 @@ import ServiceManagement
 @MainActor
 final class LoginItem {
     static let initialized = "loginDefaultApplied"
+    private static let pending = "loginDefaultPending"
     private let defaults: UserDefaults
     private let available: Bool
     private let status: () -> SMAppService.Status
@@ -24,16 +25,56 @@ final class LoginItem {
         self.change = change
     }
 
-    func applyInitialDefault() {
-        guard available, !defaults.bool(forKey: Self.initialized) else { return }
+    // Capture this before the first panel saves its position or starts the journal.
+    func noteFirstLaunch() {
+        guard available, defaults.object(forKey: Self.initialized) == nil,
+              DesktopPreferences.isNewProfile(defaults) else { return }
+        defaults.set(true, forKey: Self.pending)
+    }
+
+    private func finishDefault() {
         defaults.set(true, forKey: Self.initialized)
-        guard status() == .notRegistered else { return }
-        set(true)
+        defaults.removeObject(forKey: Self.pending)
+    }
+
+    // A fresh install can reach us before Launch Services can find the app.
+    // Record the default only once the OS reports an entry. A failed attempt
+    // must not be mistaken for a user opting out.
+    @discardableResult
+    func applyInitialDefault() -> Bool {
+        guard available, !defaults.bool(forKey: Self.initialized) else { return false }
+        guard defaults.bool(forKey: Self.pending) else { return false }
+        failure = ""
+        var value = status()
+        if value == .notRegistered {
+            do { try change(true) }
+            catch { failure = error.localizedDescription }
+            value = status()
+        }
+        if value == .enabled || value == .requiresApproval {
+            finishDefault()
+            failure = ""
+            return false
+        }
+        if failure.isEmpty {
+            failure = InkLanguage.text("系统暂未登记登录项，请稍后重试。", defaults: defaults)
+        }
+        return true
+    }
+
+    func startDefaultRegistration(refresh: @escaping () -> Void) {
+        guard applyInitialDefault() else { return }
+        // A manual change during the delay wins, including an explicit off.
+        DispatchQueue.main.asyncAfter(deadline: .now()+2) { [weak self] in
+            guard let self, !self.defaults.bool(forKey: Self.initialized) else { return }
+            self.applyInitialDefault()
+            refresh()
+        }
     }
 
     func set(_ enabled: Bool) {
         guard available else { return }
-        defaults.set(true, forKey: Self.initialized)
+        finishDefault()
         failure = ""
         let before = status()
         if enabled && (before == .enabled || before == .requiresApproval) { return }
@@ -48,9 +89,9 @@ final class LoginItem {
                     "status": InkLanguage.text("请先将墨爪复制到「应用程序」，再从那里打开。", defaults: defaults)]
         }
         let value = status()
-        return ["on": value == .enabled || value == .requiresApproval,
+        return ["on": value == .enabled,
                 "approval": value == .requiresApproval,
-                "status": value == .requiresApproval ? "请在系统登录项中允许墨爪。" : failure]
+                "status": value == .requiresApproval ? InkLanguage.text("请在系统登录项中允许墨爪。", defaults:defaults) : (value == .enabled ? "" : failure)]
     }
 
     static var statusLabel: String {

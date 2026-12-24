@@ -229,6 +229,7 @@
     const list=care.catShelf||[],select=byId('cat-shelf'),prior=select.value;select.replaceChildren();list.forEach((d,i)=>select.add(new Option(d.name,i)));if(prior&&+prior<list.length)select.value=prior;shelf.hidden=!list.length;
     const login=care.login||{};
     byId('login-switch').checked=!!login.on;
+    byId('login-switch').indeterminate=!!login.approval;
     byId('login-switch').disabled=!care.login || !!login.disabled;byId('login-status').textContent=login.status||'';
     byId('login-settings').hidden=!login.approval;
     const obs=care.obs||{};byId('obs-switch').checked=!!obs.url;byId('obs-status').textContent=obs.error|| (obs.url?'已启动 · '+Math.round(360*care.scale)+' × '+Math.round(368*care.scale):'已关闭');

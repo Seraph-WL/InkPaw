@@ -900,12 +900,9 @@ AI 伙伴|AI companion|AIパートナー|AI 夥伴|AI 친구
 先开启输入监控，再敲 3 下|Allow keyboard input, then tap 3 keys|入力監視を許可し、キーを3回押してね|先開啟輸入監控，再敲 3 下|입력 모니터링을 켠 뒤 키를 세 번 누르세요
 请先将墨爪复制到「应用程序」，再从那里打开。|Copy InkPaw to Applications, then open it from there.|墨爪を「アプリケーション」にコピーして、そこから開いてください。|請先將墨爪拷貝到「應用程式」，再從那裡開啟。|InkPaw를 응용 프로그램 폴더에 복사한 다음 그곳에서 여세요.
 在「输入监控」中打开墨爪|Turn on InkPaw in Input Monitoring|「入力監視」で墨爪をオンにする|在「輸入監控」中開啟墨爪|입력 모니터링에서 InkPaw 켜기
-列表里没有墨爪？把左侧图标拖进列表，再打开开关。若系统提示，请退出并重新打开墨爪。|InkPaw missing? Drag the icon into the list and turn it on. Quit and reopen InkPaw if prompted.|一覧に墨爪がなければ、左のアイコンをドラッグして追加し、オンにします。指示が出たら墨爪を終了して開き直してください。|找不到墨爪？將左側圖示拖進列表，再打開開關。若系統提示，請結束並重新開啟墨爪。|목록에 InkPaw가 없다면 왼쪽 아이콘을 목록에 끌어다 놓고 스위치를 켜세요. 안내가 나오면 InkPaw를 종료하고 다시 여세요.
 请手动打开「系统设置」|Open System Settings manually|「システム設定」を開いてください|請手動開啟「系統設定」|시스템 설정을 직접 여세요
-在「隐私与安全性」中选择「输入监控」。把左侧图标拖进列表，打开墨爪旁的开关。|Go to Privacy & Security → Input Monitoring. Drag the icon into the list and turn on InkPaw.|「プライバシーとセキュリティ」から「入力監視」を開き、左のアイコンを一覧にドラッグして墨爪をオンにします。|在「隱私權與安全性」選擇「輸入監控」。將左側圖示拖進列表，開啟墨爪旁的開關。|개인정보 보호 및 보안에서 입력 모니터링을 선택하세요. 왼쪽 아이콘을 목록에 끌어다 놓고 InkPaw를 켜세요.
 已允许输入监控|Input Monitoring is allowed|入力監視が許可されました|已允許輸入監控|입력 모니터링이 허용됨
 先安装墨爪|Install InkPaw first|まず墨爪をインストール|先安裝墨爪|먼저 InkPaw를 설치하세요
-把左侧图标拖到「应用程序」文件夹，关闭此窗口，再从那里打开墨爪。|Drag the icon into Applications. Close this window, then open InkPaw from that folder.|左のアイコンを「アプリケーション」にドラッグし、このウインドウを閉じてから、そこから墨爪を開いてください。|將左側圖示拖到「應用程式」檔案夾，關閉此視窗，再從那裡開啟墨爪。|왼쪽 아이콘을 응용 프로그램 폴더로 드래그하세요. 이 창을 닫은 다음 해당 폴더에서 InkPaw를 여세요.
 打开应用程序文件夹|Open Applications|アプリケーションを開く|開啟應用程式檔案夾|응용 프로그램 폴더 열기
 在 Finder 中显示|Show in Finder|Finder に表示|在 Finder 中顯示|Finder에서 보기
 退出此副本|Quit this copy|このコピーを終了|結束此副本|이 복사본 종료
@@ -970,8 +967,19 @@ InkPaw v{new} 已发布（当前 v{current}）。现在下载吗？|InkPaw v{new
 保留现有设置和陪伴记录。|Your settings and journal will be kept.|設定と記録はそのまま残ります。|保留現有設定和陪伴紀錄。|설정과 함께한 기록은 그대로 유지됩니다.
 替换|Replace|置き換える|取代|교체
 取消|Cancel|キャンセル|取消|취소
-可将左侧图标拖入「应用程序」|Drag the icon into Applications|左のアイコンを「アプリケーション」へ|可將左側圖示拖入「應用程式」|왼쪽 아이콘을 응용 프로그램으로 드래그하세요
 一键移入应用程序|Move to Applications|アプリケーションに移動|一鍵移至應用程式|응용 프로그램으로 이동
 软件更新|Software Update|ソフトウェアアップデート|軟體更新|소프트웨어 업데이트
-移入后将自动启动。也可以把左侧图标拖到「应用程序」文件夹。|InkPaw opens after installation. You can also drag the icon on the left into Applications.|移動すると自動で起動します。左のアイコンを「アプリケーション」にドラッグすることもできます。|移入後會自動啟動。也可以將左側圖示拖到「應用程式」資料夾。|설치하면 자동으로 실행됩니다. 왼쪽 아이콘을 응용 프로그램 폴더로 드래그해도 됩니다.
+系统暂未登记登录项，请稍后重试。|The login item isn’t registered yet. Please try again shortly.|ログイン項目に登録できませんでした。しばらくしてからもう一度お試しください。|系統尚未登記登入項目，請稍後再試。|로그인 항목이 등록되지 않았습니다. 잠시 후 다시 시도하세요.
+可将这条提示拖入「应用程序」|Drag this bar into Applications|このバーを「アプリケーション」へ|可將這條提示拖入「應用程式」|이 안내 막대를 응용 프로그램에 끌어 놓으세요
+移入后将自动启动。也可以拖动这条提示到「应用程序」文件夹。|InkPaw opens after installation. You can also drag this bar into Applications.|移動すると自動で起動します。このバーを「アプリケーション」にドラッグしてもインストールできます。|移入後會自動啟動。也可以拖動這條提示到「應用程式」資料夾。|설치 후 자동으로 실행됩니다. 이 막대를 응용 프로그램 폴더로 끌어 놓아도 됩니다.
+将这条提示拖到「应用程序」文件夹，关闭此窗口，再从那里打开墨爪。|Drag this bar into Applications, close this window, then open InkPaw from there.|このバーを「アプリケーション」にドラッグし、この画面を閉じて移動先から InkPaw を開きます。|將這條提示拖到「應用程式」資料夾，關閉此視窗，再從那裡打開墨爪。|이 막대를 응용 프로그램 폴더에 끌어 놓고 이 창을 닫은 다음 그곳에서 InkPaw를 여세요.
+在「隐私与安全性」中打开「输入监控」。点「＋」后，将这条提示拖进选取窗口。|Open Privacy & Security → Input Monitoring. Click +, then drag this bar into the file picker.|「プライバシーとセキュリティ」で「入力監視」を開き、「＋」を押してこのバーをファイル選択画面にドラッグします。|在「隱私權與安全性」中打開「輸入監控」。按「＋」後將提示拖入選取視窗。|개인정보 보호 및 보안에서 입력 모니터링을 여세요. +를 누른 뒤 이 막대를 파일 선택 창에 끌어 놓으세요.
+先点列表左下角的「＋」|First, click + below the list|まず一覧左下の「＋」をクリック|先按列表左下角的「＋」|먼저 목록 왼쪽 아래의 +를 누르세요
+选中墨爪后，点「添加」|Select InkPaw, then click Add|InkPaw を選んで「追加」をクリック|選取墨爪後，按「加入」|InkPaw를 선택하고 추가를 누르세요
+回到「输入监控」，打开墨爪旁的开关。若系统提示，请重新启动墨爪。|In Input Monitoring, turn on InkPaw. Restart InkPaw if prompted.|「入力監視」に戻り、InkPaw をオンにします。案内が表示されたら InkPaw を再起動します。|回到「輸入監控」，打開墨爪旁的開關。若系統提示，請重新啟動墨爪。|입력 모니터링에서 InkPaw를 켜고, 안내가 표시되면 다시 시작하세요.
+列表里已有墨爪？打开右侧开关即可。|If InkPaw is listed, turn it on.|一覧に InkPaw があればオンにします。|列表裡已有墨爪？打開右側開關即可。|목록에 InkPaw가 있다면 켜 주세요.
+找不到？先点左下角「＋」，按提示验证。|If not, click + below the list and authenticate if asked.|なければ左下の「＋」を押し、必要なら認証します。|找不到？先按左下角「＋」，依提示驗證。|없다면 왼쪽 아래 +를 누르고 필요시 인증하세요.
+把整条提示拖进文件选择窗口，点「添加」。|Drag this bar into the file picker and click Add.|このバーをファイル選択画面にドラッグし、「追加」を押します。|將整條提示拖進檔案選取視窗，按「加入」。|이 막대를 파일 선택 창에 끌어 놓고 추가를 누르세요.
+按提示验证身份，等文件选择窗口打开。|Authenticate if asked and wait for the file picker.|必要なら認証して、ファイル選択画面を開きます。|依提示驗證身分，等檔案選取視窗打開。|필요시 인증한 뒤 파일 선택 창이 열릴 때까지 기다리세요.
+也可以在「应用程序」里手动选择墨爪。|Or select InkPaw in Applications.|「アプリケーション」から InkPaw を選ぶこともできます。|也可以在「應用程式」裡手動選取墨爪。|응용 프로그램에서 InkPaw를 직접 선택해도 됩니다.
 `;

@@ -6,17 +6,28 @@ pub enum Mode {
     RunKey,
 }
 
-/// Use the existing, user-visible tray toggle's registration. Never change
-/// an existing command, and never re-register on a subsequent launch.
+// Mark the initial choice only after we see the registry entry. A failed
+// write is retryable on the next launch. Never recreate an opted-out entry.
 pub fn initial(store: &mut super::Store, development: bool) -> Mode {
     if development { return Mode::Off; }
-    let mode = current();
-    if store.claim_login_default() && mode == Mode::Off {
-        match set(Mode::RunKey) {
-            Ok(()) => return current(),
-            Err(error) => super::log(&format!("login item unavailable: {error}")),
+    register_default(store, current, || set(Mode::RunKey))
+}
+
+fn register_default(
+    store: &mut super::Store,
+    read: impl Fn() -> Mode,
+    enable: impl FnOnce() -> std::io::Result<()>,
+) -> Mode {
+    let mut mode = read();
+    if !store.needs_login_default() { return mode; }
+    if mode == Mode::Off {
+        if let Err(error) = enable() {
+            super::log(&format!("login item unavailable: {error}"));
         }
+        mode = read();
     }
+    if mode == Mode::RunKey { store.finish_login_default(); }
+    else { store.set("loginDefaultApplied", serde_json::json!(false)); }
     mode
 }
 
@@ -72,4 +83,31 @@ pub fn current() -> Mode {
 #[cfg(not(windows))]
 pub fn set(_: Mode) -> std::io::Result<()> {
     Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn startup_default_checks_result_and_respects_user_removal() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut store = super::super::Store::open(file.clone());
+        let mode = Cell::new(Mode::Off);
+        let read = || mode.get();
+        assert_eq!(register_default(&mut store,read,|| Ok(())), Mode::Off);
+        store.set("catScale",serde_json::json!(0.9));
+        let mut store = super::super::Store::open(file.clone());
+        assert!(store.needs_login_default());
+        assert_eq!(register_default(&mut store,read,|| {
+            mode.set(Mode::RunKey);
+            Ok(())
+        }), Mode::RunKey);
+        let mut next = super::super::Store::open(file);
+        mode.set(Mode::Off);
+        assert_eq!(register_default(&mut next,read,|| panic!("reset user's choice")),Mode::Off);
+        assert_eq!(initial(&mut next,true), Mode::Off);
+    }
 }

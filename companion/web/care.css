@@ -186,6 +186,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 input[type=checkbox]{flex:none;appearance:none;-webkit-appearance:none;position:relative;width:32px;height:19px;background:var(--strong-line);border:1px solid transparent;border-radius:12px;margin:0;cursor:pointer}
 input[type=checkbox]::after{content:'';position:absolute;top:2px;left:2px;width:13px;height:13px;background:var(--card);border-radius:50%;transition:transform .14s}
 input[type=checkbox]:checked{background:var(--accent)}input[type=checkbox]:checked::after{transform:translateX(13px)}
+#login-switch:indeterminate{background:var(--amber,#e9ac33)}
+#login-switch:indeterminate::after{transform:translateX(6.5px)}
 input[type=checkbox]:disabled{opacity:.55;cursor:default}
 .hint,.default-marker,#obs-status,#keyboard-permission{color:var(--muted);font-size:12px;line-height:1.6}
 .hint{margin:6px 0 10px}p:empty{display:none}

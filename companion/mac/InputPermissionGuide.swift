@@ -130,7 +130,7 @@ struct PermissionSystem {
 @MainActor
 final class InputPermissionGuide {
     enum Source { case welcome, settings, installation }
-    enum Stage { case missing, failed, restart, install, installFailed }
+    enum Stage { case missing, failed, rejected, dropped, restart, install, installFailed }
     static let privacyURL = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
     static let applicationsURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
     static let resumeKey = "resumeInputWelcome"
@@ -180,7 +180,10 @@ final class InputPermissionGuide {
         }
         let opened = system.open(Self.privacyURL)
         stage = opened ? .missing : .failed
-        if opened && app.keyboardAllowed { dismiss(); return }
+        // A previously attached event tap can remain active after the user
+        // removes the privacy entry. An explicit request must still offer
+        // the file, but must not issue another permission prompt.
+        if opened && app.keyboardAllowed && source != .settings { dismiss(); return }
         poll(at: uptime)
     }
 
@@ -188,13 +191,15 @@ final class InputPermissionGuide {
         guard let source, source != .installation, let app, now >= nextPoll else { return }
         nextPoll = now + 0.35
         if app.links.paused { dismiss(); return }
+        if !app.keyboardAllowed { initiallyConnected = false }
         if app.keyboardAllowed && !initiallyConnected { dismiss(); return }
         if app.links.secure { panel?.orderOut(nil); return }
         guard !dragging else { return }
         let desk = system.desk()
         // TCC can show a system prompt or open Settings without a visible
         // window frame. Keep the draggable icon reachable in either case.
-        if stage != .failed { stage = app.input.needsRestart ? .restart : .missing }
+        if app.input.needsRestart { stage = .restart }
+        else if stage == .restart { stage = .missing }
         render(on: desk)
     }
 
@@ -245,9 +250,12 @@ final class InputPermissionGuide {
             card.secondary.action = #selector(secondaryAction)
             card.close.target = self
             card.close.action = #selector(closeAction)
-            card.icon.onDrag = { [weak self] dragging in
-                self?.dragging = dragging
-                self?.panel?.ignoresMouseEvents = dragging
+            card.onDrag = { [weak self] active in self?.dragging = active }
+            card.onDrop = { [weak self] operation in
+                guard let self, let source, source != .installation else { return }
+                // The drop result describes the destination, not TCC permission.
+                stage = operation.isEmpty ? .rejected : .dropped
+                refresh()
             }
         }
         let width = min(398, desk.area.width - 20)
@@ -257,7 +265,15 @@ final class InputPermissionGuide {
             card.configure(stage, width: width, defaults: app.defaults)
             panel?.title = card.heading.stringValue
         }
-        let placement = desk.frame(for: card.fittingSize)
+        var placement = desk.frame(for: card.fittingSize)
+        // A file picker or authentication sheet may temporarily replace
+        // Settings as the frontmost window. Don't jump to the screen centre.
+        if source != .installation, desk.target == nil, let previous=panel?.frame,
+           !previous.isEmpty, desk.area.contains(previous) {
+            let stable = CGRect(x:previous.minX,y:previous.maxY-placement.height,
+                                width:placement.width,height:placement.height)
+            if desk.area.contains(stable) { placement=stable }
+        }
         if panel?.frame != placement { panel?.setFrame(placement, display: true) }
         if panel?.isVisible == false { panel?.orderFrontRegardless() }
     }
@@ -281,7 +297,7 @@ final class InputPermissionGuide {
         case .restart:
             guard app?.input.needsRestart == true else { refresh(); return }
             app?.relaunch()
-        case .failed, .missing: openSettings()
+        case .failed, .missing, .rejected, .dropped: openSettings()
         }
     }
 

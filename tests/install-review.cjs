@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),dir=path.join(root,'build/install-review');
 const version=require('../companion/win/package.json').version;
 const lang=['zh','zh-TW','en','ja','ko'];
-const stages=[['install','从临时副本启动'],['input','拖入输入监控'],['fallback','无法直接打开设置时'],['restart','系统要求重启时']];
+const stages=[['install','从临时副本启动'],['input','点＋后拖进选取窗口'],['rejected','未接收时的指引'],['dropped','文件选中，等待本人添加'],['fallback','无法直接打开设置时'],['restart','系统要求重启时']];
 function verify(file){
   const value=fs.readFileSync(path.join(dir,file));
   if(value.length<300||value.toString('ascii',1,4)!=='PNG')throw Error(file);
@@ -43,7 +43,7 @@ button,select{font:inherit;font-weight:600;font-size:13px;color:var(--text);back
 <figure><div class="os-art"><img src="sidebar.png" alt="安装侧图"><img src="header.png" alt="向导页头"></div><figcaption>Windows 安装向导插图，尚未在 Windows 真机安装</figcaption></figure></div></section>
 <section id="grant"><div class="row"><h2><em>03</em>需要跟敲时再授权</h2><div class="choices">
 <select aria-label="实拍语言" id="locale"><option value="zh">简体中文</option><option value="zh-TW">繁體中文</option><option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option></select>
-<button id="day">亮色</button><button id="night">暗色</button></div></div><p>在系统列表里没看到墨爪时，可以拖入浮条上的应用图标。输入监控开关仍需本人确认。切换语言和外观也会更新下方编程伴侣的实拍。</p>
+<button id="day">亮色</button><button id="night">暗色</button></div></div><p>列表里没有墨爪时，点「＋」并按提示验证，将整条提示拖到文件选择器，确认选中墨爪后点「添加」。输入监控开关仍需本人确认。切换语言和外观也会更新下方编程伴侣的实拍。</p>
 <div class="two">${stages.map(([id,label])=>'<figure class="permission"><a><img data-file="permissions/'+id+'" alt="'+label+'"></a><figcaption>'+label+'</figcaption></figure>').join('')}</div>
 <details><summary>查看初见引导</summary><figure><a href="hello-permission.png"><img src="hello-permission.png" alt="初见入口" loading="lazy"></a></figure></details></section>
 <section id="tools"><div class="row"><h2><em>04</em>和多款开发工具一起工作</h2><a href="#grant"><small>切换语言与外观 ↑</small></a></div><p>三个工具、四个匿名会话的模拟任务。打开单项开关后写入个人配置，第一次收到事件才点亮状态。仍在等待确认的任务会继续等你，其他任务的完成提示不会打断它。</p>
@@ -72,4 +72,4 @@ function paint(){
 by('day').onclick=()=>{dark=false;paint()};by('night').onclick=()=>{dark=true;paint()};by('locale').onchange=paint;paint();
 </script></html>`;
 fs.writeFileSync(path.join(dir,'index.html'),page);
-console.log('PASS · 66 local review images and an offline index');
+console.log('PASS · 86 local review images and an offline index');

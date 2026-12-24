@@ -102,6 +102,7 @@ final class Receiver:NSView {
         writes.append(on)
         loginStatus = on ? .enabled : .notRegistered
     })
+    item.noteFirstLaunch()
     item.applyInitialDefault()
     try check(writes == [true] && item.settings["on"] as? Bool == true,
               "login is enabled once by default without changing onboarding")
@@ -112,6 +113,7 @@ final class Receiver:NSView {
               DesktopPreferences.isNewProfile(defaults),"a login opt-out survives relaunch")
     loginStatus = .requiresApproval
     defaults.removeObject(forKey: LoginItem.initialized)
+    item.noteFirstLaunch()
     item.applyInitialDefault()
     try check(writes == [true,false] && item.settings["approval"] as? Bool == true,
               "a system approval request is never retried behind the user's back")
@@ -130,15 +132,15 @@ final class Receiver:NSView {
     let main=app.main
     for state in StatusPaw.allCases {
         let icon = state.image
-        try check(!icon.isTemplate && icon.size == NSSize(width:18,height:18), "menu mark is the 18pt InkPaw icon")
+        try check(icon.isTemplate && icon.size == NSSize(width:18,height:18), "menu mark is an 18pt template")
     }
     app.keyboardAllowed = false
     try check(app.statusPaw == .waiting, "permission dot")
     app.keyboardAllowed = true
     app.manuallyHidden = true
-    try check(app.statusPaw == .resting, "dimmed while hidden")
+    try check(app.statusPaw == .resting, "outline while hidden")
     app.manuallyHidden = false
-    try check(app.statusPaw == .online, "full color after wake and show")
+    try check(app.statusPaw == .online, "solid paw after wake and show")
     let area=NSScreen.main!.visibleFrame
     var rect=CGRect(x:area.midX-180,y:area.midY-184,width:360,height:368)
     let receiver=NSPanel(contentRect:rect,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
@@ -324,10 +326,10 @@ final class Receiver:NSView {
     try check(app.obs==nil,"settings disabled the local OBS listener")
     _=try await js(main.webView,"cat.sleepNow();1")
     try await Task.sleep(nanoseconds:250_000_000)
-    try check(app.statusPaw == .resting, "sleep event dims the status icon")
+    try check(app.statusPaw == .resting, "sleep event switches to an outline")
     app.handleKey(0,down:true)
     try await Task.sleep(nanoseconds:250_000_000)
-    try check(app.statusPaw == .online, "wake event restores the status icon")
+    try check(app.statusPaw == .online, "wake event restores the solid paw")
     app.handleKey(0,down:false)
     _ = try await js(settings,"applyPrefs({agentEnabled:true,focusGoal:'Review',musicEnabled:true});1")
     try await Task.sleep(nanoseconds:400_000_000)
