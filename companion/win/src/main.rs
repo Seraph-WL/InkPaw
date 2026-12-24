@@ -203,7 +203,7 @@ struct Host {
     last_pad: Option<u32>,
     mouse_held_since: [Option<Instant>; 3],
     held: HashMap<u32,(u16, Option<&'static str>, Instant)>,
-    autostart: Mode,
+    login_failed: bool,
     pomodoro: bool,
     page_failed: bool,
 }
@@ -1450,8 +1450,13 @@ fn refresh_settings(app:&AppHandle) {
         prefs["autoUpdate"]=json!(h.updates.automatic);
         prefs["update"]=h.updates.report.clone();
         prefs["pauseShortcut"]=json!(h.pause_shortcut);
-        if !DEV {prefs["login"]=json!({"on":h.autostart!=Mode::Off});}
+
         for key in ["catShelf","hideShortcut"]{if let Some(v)=h.store.get(key){prefs[key]=v.clone();}}
+    }
+    if !DEV {
+        let failed = host(app).login_failed;
+        let status = if failed { language::text(app,"未能更改登录项，请重试。") } else { String::new() };
+        prefs["login"]=json!({"on":autostart::current()==Mode::RunKey,"status":status});
     }
     let _=window.eval(format!("initCare({prefs})"));
 }
@@ -1589,7 +1594,7 @@ fn on_settings_message(app: &AppHandle, body: &Value) {
         return;
     }
     if let Some(on)=body.get("loginSwitch").and_then(Value::as_bool){
-        if !DEV {set_autostart(app,if on{Mode::RunKey}else{Mode::Off});}
+        if !DEV {set_autostart(app,if on{Mode::RunKey}else{Mode::Off}); refresh_menu(app);}
         refresh_settings(app);return;
     }
     if let Some(on)=body.get("obsSwitch").and_then(Value::as_bool){set_obs(app,on);return;}
@@ -1715,8 +1720,9 @@ fn on_menu(app: &AppHandle, command: &str) {
             let mut h=host(app); h.manually_hidden=!h.manually_hidden; drop(h); sync_visibility(app);
         }
         "autostart" => {
-            let desired = match host(app).autostart { Mode::Off=>Mode::RunKey,Mode::RunKey=>Mode::Off };
+            let desired = match autostart::current() { Mode::Off=>Mode::RunKey,Mode::RunKey=>Mode::Off };
             set_autostart(app,desired);
+            refresh_settings(app);
         }
         "pomodoro" => { let mut h=host(app); h.pomodoro=!h.pomodoro; drop(h); push_options(app); }
         "cat2" => {
@@ -1737,12 +1743,12 @@ fn on_menu(app: &AppHandle, command: &str) {
 }
 
 fn set_autostart(app: &AppHandle, desired: Mode) {
-    if let Err(e) = autostart::set(desired) { log(&format!("could not change startup preference: {e}")); }
-    else {
-        let mut h=host(app);
-        h.autostart=autostart::current();
-        if h.autostart == desired { h.store.finish_login_default(); }
-    }
+    let result = autostart::set(desired);
+    let failed = result.is_err() || autostart::current() != desired;
+    if let Err(e) = result { log(&format!("could not change startup preference: {e}")); }
+    let mut h = host(app);
+    h.login_failed = failed;
+    if !failed || desired == Mode::Off { h.store.finish_login_default(); }
 }
 
 fn toggle_admin(app: &AppHandle) {
@@ -2100,8 +2106,9 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
         if prefs.get("catScale").is_none(){if let Ok(w)=old.get_value::<u32,_>("width"){prefs.set("catScale",json!((f64::from(w)/DESIGN.0).clamp(0.4,2.0)));}}
         if prefs.get("clickThrough").is_none(){if let Ok(on)=old.get_value::<u32,_>("through"){prefs.set("clickThrough",json!(on!=0));}}
     }
-    let onboarding = prefs.is_new_profile();
     let autostart = autostart::initial(&mut prefs, DEV);
+    let onboarding = prefs.begin_onboarding();
+    let prefs_retry_login = prefs.needs_login_default();
     app.manage(Mutex::new(Host {
         updates: updates::State::new(&prefs),
         onboarding, naming: false, stats_ready: false, weekly_requested: false,
@@ -2119,7 +2126,7 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
         mouse_held_since: [None; 3],
         held: HashMap::new(),
         alt_held:false, manually_hidden:false, fullscreen_hidden:HashSet::new(),last_visibility:Instant::now(),last_pad_poll:Instant::now(),last_pad:None,
-        autostart,
+        login_failed: autostart == Mode::Off && prefs_retry_login,
         pomodoro: false,
         page_failed: false,
     }));

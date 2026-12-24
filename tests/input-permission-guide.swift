@@ -7,6 +7,8 @@ import WebKit
 @MainActor private final class Desktop {
     var opened = [URL](), revealed = [URL](), restarted = [URL]()
     var quit = 0, requests = 0, installs = 0
+    var cancelInstall = false
+    var launchSuccess = true
     var success = true
     var front = true
     var target = CGRect(x:-1900,y:90,width:704,height:682)
@@ -17,8 +19,8 @@ import WebKit
             reveal: { self.revealed.append($0) },
             desk: { PermissionDesk(front:self.front,area:self.area,target:self.front ? self.target : nil,avoid:[]) },
             quit: { self.quit += 1 },
-            restart: { url, completion in self.restarted.append(url); completion(true,nil) },
-            requestAccess:{ self.requests += 1 },install:{ done in self.installs += 1; done(self.success) })
+            restart: { url, completion in self.restarted.append(url); completion(self.launchSuccess,nil) },
+            requestAccess:{ self.requests += 1 },install:{ done in self.installs += 1; done(self.cancelInstall ? .cancelled : self.success ? .installed : .failed) })
     }
 }
 
@@ -148,6 +150,12 @@ private enum PermissionCheck {
         try expect(!item.applyInitialDefault() && attempts==4 && state == .enabled,"first launch registers by default")
         state = .notRegistered
         try expect(!item.applyInitialDefault() && attempts==4,"external opt-out survives launch")
+        state = .enabled
+        let stuck = LoginItem(defaults:defaults,available:true,status:{state},change:{_ in})
+        stuck.set(false)
+        try expect(stuck.settings["on"] as? Bool == true && stuck.settings["status"] as? String != "", "failed manual removal must be visible")
+        state = .notRegistered
+        try expect(stuck.settings["status"] as? String == "", "clear a stale error after the OS applies the requested state")
         print("PASS first-launch login, temporary failure, retry, pending approval and manual opt-out")
     }
 
@@ -198,14 +206,18 @@ private enum PermissionCheck {
                    "no persisted defaults, automatic folder or settings actions")
         try verifyDrag(card,install:true)
         try pictures(guide,defaults:defaults,name:"install")
+        desk.cancelInstall=true
+        try click(card.primary)
+        try expect(guide.stage == .install && card.primary.isEnabled && card.close.isEnabled && desk.quit==0, "cancelling replacement never reports a copy failure")
+        desk.cancelInstall=false
         desk.success=false
         try click(card.primary)
-        try expect(desk.installs == 1 && guide.stage == .installFailed,"copy failure keeps drag fallback")
+        try expect(desk.installs == 2 && guide.stage == .installFailed,"copy failure keeps drag fallback")
         try click(card.secondary)
         try expect(desk.opened == [InputPermissionGuide.applicationsURL] && desk.revealed == [Bundle.main.bundleURL],"folder fallback")
         desk.success=true
         try click(card.primary)
-        try expect(desk.quit == 1 && desk.installs == 2,"verified launch exits source")
+        try expect(desk.quit == 1 && desk.installs == 3,"verified launch exits source")
         try click(card.close)
         try expect(desk.quit==2 && guide.panel==nil && desk.restarted.isEmpty,"closing exits only the temporary copy")
         app.applicationWillTerminate(Notification(name:NSApplication.willTerminateNotification))
@@ -231,7 +243,19 @@ private enum PermissionCheck {
             app.main.panel.orderOut(nil)
         }
         try expect(desk.opened.isEmpty && desk.revealed.isEmpty, "no permission actions on relaunch")
-        print("PASS single welcome resumption after permission relaunch")
+        defaults.removePersistentDomain(forName:domain)
+        for pass in 0...2 {
+            let host = AppDelegate(defaults:defaults,permissionSystem:desk.system(),headless:true)
+            host.statusReports = false
+            host.manuallyHidden = true
+            host.loadDesktopPanels()
+            try expect(host.onboarding == (pass < 2), "interrupted first launch resumes until skipped or completed")
+            if pass == 1 { host.catMessage(host.main, ["onboarded":true]) }
+            host.main.webView.navigationDelegate = nil
+            host.main.webView.stopLoading()
+            host.main.panel.orderOut(nil)
+        }
+        print("PASS single welcome resumption after permission relaunch and interrupted launch")
     }
 
     static func permission() async throws {
@@ -252,6 +276,7 @@ private enum PermissionCheck {
             return try await pet.webView.evaluateJavaScript("document.querySelector('#welcome-permission').offsetWidth>0") as? Bool == true
         }
         try expect(guide.panel == nil && desk.opened.isEmpty && app.onboarding,"ordinary launch must never prompt")
+        try expect(!app.updates.canCheckInBackground(), "first run must not show the updater while awaiting permission")
         _=try await pet.webView.evaluateJavaScript("document.querySelector('#welcome-permission').click();1")
         try await wait("welcome opens the simulated input pane") { guide.panel?.isVisible == true }
         let panel=guide.panel!, card=panel.contentView as! PermissionCard
@@ -349,8 +374,14 @@ private enum PermissionCheck {
             try await settings.evaluateJavaScript("!document.getElementById('keyboard-restart').hidden") as? Bool == true
         }
         try pictures(guide,defaults:defaults,name:"restart")
+        desk.launchSuccess = false
         try click(second.primary)
-        try expect(desk.restarted == [Bundle.main.bundleURL],"only explicit restart request")
+        try expect(!app.relaunchInFlight && desk.quit==0,"retry if Launch Services cannot start a replacement")
+        desk.launchSuccess = true
+        try click(second.primary)
+        try click(second.primary)
+        try expect(desk.restarted == [Bundle.main.bundleURL, Bundle.main.bundleURL] && desk.quit==1,
+                   "only one restart even when both permission controls are clicked")
         app.input.recordKeyboardAccess(authorized:true,attached:true)
         try expect(guide.panel == nil && app.keyboardAllowed,"success closes the helper")
         try await wait("settings updates the connected state") {

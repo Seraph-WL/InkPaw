@@ -31,6 +31,12 @@ struct DriverCheck {
         controller = DesktopUpdates(defaults: defaults) { result in
             guard let state = result["status"] as? String else { fatalError() }
             if state == "idle" {
+                if command == "close-check" && previous == "checking" {
+                    print("dismissed")
+                    precondition(controller.skippedVersion == nil)
+                    DispatchQueue.main.asyncAfter(deadline: .now()+0.3) { app.terminate(nil) }
+                    return
+                }
                 if !previous.isEmpty && ["skip","skipped","manualSkipped"].contains(command) {
                     precondition(controller.skippedVersion == "1.0.0")
                     print("skipped")
@@ -90,7 +96,8 @@ struct DriverCheck {
         if ["skipped","manualSkipped"].contains(command) { defaults.set("1.0.0",forKey:"skippedVersion") }
         if !["manual","manualSkipped","skip"].contains(command) { controller.setAutomatic(true) }
         DispatchQueue.main.async {
-            controller.check(background: !["manual","manualSkipped"].contains(command))
+            controller.check(background: !["manual","manualSkipped","close-check"].contains(command))
+            if command == "close-check" { controller.later() }
             controller.check(background: true)
         }
         DispatchQueue.main.asyncAfter(deadline: .now()+40) { print("stalled"); exit(2) }

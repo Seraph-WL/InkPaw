@@ -12,6 +12,7 @@ final class LoginItem {
     private let status: () -> SMAppService.Status
     private let change: (Bool) throws -> Void
     private var failure = ""
+    private var desired = true
 
     init(defaults: UserDefaults, available: Bool = !MacInstallLocation.isTemporary,
          status: @escaping () -> SMAppService.Status = { SMAppService.mainApp.status },
@@ -75,12 +76,17 @@ final class LoginItem {
     func set(_ enabled: Bool) {
         guard available else { return }
         finishDefault()
+        desired = enabled
         failure = ""
         let before = status()
         if enabled && (before == .enabled || before == .requiresApproval) { return }
         if !enabled && before == .notRegistered { return }
         do { try change(enabled) }
         catch { failure = error.localizedDescription }
+        let value = status()
+        let applied = enabled ? (value == .enabled || value == .requiresApproval) : value == .notRegistered
+        if applied { failure = "" }
+        else if failure.isEmpty { failure = InkLanguage.text(/*i18n*/ "未能更改登录项，请重试。", defaults:defaults) }
     }
 
     var settings: [String: Any] {
@@ -89,9 +95,10 @@ final class LoginItem {
                     "status": InkLanguage.text("请先将墨爪复制到「应用程序」，再从那里打开。", defaults: defaults)]
         }
         let value = status()
+        if desired ? (value == .enabled || value == .requiresApproval) : value == .notRegistered { failure = "" }
         return ["on": value == .enabled,
                 "approval": value == .requiresApproval,
-                "status": value == .requiresApproval ? InkLanguage.text("请在系统登录项中允许墨爪。", defaults:defaults) : (value == .enabled ? "" : failure)]
+                "status": value == .requiresApproval ? InkLanguage.text("请在系统登录项中允许墨爪。", defaults:defaults) : failure]
     }
 
     static var statusLabel: String {

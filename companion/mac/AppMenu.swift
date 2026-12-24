@@ -139,10 +139,13 @@ extension AppDelegate {
     }
 
     func relaunch() {
-        guard !permissionSystem.temporary else { return }
+        guard !permissionSystem.temporary, !relaunchInFlight else { return }
+        relaunchInFlight = true
         permissionSystem.restart(permissionSystem.appURL) { [weak self] started, error in
-            if started { self?.permissionSystem.quit() }
-            else if let error { self?.log("Relaunch failed: \(error.localizedDescription)") }
+            guard let self else { return }
+            if started { permissionSystem.quit(); return }
+            relaunchInFlight = false
+            if let error { log("Relaunch failed: \(error.localizedDescription)") }
         }
     }
 

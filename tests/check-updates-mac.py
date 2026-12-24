@@ -78,7 +78,7 @@ def check(tmp, sdk, server):
         for test, expected in [('missing','unpublished'), ('current','current'),('no-archive','offline'),
                                ('bad-feed','invalid'), ('other-app','invalid'),
                                ('bad-archive','invalid'), ('cancel','cancelled'), ('skip','skipped'),
-                               ('skipped','skipped'), ('manualSkipped','skipped'), ('version-reset','invalid'), ('changed-build','invalid'), ('disable-on-retry','cancelled'),
+                               ('skipped','skipped'), ('manualSkipped','skipped'), ('version-reset','invalid'), ('close-check','dismissed'), ('changed-build','invalid'), ('disable-on-retry','cancelled'),
                                ('retry-feed','ready'), ('retry-package','ready'), ('install','ready'), ('quit','ready')]:
             if test == 'version-reset':
                 current = app(tmp/test, dict(info, CFBundleVersion='63', CFBundleShortVersionString='1.0.4', InkPawDisplayVersion='1.0.4'))
@@ -102,7 +102,7 @@ def check(tmp, sdk, server):
                 feed.write_bytes(feed.read_bytes().replace(b'InkPaw 1.0.0', b'InkPaw 1.0.2'))
             if test == 'bad-archive':
                 archive.write_bytes(verified[:30]+bytes([verified[30]^1])+verified[31:])
-            cmd = test if test in ('install','cancel','quit','skip','skipped','manualSkipped','disable-on-retry') else 'manual'
+            cmd = test if test in ('install','cancel','quit','skip','skipped','manualSkipped','disable-on-retry','close-check') else 'manual'
             result = subprocess.run([current,cmd], cwd=tmp, text=True, capture_output=True, timeout=60)
             states = result.stdout.splitlines()
             print(test, states, server.requests,flush=True)
@@ -117,7 +117,7 @@ def check(tmp, sdk, server):
                 assert states.count('available') == 1
             if expected == 'skipped':
                 assert ('available' in states) == (test != 'skipped')
-            if test in ('missing','bad-feed','other-app','current','version-reset') or expected == 'skipped':
+            if test in ('missing','bad-feed','other-app','current','version-reset','close-check') or expected == 'skipped':
                 assert not any(s.endswith('.zip') for s in server.requests)
             if test == 'quit':
                 assert states.index('downloading') < states.index('ready')

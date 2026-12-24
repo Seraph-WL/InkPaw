@@ -200,7 +200,11 @@ final class DesktopInput {
                 key(scan, pressed: event.flags.contains(family) && pressedKeys[scan] == nil)
             }
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            // Recheck the OS grant before reattaching. Never re-enable a tap
+            // merely because a disabled event arrived from the previous one.
+            clearState()
+            host.js("cat.releaseInputs()")
+            checkAccessAt = ProcessInfo.processInfo.systemUptime
         default: break
         }
     }

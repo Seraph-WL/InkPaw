@@ -11,10 +11,12 @@ final class DesktopUpdates: NSObject {
     private let send: ([String: Any]) -> Void
     private var scheduled: Timer?
     private var background = false
+    private var closedWhileChecking = false
     private var cancelled = false
     private var version: String?
     private var notes = ""
     var present: (() -> Void)?
+    var canCheckInBackground: () -> Bool = { true }
     var skippedVersion: String? { defaults.string(forKey:"skippedVersion") }
     var pendingInstallOnQuit: Bool {
         guard let version else { return false }
@@ -140,6 +142,11 @@ final class DesktopUpdates: NSObject {
 
     func later() {
         #if INKPAW_UPDATES
+        if status == "checking" && !background && retryBuild == nil {
+            // There will be no window to answer Sparkle's eventual offer.
+            closedWhileChecking = true
+            return
+        }
         guard status == "available" else { return }
         let decline = offer
         offer = nil
@@ -180,7 +187,8 @@ final class DesktopUpdates: NSObject {
         scheduled = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.check(background: true)
+                if self.canCheckInBackground() { self.check(background: true) }
+                else { self.schedule() }
             }
         }
         scheduled?.tolerance = min(180, interval * 0.1)
@@ -189,13 +197,14 @@ final class DesktopUpdates: NSObject {
     func check(background: Bool = false) {
         if ["checking","available","downloading","installing","ready"].contains(status) {
             if !background {
-                if status == "checking" { self.background = false }
+                if status == "checking" { self.background = false; closedWhileChecking = false }
                 send(state)
             }
             return
         }
         #if INKPAW_UPDATES
         self.background = background
+        closedWhileChecking = false
         useBackup = false
         retryBuild = nil
         offeredBuild = nil
@@ -342,6 +351,12 @@ extension DesktopUpdates: SPUUserDriver, SPUUpdaterDelegate {
                          reply: @escaping (SPUUserUpdateChoice) -> Void) {
         cancel = nil
         if cancelled { reply(.dismiss); return }
+        if closedWhileChecking && state.stage != .installing {
+            reply(.dismiss)
+            report("idle")
+            schedule()
+            return
+        }
         if let retryBuild, item.displayVersionString != version || item.versionString != retryBuild {
             report("invalid")
             reply(.dismiss)

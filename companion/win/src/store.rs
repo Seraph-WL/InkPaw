@@ -193,6 +193,15 @@ impl Store {
         result.filter(|v| !v.is_null())
     }
 
+    pub fn begin_onboarding(&mut self) -> bool {
+        if self.is_new_profile() {
+            self.set("onboarded", Value::Bool(false));
+            return true;
+        }
+        self.can_write_preferences && self.can_write_counters
+            && self.get("onboarded") == Some(&Value::Bool(false))
+    }
+
     pub fn is_new_profile(&self) -> bool {
         self.can_write_preferences && self.can_write_counters
             && self.preferences.keys().all(|key| key == "loginDefaultApplied")
@@ -330,8 +339,13 @@ mod tests {
         let mut store = Store::open(file.clone());
         assert!(store.is_new_profile());
         assert!(!shared_preference("onboarded"));
+        assert!(store.begin_onboarding());
+        store.set("catScale", json!(0.9));
+        assert!(Store::open(file.clone()).begin_onboarding());
+        store.remove("catScale");
         store.set("onboarded", json!(true));
         assert!(!Store::open(file.clone()).is_new_profile());
+        assert!(!Store::open(file.clone()).begin_onboarding());
         replace_json(&file, &json!({"catScale": 0.8})).unwrap();
         assert!(!Store::open(file.clone()).is_new_profile());
         let mut store = Store::open(file.clone());

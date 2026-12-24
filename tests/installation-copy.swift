@@ -14,6 +14,26 @@ struct InstallationCheck {
         func copy(_ replace: Bool) throws -> AppInstallation {
             try AppInstallation.install(from:source,to:dest,replace:replace)
         }
+        let id=Bundle(url:source)!.bundleIdentifier!
+        let localized=root.appendingPathComponent("墨爪键盘猫.app",isDirectory:true)
+        func target() throws -> URL { try AppInstallation.destination(in:root,identifier:id) }
+        let initial = try target()
+        precondition(initial==dest)
+        try fm.copyItem(at:source,to:localized)
+        let fromDMG = try target()
+        precondition(fromDMG==localized)
+        try fm.copyItem(at:source,to:dest)
+        precondition((try? target()) == nil)
+        try fm.removeItem(at:localized)
+        let existing = try target()
+        precondition(existing==dest)
+        try fm.removeItem(at:dest)
+        try fm.createDirectory(at:dest,withIntermediateDirectories:false)
+        let notInkPaw = try target()
+        precondition(notInkPaw == localized)
+        precondition((try? copy(true)) == nil)
+        try fm.removeItem(at:dest)
+        print("PASS fresh install, Finder copy, previous one-click install and ambiguous copies")
         let first=try copy(false)
         precondition(fm.contentsEqual(atPath:source.path,andPath:dest.path))
         first.finish(launched:false)

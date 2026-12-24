@@ -389,6 +389,11 @@ impl State {
         {
             return None;
         }
+        // Even a cancelled download consumes today's scheduled attempt.
+        // Otherwise the next desktop tick can immediately restart it.
+        if kind != Request::Restore {
+            self.next = Some(Instant::now() + Duration::from_secs(DAY));
+        }
         let (cancel, receiver) = oneshot::channel();
         self.generation += 1;
         self.job = Some((kind, cancel));
@@ -733,6 +738,9 @@ fn check(app: &AppHandle, kind: Request) {
     let task = {
         let mut h = host(app);
         let task = h.updates.begin(kind);
+        if task.is_some() && kind != Request::Restore {
+            h.store.set("lastUpdateCheck", json!(unix_time()));
+        }
         if task.is_some()
             && kind == Request::Download
             && h.updates
@@ -762,10 +770,6 @@ fn check(app: &AppHandle, kind: Request) {
                 return;
             }
             h.updates.job = None;
-            if kind != Request::Restore {
-                h.store.set("lastUpdateCheck", json!(unix_time()));
-                h.updates.next = Some(Instant::now() + Duration::from_secs(DAY));
-            }
             h.updates.report = match result {
                 Ok(Outcome::Ready(update)) => {
                     let portable = tauri::utils::platform::bundle_type().is_none();
@@ -1221,6 +1225,19 @@ mod tests {
         update.timeout = Some(Duration::from_millis(100));
         update.download_url = local_reply(BYTES, Duration::from_millis(400));
         assert_eq!(download(&update, |_, _, _| {}).await, Err("timeout"));
+    }
+
+    #[test]
+    fn cancelled_background_download_waits_until_tomorrow_but_allows_manual_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = State::new(&Store::open(dir.path().join("settings.json")));
+        state.next = Some(Instant::now());
+        assert!(state.due());
+        let _running = state.begin(Request::Background).unwrap();
+        state.report = json!({"status":"downloading"});
+        state.cancel_download();
+        assert!(!state.due());
+        assert!(state.begin(Request::Manual).is_some());
     }
 
     #[test]

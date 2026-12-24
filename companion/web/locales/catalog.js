@@ -963,12 +963,15 @@ InkPaw v{new} 已发布（当前 v{current}）。现在下载吗？|InkPaw v{new
 下载并安装|Download and install|ダウンロードしてインストール|下載並安裝|다운로드 및 설치
 重试|Retry|再試行|重試|다시 시도
 检查更新…|Check for updates…|アップデートを確認…|檢查更新…|업데이트 확인…
+应用程序中有多份墨爪，请先保留一份。|There are multiple copies of InkPaw in Applications. Keep just one, then try again.|「アプリケーション」に墨爪が複数あります。1つだけ残して再試行してください。|「應用程式」中有多份墨爪，請先保留一份。|응용 프로그램 폴더에 InkPaw가 여러 개 있어요. 하나만 남기고 다시 시도하세요.
+请先退出正在运行的墨爪，再重试安装。|Quit the running copy of InkPaw, then try installing again.|起動中の墨爪を終了してから、もう一度インストールしてください。|請先結束正在執行的墨爪，再重試安裝。|실행 중인 InkPaw를 종료한 후 다시 설치하세요.
 应用程序中已有墨爪，要替换它吗？|Replace the existing copy of InkPaw in Applications?|「アプリケーション」にある InkPaw を置き換えますか？|「應用程式」中已有墨爪，要取代它嗎？|응용 프로그램에 있는 InkPaw를 교체할까요?
 保留现有设置和陪伴记录。|Your settings and journal will be kept.|設定と記録はそのまま残ります。|保留現有設定和陪伴紀錄。|설정과 함께한 기록은 그대로 유지됩니다.
 替换|Replace|置き換える|取代|교체
 取消|Cancel|キャンセル|取消|취소
 一键移入应用程序|Move to Applications|アプリケーションに移動|一鍵移至應用程式|응용 프로그램으로 이동
 软件更新|Software Update|ソフトウェアアップデート|軟體更新|소프트웨어 업데이트
+未能更改登录项，请重试。|Couldn't change the login item. Try again.|ログイン項目を変更できませんでした。もう一度お試しください。|未能變更登入項目，請重試。|로그인 항목을 변경하지 못했어요. 다시 시도해 주세요.
 系统暂未登记登录项，请稍后重试。|The login item isn’t registered yet. Please try again shortly.|ログイン項目に登録できませんでした。しばらくしてからもう一度お試しください。|系統尚未登記登入項目，請稍後再試。|로그인 항목이 등록되지 않았습니다. 잠시 후 다시 시도하세요.
 可将这条提示拖入「应用程序」|Drag this bar into Applications|このバーを「アプリケーション」へ|可將這條提示拖入「應用程式」|이 안내 막대를 응용 프로그램에 끌어 놓으세요
 移入后将自动启动。也可以拖动这条提示到「应用程序」文件夹。|InkPaw opens after installation. You can also drag this bar into Applications.|移動すると自動で起動します。このバーを「アプリケーション」にドラッグしてもインストールできます。|移入後會自動啟動。也可以拖動這條提示到「應用程式」資料夾。|설치 후 자동으로 실행됩니다. 이 막대를 응용 프로그램 폴더로 끌어 놓아도 됩니다.

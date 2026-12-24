@@ -37,6 +37,13 @@ const {chromium} = require('./chromium-file-scene.cjs');
     };
     await init();
     await page.locator('[data-tab=系统]').click();
+    await init({isMac:true,login:{on:false,approval:true,status:'等待系统批准'}});
+    assert(await page.locator('#login-switch').evaluate(e=>e.indeterminate));
+    assert(await page.locator('#login-settings').isVisible());
+    await page.locator('#login-switch').click();
+    assert.deepEqual(await page.evaluate(()=>events.filter(e=>'loginSwitch' in e)),[{loginSwitch:false}]);
+    await init({isMac:true,login:{on:false,approval:false}});
+    assert(await page.locator('#login-settings').isHidden());
     await page.locator('[data-segment=ai]').click();
     for (const [label,id] of [['关于墨爪',''],['当前版本',''],['自动下载并安装更新','auto-update'],['问题反馈','report-issue'],['检查更新','check-update']]) {
       await page.fill('#search',label);

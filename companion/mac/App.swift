@@ -65,6 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.settings.receive("inkUpdateResult", result.filter { $0.key != "notes" })
             self?.updateWindow.refresh()
         }
+        driver.canCheckInBackground = { [weak self] in
+            guard let self else { return false }
+            return !self.onboarding && !self.permissionSystem.temporary && !self.cats.isEmpty
+        }
         driver.present = { [weak self] in self?.updateWindow.show(manual:false) }
         return driver
     }()
@@ -85,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var passesClicks: Bool { links.blocked || (clickThrough && !altHeld) }
     var pomodoro = false
     var onboarding = false
+    var relaunchInFlight = false
     private(set) var naming = false
     var keyboardAllowed = true {
         didSet {
@@ -170,7 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func loadDesktopPanels() {
         let resume = defaults.bool(forKey: InputPermissionGuide.resumeKey)
-        onboarding = DesktopPreferences.isNewProfile(defaults) || (resume && defaults.object(forKey: "onboarded") == nil)
+        // Saving the initial scale and journal must not count as completing the guide.
+        let fresh = DesktopPreferences.isNewProfile(defaults)
+        let completed = defaults.object(forKey: "onboarded") as? Bool
+        onboarding = fresh || completed == false || (resume && completed == nil)
+        if fresh { defaults.set(false, forKey: "onboarded") }
         if resume { defaults.removeObject(forKey: InputPermissionGuide.resumeKey) }
         if defaults.object(forKey: "catScale") == nil, let width = defaults.object(forKey: "width") as? Double {
             scale = min(1.7, max(0.5, width / designSize.width))
@@ -275,7 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if permissionSystem.temporary { permissionGuide.showInstallation() }
-        else { settings.show() }
+        else if !cats.isEmpty { settings.show() }
         return true
     }
 

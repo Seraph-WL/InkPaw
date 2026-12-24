@@ -10,7 +10,14 @@ pub enum Mode {
 // write is retryable on the next launch. Never recreate an opted-out entry.
 pub fn initial(store: &mut super::Store, development: bool) -> Mode {
     if development { return Mode::Off; }
-    register_default(store, current, || set(Mode::RunKey))
+    register_default(store, current, || {
+        #[cfg(windows)]
+        if registry::has_entry()? {
+            // A portable copy must never silently take over another install.
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+        set(Mode::RunKey)
+    })
 }
 
 fn register_default(
@@ -31,6 +38,15 @@ fn register_default(
     mode
 }
 
+#[cfg(any(windows, test))]
+fn owns_command(command: &str, exe: &str) -> bool {
+    fn normalized(path: &str) -> String {
+        path.strip_prefix(r"\\?\").unwrap_or(path).replace('/', "\\").to_lowercase()
+    }
+    let quoted = command.strip_prefix('"').and_then(|s| s.strip_suffix('"'));
+    !exe.is_empty() && quoted.is_some_and(|s| normalized(s) == normalized(exe))
+}
+
 #[cfg(windows)]
 mod registry {
     use super::Mode;
@@ -43,19 +59,33 @@ mod registry {
     const LOCATION: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const ENTRY: &str = "InkPaw";
 
-    pub fn current() -> Mode {
-        let command = RegKey::predef(HKEY_CURRENT_USER)
-            .open_subkey_with_flags(LOCATION, KEY_QUERY_VALUE)
-            .and_then(|key| key.get_value::<OsString, _>(ENTRY));
-        match command {
-            Ok(path) if !path.is_empty() => Mode::RunKey,
-            _ => Mode::Off,
+    fn command() -> io::Result<OsString> {
+        RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey_with_flags(LOCATION, KEY_QUERY_VALUE)?
+            .get_value(ENTRY)
+    }
+
+    pub(super) fn has_entry() -> io::Result<bool> {
+        match command() {
+            Ok(path) => Ok(!path.is_empty()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
         }
+    }
+
+    pub fn current() -> Mode {
+        if let (Ok(path), Ok(exe)) = (command(), std::env::current_exe()) {
+            if super::owns_command(&path.to_string_lossy(), &exe.to_string_lossy()) {
+                return Mode::RunKey;
+            }
+        }
+        Mode::Off
     }
 
     pub fn set(mode: Mode) -> io::Result<()> {
         let user = RegKey::predef(HKEY_CURRENT_USER);
         if mode == Mode::Off {
+            if current() != Mode::RunKey { return Ok(()); }
             let removed = user
                 .open_subkey_with_flags(LOCATION, KEY_SET_VALUE)
                 .and_then(|key| key.delete_value(ENTRY));
@@ -89,6 +119,16 @@ pub fn set(_: Mode) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn login_references_this_executable_only() {
+        let exe = r"C:\Program Files\InkPaw\InkPaw.exe";
+        assert!(owns_command(r#""C:\Program Files\InkPaw\InkPaw.exe""#, exe));
+        assert!(owns_command(r#""\\?\c:\program files\inkpaw\InkPaw.exe""#, exe));
+        for other in ["", r#""D:\old\InkPaw.exe""#, r#""C:\Program Files\InkPaw\InkPaw.exe" --other"#, "anything"] {
+            assert!(!owns_command(other, exe));
+        }
+    }
 
     #[test]
     fn startup_default_checks_result_and_respects_user_removal() {

@@ -32,6 +32,32 @@ enum MacInstallLocation {
 // Keep the previous bundle until Launch Services confirms the new instance.
 struct AppInstallation {
     static let destination = URL(fileURLWithPath:"/Applications/InkPaw.app",isDirectory:true)
+    // Bundle(url:) caches metadata by path even when Finder has replaced
+    // the directory. Always read the bundle currently on disk.
+    private static func identifier(at url: URL) -> String? {
+        guard let data = try? Data(contentsOf:url.appendingPathComponent("Contents/Info.plist")),
+              let info = try? PropertyListSerialization.propertyList(from:data, format:nil) as? [String:Any]
+        else { return nil }
+        return info["CFBundleIdentifier"] as? String
+    }
+
+    // A Finder drag preserves the localized DMG name. Reuse that installation
+    // rather than silently creating a second copy under a different filename.
+    static func destination(in folder: URL, identifier: String) throws -> URL {
+        let candidates = ["InkPaw.app", "墨爪键盘猫.app"].map {
+            folder.appendingPathComponent($0, isDirectory:true)
+        }
+        let installed = candidates.filter {
+            files.fileExists(atPath:$0.path) && Self.identifier(at:$0) == identifier
+        }
+        guard installed.count <= 1 else { throw CocoaError(.fileWriteFileExists) }
+        if let installed = installed.first { return installed }
+        guard let empty = candidates.first(where: { !files.fileExists(atPath:$0.path) }) else {
+            throw CocoaError(.fileWriteFileExists)
+        }
+        return empty
+    }
+
     let target: URL
     let staged: URL
     let replaced: Bool
@@ -41,13 +67,15 @@ struct AppInstallation {
         let root = target.deletingLastPathComponent()
         let staged = root.appendingPathComponent(".InkPaw-\(UUID().uuidString).app",isDirectory:true)
         guard source.standardizedFileURL != target.standardizedFileURL,
-              let identifier = Bundle(url:source)?.bundleIdentifier else { throw CocoaError(.fileReadCorruptFile) }
-        if replace {
+              let identifier = Self.identifier(at:source) else { throw CocoaError(.fileReadCorruptFile) }
+        func verifyDestination() throws {
+            guard replace else { return }
             guard (try target.resourceValues(forKeys:[.isSymbolicLinkKey])).isSymbolicLink == false,
-                  Bundle(url:target)?.bundleIdentifier == identifier else { throw CocoaError(.fileWriteFileExists) }
+                  Self.identifier(at:target) == identifier else { throw CocoaError(.fileWriteFileExists) }
         }
-        try files.copyItem(at:source,to:staged)
+        try verifyDestination()
         do {
+            try files.copyItem(at:source,to:staged)
             guard let executable = Bundle(url:staged)?.executableURL,
                   files.isExecutableFile(atPath:executable.path),
                   files.contentsEqual(atPath:source.path,andPath:staged.path) else { throw CocoaError(.fileReadCorruptFile) }
@@ -58,6 +86,7 @@ struct AppInstallation {
             verify.waitUntilExit()
             guard verify.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
             let transaction = Self(target:target,staged:staged,replaced:replace)
+            try verifyDestination()
             try transaction.commit()
             return transaction
         } catch {

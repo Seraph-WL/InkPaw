@@ -79,7 +79,8 @@ struct PermissionSystem {
     let restart: (URL, @escaping (Bool, Error?) -> Void) -> Void
 
     var requestAccess: () -> Void = {}
-    var install: (@escaping (Bool) -> Void) -> Void = { $0(false) }
+    enum InstallResult { case installed, cancelled, failed }
+    var install: (@escaping (InstallResult) -> Void) -> Void = { $0(.failed) }
 
     static var live: Self {
         Self(appURL: Bundle.main.bundleURL.resolvingSymlinksInPath(), temporary: MacInstallLocation.isTemporary ||
@@ -96,7 +97,24 @@ struct PermissionSystem {
              }, requestAccess: {
                  if !CGPreflightListenEventAccess() { _ = CGRequestListenEventAccess() }
              }, install: { done in
-                 let target = AppInstallation.destination
+                 let source = Bundle.main.bundleURL
+                 guard let identifier = Bundle.main.bundleIdentifier,
+                       let target = try? AppInstallation.destination(in:InputPermissionGuide.applicationsURL, identifier:identifier) else {
+                     let alert = NSAlert()
+                     alert.messageText = InkLanguage.text(/*i18n*/ "应用程序中有多份墨爪，请先保留一份。")
+                     alert.runModal()
+                     done(.cancelled)
+                     return
+                 }
+                 if NSWorkspace.shared.runningApplications.contains(where: {
+                     $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && $0.bundleIdentifier == identifier
+                 }) {
+                     let alert = NSAlert()
+                     alert.messageText = InkLanguage.text(/*i18n*/ "请先退出正在运行的墨爪，再重试安装。")
+                     alert.runModal()
+                     done(.cancelled)
+                     return
+                 }
                  let replace = FileManager.default.fileExists(atPath:target.path)
                  if replace {
                      let alert = NSAlert()
@@ -104,23 +122,19 @@ struct PermissionSystem {
                      alert.informativeText = InkLanguage.text("保留现有设置和陪伴记录。")
                      alert.addButton(withTitle:InkLanguage.text("替换"))
                      alert.addButton(withTitle:InkLanguage.text("取消"))
-                     guard alert.runModal() == .alertFirstButtonReturn else { done(false); return }
+                     guard alert.runModal() == .alertFirstButtonReturn else { done(.cancelled); return }
                  }
-                 guard !NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL == target }) else {
-                     done(false); return
-                 }
-                 let source = Bundle.main.bundleURL
                  Task {
                      let copy = await Task.detached(priority:.userInitiated) {
-                         try? AppInstallation.install(from:source,replace:replace)
+                         try? AppInstallation.install(from:source,to:target,replace:replace)
                      }.value
-                     guard let copy else { done(false); return }
+                     guard let copy else { done(.failed); return }
                      let config = NSWorkspace.OpenConfiguration()
                      config.createsNewApplicationInstance = true
                      NSWorkspace.shared.openApplication(at:target,configuration:config) { instance,error in
                          let ok = error == nil && instance?.bundleURL?.standardizedFileURL == target.standardizedFileURL
                          copy.finish(launched:ok)
-                         DispatchQueue.main.async { done(ok) }
+                         DispatchQueue.main.async { done(ok ? .installed : .failed) }
                      }
                  }
              })
@@ -159,7 +173,7 @@ final class InputPermissionGuide {
     }
 
     func show(_ from: Source) {
-        guard let app, !system.temporary, !app.links.paused else { return }
+        guard let app, !system.temporary, !app.links.blocked else { return }
         if source != .welcome { source = from }
         if from == .welcome {
             // The OS may ask for Quit & Reopen before we can see the grant.
@@ -286,13 +300,13 @@ final class InputPermissionGuide {
             moving = true
             card.primary.isEnabled = false
             card.close.isEnabled = false
-            system.install { [weak self] installed in
+            system.install { [weak self] result in
                 guard let self else { return }
                 moving = false
-                if installed { system.quit(); return }
+                if result == .installed { system.quit(); return }
                 card.primary.isEnabled = true
                 card.close.isEnabled = true
-                stage = .installFailed
+                stage = result == .cancelled ? .install : .installFailed
                 refresh()
             }
         case .restart:

@@ -228,7 +228,9 @@
     }
     const list=care.catShelf||[],select=byId('cat-shelf'),prior=select.value;select.replaceChildren();list.forEach((d,i)=>select.add(new Option(d.name,i)));if(prior&&+prior<list.length)select.value=prior;shelf.hidden=!list.length;
     const login=care.login||{};
-    byId('login-switch').checked=!!login.on;
+    // A mixed switch represents a registered login item awaiting OS approval.
+    // Clicking it must allow the user to withdraw the pending registration.
+    byId('login-switch').checked=!!(login.on || login.approval);
     byId('login-switch').indeterminate=!!login.approval;
     byId('login-switch').disabled=!care.login || !!login.disabled;byId('login-status').textContent=login.status||'';
     byId('login-settings').hidden=!login.approval;

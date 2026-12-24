@@ -129,6 +129,11 @@ final class SettingsWindow: NSObject {
         }
     }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        // The user may have approved or disabled a login item in System Settings.
+        refresh()
+    }
+
     func windowDidMiniaturize(_ notification: Notification) { setPreviewOpen(false) }
     func windowDidDeminiaturize(_ notification: Notification) { setPreviewOpen(window?.isVisible == true); refresh() }
 

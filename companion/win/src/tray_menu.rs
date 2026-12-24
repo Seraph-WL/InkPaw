@@ -103,7 +103,7 @@ pub(super) fn build(app: &AppHandle, coats: &[(&str, Value)]) -> tauri::Result<M
             h.settings(),
             h.manually_hidden,
             h.pomodoro,
-            h.autostart,
+            super::autostart::current(),
             h.hook_ready,
             h.page_failed,
             h.cats.values().any(|cat| cat.peek.is_some()),
