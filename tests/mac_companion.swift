@@ -337,6 +337,12 @@ final class Receiver:NSView {
         throw CheckError.failed("Agent did not start")
     }
     try check(app.options(for:main)["agentInfo"] == nil && defaults.string(forKey:"focusGoal") == "Review","private settings stay separate")
+    let second = AppDelegate(defaults:defaults)
+    second.links.configure()
+    try check(second.links.server == nil && defaults.bool(forKey:"agentEnabled") &&
+              defaults.string(forKey:"agentToken") == local.token && defaults.integer(forKey:"agentPort") == Int(local.port),
+              "a busy port preserves the companion preference and original credentials")
+    second.links.stop()
     var update = URLRequest(url:endpoint)
     update.httpMethod="POST"
     update.setValue("application/json",forHTTPHeaderField:"Content-Type")

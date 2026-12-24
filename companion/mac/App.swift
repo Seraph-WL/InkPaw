@@ -181,6 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
            let stored = try? JSONSerialization.jsonObject(with: memory) as? [String: Any] { syncShopOptions(stored) }
     }
 
+    private let desktopSession = DesktopSession()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         // A copy on a disk image is an installation source. Do not register
@@ -189,7 +191,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             permissionGuide.showInstallation()
             return
         }
+        startDesktop()
+    }
+
+    private func startDesktop(attempt: Int = 0) {
         #if INKPAW_DISTRIBUTION
+        let name = (Bundle.main.bundleIdentifier ?? "local.inkpaw.desktop") + ".session"
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            guard try desktopSession.acquire(file) else {
+                // A permission relaunch starts its successor first, then lets the
+                // previous process flush its journal (up to two seconds).
+                if attempt >= 30 { NSApp.terminate(nil); return }
+                DispatchQueue.main.asyncAfter(deadline: .now()+0.1) { [weak self] in
+                    self?.startDesktop(attempt: attempt + 1)
+                }
+                return
+            }
+        } catch {
+            // A filesystem error is distinct from a live owner.
+            log("Desktop session lock unavailable: \(error.localizedDescription)")
+        }
         loginItem.noteFirstLaunch()
         #endif
         loadDesktopPanels()

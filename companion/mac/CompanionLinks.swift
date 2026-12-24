@@ -395,6 +395,10 @@ final class CompanionLinks {
             coding.bind(server!)
             d.set(token,forKey:"agentToken")
             d.set(Int(server!.port),forKey:"agentPort")
-        } catch { d.set(false,forKey:"agentEnabled") }
+        } catch {
+            // A busy local port is not a change to the user's preference.
+            // The UI reports server availability separately.
+            host.log("Programming companion listener unavailable")
+        }
     }
 }
