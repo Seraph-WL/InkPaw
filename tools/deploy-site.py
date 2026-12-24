@@ -54,6 +54,7 @@ def fingerprint(path):
     result={}
     for f in sorted(path.rglob('*')):
         if f.is_symlink(): sys.exit('Unexpected symlink')
+        if product=='inkpaw' and f==path/'download-stats.json': continue
         if f.is_file():
             result[f.relative_to(path).as_posix()]=hashlib.sha256(f.read_bytes()).hexdigest()
     return hashlib.sha256(json.dumps(result,sort_keys=True).encode()).hexdigest()
@@ -78,6 +79,13 @@ expected=[(slot/n).read_text() for n in ('before','after')]
 if action=='rollback': expected.reverse()
 if [fingerprint(live),fingerprint(standby)]!=expected:
     sys.exit('Unexpected or already switched site. No change.')
+# The collector shares deploy.lock. Preserve only its public, validated total.
+if product=='inkpaw' and (live/'download-stats.json').is_file():
+    count=json.loads((live/'download-stats.json').read_text())['total']
+    if count is not None and (type(count)!=int or count<100): sys.exit('Invalid public counter')
+    stats=standby/'download-stats.json'
+    stats.write_text(json.dumps({'total':count})+'\n')
+    stats.chmod(0o644)
 swap=ctypes.CDLL(None,use_errno=True).renameat2
 if swap(-100,os.fsencode(live),-100,os.fsencode(standby),2)!=0:
     raise OSError(ctypes.get_errno(), 'Atomic exchange failed')
@@ -117,11 +125,13 @@ def main():
     parser.add_argument("--host", default=os.getenv("DEPLOY_HOST"))
     parser.add_argument("--base", default=os.getenv("DEPLOY_BASE"))
     args = parser.parse_args()
-    if not re.fullmatch("[a-z][a-z0-9-]*", args.product) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
-        parser.error("Use a product slug and a stable x.y.z version")
+    if not re.fullmatch("[a-z][a-z0-9-]*", args.product) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-site\.[0-9]+)?", args.version):
+        parser.error("Use a product slug and x.y.z or x.y.z-site.N")
     if args.action in ("stage","verify"):
         if not args.source: parser.error("Specify the built public folder with --source")
         files = manifest(args.source)
+        if args.product == 'inkpaw':
+            files.pop('download-stats.json', None)
         if args.action == "verify":
             if not args.origin: parser.error("Missing --origin")
             return verify(args.origin, files, args.check)

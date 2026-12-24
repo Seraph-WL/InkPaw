@@ -257,6 +257,7 @@
   "unpackZip": "将 ZIP 完整解压。",
   "runPortable": "在解压后的文件夹里运行 InkPaw.exe。",
   "winTray": "点系统托盘里的爪印，打开设置。",
+  "totalDownloads": "累计下载 {count} 次",
   "heroNote": "个人免费 · 自动适配当前系统 · 页底有 3 步安装说明",
   "heroChoose": "个人免费 · 选择电脑系统，查看下载与安装步骤",
   "installTitle": "下载与安装",

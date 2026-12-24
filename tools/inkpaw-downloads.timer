@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh InkPaw download total every ten minutes
+
+[Timer]
+OnCalendar=*:0/10
+Persistent=true
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

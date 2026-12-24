@@ -199,7 +199,11 @@ html[data-theme=dark] .dl-primary:active { box-shadow:var(--shadow-key); }
   min-height:45px; padding:9px 17px; border-radius:12px; background:var(--surface); color:var(--ink);
   font-size:14px; font-weight:620; }
 .dl-other:hover { border-color:var(--accent); background:var(--surface-soft); }
-#hero-note { margin-top:15px; color:var(--muted); font-size:12px; line-height:1.6; text-wrap:pretty; }
+.hero-byline { display:flex; flex-wrap:wrap; align-items:center; gap:5px 14px; margin-top:15px; color:var(--muted); font-size:12px; line-height:1.6; }
+#hero-note { text-wrap:pretty; }
+#download-count { display:inline-flex; align-items:center; gap:4px; color:var(--ink); font-weight:710; font-variant-numeric:tabular-nums; white-space:nowrap; }
+#download-count .ico { color:var(--vermilion); width:15px; height:15px; stroke-width:2.2; }
+html[data-theme="dark"] #download-count .ico { color:var(--amber); }
 #download-notice { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:201;
   display:flex; align-items:center; justify-content:center; gap:8px 18px; width:max-content;
   max-width:calc(100% - 24px); border:1px solid #505660; border-radius:14px; padding:10px 12px 10px 18px;
@@ -668,7 +672,8 @@ section[id], #theater-bg { scroll-margin-top: 84px; }
   .cta-row { gap:8px 12px; }
   .hero-download .dl-primary,.dl-other { min-height:44px; font-size:13px; padding:9px 12px; }
   .hero-download .cta-row { gap:10px; }
-  #hero-note { font-size:11.5px; text-wrap:balance; }
+  .hero-byline { font-size:11.5px; }
+  #hero-note { text-wrap:balance; }
   .download-pill { padding-inline:11px; font-size:12.5px; }
   #lang-trigger { width:32px; height:32px; padding:0; }
   #lang-label,#lang-trigger .ico:last-child { display:none; }
