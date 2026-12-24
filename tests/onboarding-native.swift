@@ -191,7 +191,7 @@ private enum FirstRun {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         for fresh in [true, false] {
-            let app = AppDelegate(defaults: defaults)
+            let app = AppDelegate(defaults: defaults, headless: true)
             app.statusReports = false
             app.keyboardAllowed = finish == .enter
             app.loadDesktopPanels()
@@ -200,7 +200,7 @@ private enum FirstRun {
             controller.removeScriptMessageHandler(forName: "cat")
             bridge.pet = pet
             controller.add(bridge, name: "cat")
-            pet.panel.alphaValue = 0.02
+            try expect(pet.panel.alphaValue == 0, "the onboarding probe must be invisible before its first frame")
             defer { pet.panel.orderOut(nil); controller.removeScriptMessageHandler(forName: "cat") }
             if fresh {
                 try await welcome(app, bridge, finish)

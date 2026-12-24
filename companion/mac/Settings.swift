@@ -27,8 +27,12 @@ final class SettingsWindow: NSObject {
         if pane.isMiniaturized { pane.deminiaturize(nil) }
         fit(pane)
         pane.ignoresMouseEvents = false
-        NSApp.activate(ignoringOtherApps: true)
-        pane.makeKeyAndOrderFront(nil)
+        if app?.headless == true {
+            pane.orderFrontRegardless()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+            pane.makeKeyAndOrderFront(nil)
+        }
         refresh()
         setPreviewOpen(true)
     }
@@ -64,6 +68,7 @@ final class SettingsWindow: NSObject {
         let browser = WKWebView(frame: rect, configuration: ModelResource.configuration())
         let pane = NSWindow(contentRect: rect, styleMask: [.resizable, .closable, .titled, .miniaturizable, .fullSizeContentView],
                             backing: .buffered, defer: false)
+        if app?.headless == true { pane.alphaValue = 0 }
         window = pane
         view = browser
         pane.delegate = self

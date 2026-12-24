@@ -20,6 +20,7 @@ final class UpdateWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler {
             let browser = WKWebView(frame:rect,configuration:config)
             web = browser
             let pane = NSWindow(contentRect:rect,styleMask:[.titled,.closable],backing:.buffered,defer:false)
+            if app.headless { pane.alphaValue = 0 }
             pane.isReleasedWhenClosed = false
             pane.delegate = self
             pane.level = .floating
@@ -28,8 +29,8 @@ final class UpdateWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler {
             panel = pane
             browser.loadBundledPage("update-dialog")
         }
-        if manual { NSApp.activate(ignoringOtherApps:true) }
-        if manual || NSApp.isActive { panel?.makeKeyAndOrderFront(nil) }
+        if manual && !app.headless { NSApp.activate(ignoringOtherApps:true) }
+        if !app.headless && (manual || NSApp.isActive) { panel?.makeKeyAndOrderFront(nil) }
         else { panel?.orderFrontRegardless() }
         if manual { app.updates.check() }
         refresh()

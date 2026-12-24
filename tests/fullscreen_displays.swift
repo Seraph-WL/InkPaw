@@ -32,7 +32,7 @@ enum FullscreenCheck {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("exact", forKey: "inputMode")
-        let app = AppDelegate(defaults: defaults)
+        let app = AppDelegate(defaults: defaults, headless: true)
         app.statusReports = false
         app.cats = [CatPanel(app: app, index: 0), CatPanel(app: app, index: 1)]
         let display = NSScreen.screens[0].frame
@@ -40,7 +40,6 @@ enum FullscreenCheck {
         for cat in app.cats {
             let frame = cat.isMain ? display : secondary ?? display
             cat.panel.setFrame(CGRect(x: frame.midX - 180, y: frame.midY - 184, width: 360, height: 368), display: true)
-            cat.panel.alphaValue = 0.01
             cat.panel.orderFrontRegardless()
         }
         defer { for cat in app.cats { cat.panel.orderOut(nil) }; app.obs?.stop() }
@@ -54,7 +53,11 @@ enum FullscreenCheck {
             let window = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             window.level = .normal
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            window.alphaValue = 0.02
+            // The detector intentionally ignores zero-alpha windows. Keep an
+            // empty transparent surface so its geometry is still testable.
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = false
             window.ignoresMouseEvents = true
             window.setFrame(frame, display: true)
             window.orderFrontRegardless()

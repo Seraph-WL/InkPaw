@@ -16,7 +16,7 @@ struct Failure:Error {var message:String}
         // The wake-up check requests a specific G cap and its floating label.
         // Use the opt-in exact mode before constructing the host.
         prefs.set("exact",forKey:"inputMode")
-        let app=AppDelegate(defaults:prefs)
+        let app=AppDelegate(defaults:prefs,headless:true)
         defer {withExtendedLifetime(app) {}}
         let gesturesOnly=CommandLine.arguments.contains("--gestures-only")
         if gesturesOnly {

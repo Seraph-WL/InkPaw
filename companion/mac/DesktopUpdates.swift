@@ -56,6 +56,7 @@ final class DesktopUpdates: NSObject {
         defaults.set(enabled, forKey: "autoUpdate")
         state["autoUpdate"] = enabled
         send(state)
+        #if INKPAW_UPDATES
         if !enabled && background {
             if status == "downloading" { cancelDownload() }
             // A package retry checks the fallback feed before downloading.
@@ -68,6 +69,7 @@ final class DesktopUpdates: NSObject {
                 report("cancelled")
             }
         }
+        #endif
         schedule()
     }
 

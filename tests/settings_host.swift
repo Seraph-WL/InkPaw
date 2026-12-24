@@ -27,16 +27,14 @@ import WebKit
                                styleMask: [.titled, .resizable], backing: .buffered, defer: false)
             old.saveFrame(usingName: "InkPawCareWindow")
         }
-        let app = AppDelegate(defaults: prefs)
+        let app = AppDelegate(defaults: prefs, headless: true)
         app.statusReports = false
         let cat = CatPanel(app: app, index: 0)
         app.cats = [cat]
         cat.panel.setFrame(CGRect(x: 20, y: 30, width: 360, height: 368), display: false)
-        cat.panel.alphaValue = 0.01
         cat.panel.orderFrontRegardless()
         app.settings.show()
         let window = app.settings.window!, view = app.settings.view!
-        window.alphaValue = 0.02
         if restored {
             try check(window.contentView!.bounds.size == resized, "restarted process restores user-selected size")
             print("PASS resized content restored across separate launches")

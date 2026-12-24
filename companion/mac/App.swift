@@ -110,7 +110,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let companionCoats = ["inkpaw","orange","ragdoll"]
     lazy var deskControllerEnabled = defaults.dictionary(forKey: "deskKit")?["controller"] as? String == "gamepad"
 
-    init(defaults: UserDefaults = .standard, permissionSystem: PermissionSystem? = nil) {
+    // WKWebView tests need an ordered window for rendering and responder events.
+    // The test host opts out of desktop presentation before creating any views.
+    let headless: Bool
+    init(defaults: UserDefaults = .standard, permissionSystem: PermissionSystem? = nil, headless: Bool = false) {
+        self.headless = headless
         self.defaults = defaults
         self.permissionSystem = permissionSystem ?? .live
         super.init()

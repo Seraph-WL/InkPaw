@@ -74,6 +74,7 @@ final class CatPanel: NSObject {
                         backing: .buffered, defer: false)
         super.init()
 
+        if app.headless { panel.alphaValue = 0 }
         panel.contentView = webView
         panel.collectionBehavior = [.stationary, .ignoresCycle, .canJoinAllSpaces, .fullScreenAuxiliary]
         panel.level = app.alwaysOnTop ? NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1) : .normal

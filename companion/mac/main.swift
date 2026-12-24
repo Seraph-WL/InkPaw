@@ -53,7 +53,7 @@ private enum SceneCheck {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.ignoresMouseEvents = true
-        window.alphaValue = 0.02
+        window.alphaValue = 0
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         guard scene.loadBundledPage("index") else { throw ProbeFailure("Missing web/index.html.") }
@@ -79,7 +79,7 @@ private enum SceneCheck {
         guard let defaults = UserDefaults(suiteName: domain) else { throw ProbeFailure("Unavailable preferences.") }
         defer { defaults.removePersistentDomain(forName: domain) }
         defaults.register(defaults: UserDefaults.standard.dictionaryRepresentation())
-        let host = AppDelegate(defaults: defaults)
+        let host = AppDelegate(defaults: defaults, headless: true)
         host.statusReports = false
         host.cats = [CatPanel(app: host, index: 0)]
         switch mode {
@@ -101,7 +101,6 @@ private enum SceneCheck {
             for (index, cat) in host.cats.enumerated() {
                 let origin = CGPoint(x: 400 - index * 260, y: 200)
                 cat.panel.setFrame(CGRect(origin: origin, size: designSize), display: true)
-                cat.panel.alphaValue = 0.02
                 cat.panel.orderFrontRegardless()
                 try await wait(for: "typeof window.cat?.friendEvent === 'function'", in: cat.webView)
             }

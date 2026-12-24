@@ -54,15 +54,13 @@ import CryptoKit
         }
         for _ in 0..<2 {
             let suite = "local.inkpaw.partner-check." + UUID().uuidString
-            let app = AppDelegate(defaults: UserDefaults(suiteName: suite)!)
+            let app = AppDelegate(defaults: UserDefaults(suiteName: suite)!, headless: true)
             suites.append(suite); apps.append(app)
             app.statusReports = false
             app.cats = [CatPanel(app: app, index: 0)]
             app.main.panel.setContentSize(designSize)
-            app.main.panel.alphaValue = 0.01
             app.main.panel.orderFrontRegardless()
             app.settings.show()
-            app.settings.window?.alphaValue = 0.02
             try await wait("settings boot", app.settings.view!, "typeof window.inkPartners?.typing==='function'")
             try await wait("cat boot", app.main.webView, "typeof window.cat?.test==='function'")
             _ = try await js(app.main.webView, "window.received=[];const realTest=cat.test.bind(cat);cat.test=id=>{received.push(id);return realTest(id)};1")

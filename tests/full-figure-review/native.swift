@@ -13,13 +13,12 @@ enum ReviewError: Error { case missing(String) }
         let suite = "local.inkpaw.figure-review." + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
         defer { prefs.removePersistentDomain(forName: suite) }
-        let host = AppDelegate(defaults: prefs)
+        let host = AppDelegate(defaults: prefs, headless: true)
         host.statusReports = false
         let pet = CatPanel(app: host, index: 0, webDirectory: page.deletingLastPathComponent())
         host.cats = [pet]
         let view = pet.webView
         pet.panel.setFrame(NSRect(x:40,y:40,width:360,height:368), display:true)
-        pet.panel.alphaValue = 0.02
         pet.panel.ignoresMouseEvents = true
         pet.panel.orderFrontRegardless()
         defer { pet.panel.orderOut(nil) }

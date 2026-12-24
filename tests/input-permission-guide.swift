@@ -181,7 +181,7 @@ private enum PermissionCheck {
         let defaults = UserDefaults(suiteName:domain)!
         defer { defaults.removePersistentDomain(forName:domain) }
         let desk = Desktop()
-        let app = AppDelegate(defaults:defaults,permissionSystem:desk.system(temporary:true))
+        let app = AppDelegate(defaults:defaults,permissionSystem:desk.system(temporary:true),headless:true)
         var loginCalls = 0
         app.loginItem = LoginItem(defaults:defaults,available:false,status:{ loginCalls+=1;return .notRegistered },
                                   change:{ _ in loginCalls+=1 })
@@ -220,7 +220,7 @@ private enum PermissionCheck {
         defaults.set(0.8, forKey:"catScale")
         defaults.set(true, forKey:InputPermissionGuide.resumeKey)
         for resume in [true,false] {
-            let app = AppDelegate(defaults: defaults,permissionSystem:desk.system())
+            let app = AppDelegate(defaults: defaults,permissionSystem:desk.system(),headless:true)
             app.statusReports=false
             app.manuallyHidden=true
             app.loadDesktopPanels()
@@ -239,13 +239,13 @@ private enum PermissionCheck {
         let defaults = UserDefaults(suiteName:domain)!
         defer { defaults.removePersistentDomain(forName:domain) }
         let desk = Desktop()
-        let app = AppDelegate(defaults:defaults,permissionSystem:desk.system())
+        let app = AppDelegate(defaults:defaults,permissionSystem:desk.system(),headless:true)
         app.statusReports=false
         app.loginItem=LoginItem(defaults:defaults,status:{.notRegistered},change:{_ in})
         app.input.recordKeyboardAccess(authorized:false,attached:false)
         app.loadDesktopPanels()
         let pet=app.main, guide=app.permissionGuide
-        pet.panel.alphaValue=0.02
+        try expect(pet.panel.alphaValue == 0, "invisible test pet")
         defer { guide.stop(); pet.panel.orderOut(nil); app.settings.window?.orderOut(nil) }
         try await wait("bundled first run") {
             guard pet.pageReady else { return false }
@@ -304,7 +304,7 @@ private enum PermissionCheck {
         try expect(defaults.bool(forKey:"onboarded") && !defaults.bool(forKey:InputPermissionGuide.resumeKey),"skip persists")
 
         app.settings.show()
-        app.settings.window?.alphaValue=0.02
+        try expect(app.settings.window?.alphaValue == 0, "invisible settings probe")
         let settings=app.settings.view!
         try await wait("settings control") {
             (try? await settings.evaluateJavaScript("document.readyState==='complete' && !!window.initCare && care.isMac")) as? Bool == true

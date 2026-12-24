@@ -234,6 +234,7 @@ final class InputPermissionGuide {
             card = PermissionCard(url: system.appURL)
             let window = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel,.borderless],
                                  backing: .buffered, defer: false)
+            if app.headless { window.alphaValue = 0 }
             window.contentView = card
             window.backgroundColor = .clear
             window.isOpaque = false
