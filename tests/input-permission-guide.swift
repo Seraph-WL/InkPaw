@@ -248,6 +248,14 @@ private enum PermissionCheck {
             return (try? await view.evaluateJavaScript("!!window.inkUpdateDialog && !document.body.hidden")) as? Bool == true
         }
         let dialog = app.updateWindow.panel!.contentView as! WKWebView
+        for (state,width) in [("current",476),("available",626),("ready",626),("current",476)] {
+            let model = "window.inkUpdateDialog({status:'\(state)',version:'1.0.1',current:'1.0.0',language:'zh',autoUpdate:true,notes:'## InkPaw'});1"
+            _=try await dialog.evaluateJavaScript(model)
+            try await wait("native size follows "+state) {
+                let fits = try await dialog.evaluateJavaScript("innerWidth===\(width) && Math.abs(document.querySelector('main').getBoundingClientRect().height-innerHeight)<2")
+                return fits as? Bool == true && (state != "current" || dialog.frame.height<180)
+            }
+        }
         _=try await dialog.evaluateJavaScript("document.getElementById('auto').click();1")
         try await wait("auto preference from update dialog") {
             guard !app.updates.automatic else { return false }

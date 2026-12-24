@@ -11,18 +11,18 @@
   :root {--paper:#202126;--sheet:#282a31;--ink:#faf6ed;--soft:#c5c5cc;--rule:#44464d;--stamp:#ff9781;--gold:#ffd061;--shadow:#101115;--tint:#34353c}
 }
 body,h1,h2,h3,p { margin:0 }
-main { min-height:100vh; display:flex; flex-direction:column; padding:24px 26px 22px; gap:16px }
+main { display:flex; flex-direction:column; padding:22px 24px; gap:16px }
 header { display:flex; gap:16px; align-items:center }
 header img { flex:none; filter:drop-shadow(0 2px 2px #0002) }
 h1 { font-size:20px; line-height:1.32; font-weight:740; text-wrap:balance }
 #summary { white-space:pre-line; text-wrap:pretty; margin-top:6px; color:var(--soft); font-size:13px; line-height:1.55 }
-#release { flex:1 1 0; min-height:124px; display:flex; flex-direction:column; border:1px solid var(--rule); border-radius:13px; background:var(--sheet); overflow:hidden }
+#release { display:flex; flex-direction:column; border:1px solid var(--rule); border-radius:13px; background:var(--sheet); overflow:hidden }
 .bar { display:flex; align-items:center; justify-content:space-between; font-variant-numeric:tabular-nums }
 #release .bar { padding:9px 17px; border-bottom:1px solid var(--rule) }
 h2 { display:flex; align-items:center; gap:8px; font-size:13px }
 h2::before { content:""; width:7px; height:7px; border-radius:2px; background:var(--stamp); transform:rotate(-8deg) }
 #version { font:600 12px ui-monospace,monospace; padding:3px 8px; border-radius:6px; background:var(--tint) }
-#notes { height:0; flex:1 1 auto; overflow:auto; padding:14px 18px; overflow-wrap:anywhere; font-size:13px; line-height:1.65; color:var(--soft) }
+#notes { max-height:204px; overflow:auto; padding:14px 18px; overflow-wrap:anywhere; font-size:13px; line-height:1.65; color:var(--soft) }
 h3,#notes strong { color:var(--ink) }
 h3 { font-size:14px }
 #notes > * + * { margin-top:9px }
@@ -46,8 +46,16 @@ button:active { transform:translateY(1px) }
 #skip:hover { background:var(--tint) }
 #primary { background:var(--gold); color:#22232a; border-color:var(--shadow); box-shadow:0 2px var(--shadow) }
 :focus-visible { outline:2px solid var(--stamp); outline-offset:-2px }
-body.compact main { justify-content:center; gap:26px }
-@media(max-height:420px),(max-width:540px) {
+/* The window follows the content. Sizing must not depend on viewport height. */
+.compact main { padding:20px 22px; gap:16px }
+.compact header { gap:14px }
+.compact h1 { font-size:17px; line-height:1.45 }
+.compact footer { border-top:1px solid var(--rule); padding-top:14px }
+.compact button { padding:7px 15px; min-width:72px }
+.compact #actions:has(#primary[hidden]) #later {
+  background:var(--gold); color:#22232a; border-color:var(--shadow); box-shadow:0 2px var(--shadow)
+}
+@media(max-width:450px) {
   main { gap:11px; padding:16px }
   header img {width:46px;height:46px}
   h1 {font-size:17px}

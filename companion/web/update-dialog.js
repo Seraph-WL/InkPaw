@@ -65,6 +65,15 @@
     node.textContent=caption?t(caption):'';
     node.onclick=caption?()=>send(command):null;
   }
+  // Use the rendered height, including wrapped labels in each locale. The
+  // notes have their own scroll area, so the footer always stays in reach.
+  const content=document.querySelector('main');
+  const fit=new ResizeObserver(()=>{
+    if (document.body.hidden) return;
+    send('fit',{compact:document.body.classList.contains('compact'),
+      height:Math.ceil(content.getBoundingClientRect().height)});
+  });
+  fit.observe(content);
   let lastNotes;
   window.inkUpdateDialog = model => {
     InkLocale.set(model.language,model.systemLanguage);

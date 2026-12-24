@@ -29,11 +29,26 @@ async function test() {
       window.webkit={messageHandlers:{update:{postMessage:b=>window.commands.push(b)}}};
     });
     await page.goto(pathToFileURL(path.join(__dirname,'../companion/web/update-dialog.html')).href);
-    const last=()=>page.evaluate(()=>commands.at(-1));
+    const last=()=>page.evaluate(()=>commands.filter(x=>x.action!=='fit').at(-1));
     assert.deepEqual(await last(),{action:'init'});
-    const model={version:'1.0.0',current:'0.9.0-dev.58',notes,language:'zh',autoUpdate:true,
+    const model={version:'1.0.1',current:'1.0.0',notes,language:'zh',autoUpdate:true,
       progress:46,received:30292377,total:65852994};
-    const draw=(status,props={})=>page.evaluate(m=>window.inkUpdateDialog(m),{...model,status,...props});
+    const draw=async(status,props={})=>{
+      await page.evaluate(m=>window.inkUpdateDialog(m),{...model,status,...props});
+      const fit=()=>page.evaluate(async()=>{
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        return commands.filter(x=>x.action==='fit').at(-1);
+      });
+      let size=await fit();
+      const width=size.compact?476:626;
+      await page.setViewportSize({width,height:size.height});
+      size=await fit();
+      await page.setViewportSize({width,height:size.height});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+        document.documentElement.scrollHeight<=innerHeight &&
+        Math.abs(document.querySelector('main').getBoundingClientRect().height-innerHeight)<2),status+' sizing');
+      return size;
+    };
     const click=async(id,action)=>{
       await page.locator('#'+id).click();
       assert.equal((await last()).action,action);
@@ -41,6 +56,11 @@ async function test() {
     for(const tone of ['light','dark']){
       await page.emulateMedia({colorScheme:tone});
       for(const language of ['zh','zh-TW','en','ja','ko']){
+        for(const status of ['checking','current','offline','installing','cancelled']){
+          const size=await draw(status,{language});
+          assert(size.compact && size.height>=140 && size.height<=235,language+' '+status+' '+size.height);
+          if(output&&language==='zh')await page.screenshot({path:path.join(output,'update-dialog-'+status+'-'+tone+'.png')});
+        }
         for(const status of ['available','downloading','ready']){
           await draw(status,{language,autoUpdate:status!=='available'});
           assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
@@ -78,7 +98,7 @@ async function test() {
       await draw(state);await click('primary','check');
     }
     await draw('current');
-    assert.match(await page.textContent('h1'),/已是最新版本（v0.9.0-dev.58）/);
+    assert.match(await page.textContent('h1'),/已是最新版本（v1.0.0）/);
     await page.keyboard.press('Escape');assert.equal((await last()).action,'close');
     assert.deepEqual(errors,[]);
     console.log('PASS',engine,'· 5 languages × 2 themes × 3 offers, progress, safe Markdown, controls and errors');

@@ -12,14 +12,14 @@ final class UpdateWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler {
     func show(manual: Bool) {
         guard let app else { return }
         if panel == nil {
-            let rect = NSRect(x:0,y:0,width:626,height:484)
+            let detailed = ["available","ready","downloading"].contains(app.updates.state["status"] as? String ?? "")
+            let rect = NSRect(x:0,y:0,width:detailed ? 626 : 476,height:detailed ? 360 : 160)
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
             config.userContentController.add(WeakScriptHandler(self),name:"update")
             let browser = WKWebView(frame:rect,configuration:config)
             web = browser
-            let pane = NSWindow(contentRect:rect,styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
-            pane.contentMinSize = NSSize(width:430,height:340)
+            let pane = NSWindow(contentRect:rect,styleMask:[.titled,.closable],backing:.buffered,defer:false)
             pane.isReleasedWhenClosed = false
             pane.delegate = self
             pane.level = .floating
@@ -46,6 +46,16 @@ final class UpdateWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler {
         web.callAsyncJavaScript("window.inkUpdateDialog?.(model)",arguments:["model":data],in:nil,in:.page) { _ in }
     }
 
+    private func fit(compact:Bool, height:Int) {
+        guard let panel else { return }
+        let size = NSSize(width:compact ? 476 : 626, height:CGFloat(min(620,max(140,height))))
+        let old = panel.frame
+        var frame = panel.frameRect(forContentRect:NSRect(origin:.zero,size:size))
+        guard old.size != frame.size else { return }
+        frame.origin = NSPoint(x:round(old.midX-frame.width/2),y:round(old.midY-frame.height/2))
+        panel.setFrame(panel.constrainFrameRect(frame,to:panel.screen),display:true)
+    }
+
     func windowWillClose(_ notification: Notification) {
         app?.updates.later()
         web = nil
@@ -58,6 +68,10 @@ final class UpdateWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler {
         if action == "init" { refresh(); return }
         guard panel?.isVisible == true else { return }
         switch action {
+        case "fit":
+            if let compact = body["compact"] as? Bool, let height = body["height"] as? Int {
+                fit(compact:compact,height:height)
+            }
         case "check": app.updates.check()
         case "auto": if let enabled = body["enabled"] as? Bool { app.updates.setAutomatic(enabled) }
         case "download": app.updates.downloadOffer()

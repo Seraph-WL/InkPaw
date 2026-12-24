@@ -441,10 +441,16 @@ fn show(app: &AppHandle, manual: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let view = app.get_webview_window(DIALOG).or_else(|| {
+            let detailed = matches!(
+                host(&app).updates.report["status"].as_str(),
+                Some("available" | "ready" | "downloading")
+            );
+            let (width, height) = if detailed { (626., 360.) } else { (476., 160.) };
             super::local_webview(&app, DIALOG, "update-dialog.html")
                 .title(super::language::text(&app, "软件更新"))
-                .inner_size(626., 484.)
-                .min_inner_size(430., 340.)
+                .inner_size(width, height)
+                .resizable(false)
+                .maximizable(false)
                 .center()
                 .always_on_top(true)
                 .focused(manual)
@@ -490,6 +496,17 @@ pub fn dialog_action(app: &AppHandle, body: &Value) {
         return;
     }
     match action {
+        "fit" => {
+            if let (Some(compact), Some(h)) = (body["compact"].as_bool(), body["height"].as_u64()) {
+                let width = if compact { 476. } else { 626. };
+                let size = tauri::LogicalSize::new(width, h.clamp(140, 620) as f64);
+                if let (Ok(current), Ok(scale)) = (view.inner_size(), view.scale_factor()) {
+                    if current != size.to_physical::<u32>(scale) && view.set_size(size).is_ok() {
+                        let _ = view.center();
+                    }
+                }
+            }
+        }
         "check" => check(app, Request::Manual),
         "auto" => {
             if let Some(on) = body["enabled"].as_bool() {
