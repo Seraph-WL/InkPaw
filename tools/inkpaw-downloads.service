@@ -1,0 +1,16 @@
+[Unit]
+Description=Aggregate InkPaw server and GitHub package transfers
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/seraph-gateway
+StateDirectory=inkpaw-downloads
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -I /usr/local/lib/inkpaw/download-stats.py --base /opt/seraph-gateway --state /var/lib/inkpaw-downloads
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+TimeoutStartSec=150

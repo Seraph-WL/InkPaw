@@ -107,3 +107,13 @@ release_inkpaw_site verify
 - 站点出现问题时运行 `release_inkpaw_site rollback`，再验证原版本。上一版在 `releases/产品名/版本号/standby`，不在公开目录内。回滚不能撤回 GitHub 更新，不能自动替用户降级。
 - 仅发布官网静态内容时也应产生可追溯的新部署记录，不得复用已有候选目录。切换后保持下载区只含本版本，历史版本由 GitHub Release 保存。
 - 其他产品可复用两份工具。GitHub 工具适用于源和发行同库、main 分支、vX.Y.Z 标签及平铺的 SHA256SUMS；使用其他策略时按产品配置适配。官网工具只处理明确给出的单个站点，不修改 DNS、证书或网关路由。
+
+## 官网下载次数
+
+首页的数字汇总两部分，满 100 次后自动显示，每十分钟刷新一次。它表示安装包传输次数，不能推算独立用户或活跃设备数。
+
+- 服务器按现存网关日志起算，统计与当前或存档安装包大小相同的完整 GET 200 响应。网页下载、可识别的客户端更新、其他来源单独汇总。过滤常见脚本和爬虫、HEAD、校验清单、失败和中断请求。多段 206 续传可能少计。没有记录可供核对的时间段不补估。
+- GitHub 读取正式 Release 的四类安装附件，按附件 ID 保留累计最大值。检查更新使用的元数据、签名、源码和草稿不计。GitHub 历史数据可能含验收下载，无法还原每次的来源。请求使用 gzip 压缩和分页面的 ETag 条件查询，每天完整复核一次。接口不可用时保留上次汇总，不把两次查询的累积值相加。
+- 自动更新实际下载时计入对应的服务器或 GitHub 数据，不再额外加一次。浏览器只获取同域的 `download-stats.json`。低于门槛只提供空值，不公开内部明细。统计程序不另存 IP、访问日志或设备标识。
+- 定时任务由 `tools/inkpaw-downloads.service` 和同名 timer 管理。脚本安装在 `/usr/local/lib/inkpaw/download-stats.py`。使用 `systemctl status inkpaw-downloads.timer` 和 `journalctl -u inkpaw-downloads.service -n 10` 核验。迁移网关应一并保存私有的 `/var/lib/inkpaw-downloads/counts.json`，其中包含日志游标和历史汇总。
+- 静态改动可用 `--version x.y.z-site.N` 独立部署，沿用正式版安装包和更新清单。切换和回滚与统计写入使用同一把锁，保留线上总数。运行 `python3 tests/download-stats.py` 检查统计口径，在官网构建后运行 `node tests/site-download-count.cjs` 验证两种设备与五语展示。示例截图中的 100 是本地样例，不可写入线上数据。

@@ -33,6 +33,14 @@ for(const id of Editions.ids){
 const agentActions=['thinking','waiting','error','done'];
 const mark=featureBook.mark;
 let curLang = 'zh-CN';
+let totalDownloads;
+function renderDownloadCount() {
+  const counter = document.getElementById('download-count');
+  if (!Number.isSafeInteger(totalDownloads) || totalDownloads < 100) return;
+  const formatted = new Intl.NumberFormat(curLang).format(totalDownloads);
+  counter.querySelector('span').textContent = DICT[curLang].totalDownloads.replace('{count}',formatted);
+  counter.hidden = false;
+}
 let curStory = 0;
 let curDeskKit = 'moon';
 let storyAction='music';
@@ -93,6 +101,7 @@ document.addEventListener('click', () => {
 
 function setLang(code) {
   curLang = code;
+  renderDownloadCount();
   const L = DICT[code];
   document.documentElement.lang = code;
   document.getElementById('lang-label').textContent = L.label;
@@ -781,6 +790,13 @@ selectDeskKit('moon',document.querySelector('[data-dkit=moon]'));
 setupDownloads();
 const preferred = saved('language');
 setLang(Object.hasOwn(DICT,preferred) ? preferred : browserLanguage());
+// Only the self-hosted release site publishes aggregate package transfers.
+if (RELEASE.version && /^https?:$/.test(location.protocol)) {
+  fetch('download-stats.json',{credentials:'omit',cache:'no-cache'})
+    .then(response=>response.ok ? response.json() : null)
+    .then(data=>{ totalDownloads=data?.total; renderDownloadCount(); })
+    .catch(()=>{}); // An unavailable counter never blocks the download.
+}
 if (saved('theme') === 'dark') toggleTheme();
 const registerRevealGroup = setupReveals();
 setupNavigation();
