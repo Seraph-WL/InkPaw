@@ -5,16 +5,16 @@ const fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const pw=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
 const output=process.argv[2];
-const notes=`## 更新更稳了
+const notes=`## 初次见面
 
-- 从这个版本起，墨爪会优先从官网下载更新。官网暂时连不上时，会自动尝试 GitHub。
-- 两个来源使用同一份安装包，验证通过后才能安装。
+- Mac 一键安装会识别已拖入「应用程序」的墨爪，避免重复安装。
+- 首次引导中途退出，下次打开还能继续。
+- 登录自启动状态更准确，Mac 上可撤回待批准的登录项。
 
-## 什么时候重启，由你决定
+## 更新与重启
 
-- 想马上使用新版，下载完成后点 **安装并重启应用**。
-- 正在忙，可以选 **退出应用时安装**，下次打开就是新版。
-- 你的设置、装扮和陪伴记录都会保留。`;
+- 修复了 Mac 更新后偶尔出现**两只墨爪**、编程伴侣意外关闭的问题。
+- 修复了检查更新时关窗可能卡住、Windows **取消下载**后又立即重试的问题。`;
 async function test() {
   const engine=process.env.DIALOG_ENGINE||'chromium';
   const browser=await pw[engine].launch({executablePath:engine==='chromium'?process.env.CHROME_PATH:process.env.WEBKIT_PATH});
@@ -31,7 +31,7 @@ async function test() {
     await page.goto(pathToFileURL(path.join(__dirname,'../companion/web/update-dialog.html')).href);
     const last=()=>page.evaluate(()=>commands.filter(x=>x.action!=='fit').at(-1));
     assert.deepEqual(await last(),{action:'init'});
-    const model={version:require('../companion/win/package.json').version,current:'1.0.3',notes,language:'zh',autoUpdate:true,
+    const model={version:require('../companion/win/package.json').version,current:'1.0.4',notes,language:'zh',autoUpdate:true,
       progress:46,received:30292377,total:65852994};
     const draw=async(status,props={})=>{
       await page.evaluate(m=>window.inkUpdateDialog(m),{...model,status,...props});

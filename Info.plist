@@ -6,9 +6,9 @@
 <key>CFBundleExecutable</key><string>InkPaw</string>
 <key>CFBundleIdentifier</key><string>local.inkpaw.desktop</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0.4</string>
-<key>CFBundleVersion</key><string>63</string>
-<key>InkPawDisplayVersion</key><string>1.0.4</string>
+<key>CFBundleShortVersionString</key><string>1.0.5</string>
+<key>CFBundleVersion</key><string>64</string>
+<key>InkPawDisplayVersion</key><string>1.0.5</string>
 <key>SUFeedURL</key><string>https://inkpaw.wgpstudio.site/updates/appcast.xml</string>
 <key>InkPawFallbackFeedURL</key><string>https://github.com/Seraph-WL/InkPaw/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>gJVsL0Y+vG375JL0+5RmkVbJ5lrjJPxHq7DoNXNKlZA=</string>
