@@ -4,7 +4,7 @@
 
 ![墨爪伸爪按键的插画](docs/images/inkpaw.png)
 
-首个正式版的版本号为 `1.0.0`。内置 [19 个全身 Blender 角色](docs/images/review/cast/README.md)，每个桌宠窗口按需读取当前角色的模型。
+在[墨爪官网](https://inkpaw.wgpstudio.site/)下载最新正式版。内置 [19 个全身 Blender 角色](docs/images/review/cast/README.md)，每个桌宠窗口按需读取当前角色的模型。
 
 在设置右侧「活态桌面预览 → 更多互动动作」可以试播 41 个动作，包括敲键、握鼠、趴睡、洗脸、喝水和进食。预览独立播放，桌面上的伙伴可以继续回应你的键鼠操作。想对照角色原画，或从侧面和背面逐帧看动作，可以生成[离线动作册](#离线动作册)。
 
@@ -70,6 +70,8 @@
 日常桌宠可离线使用。键鼠事件只用于驱动当前动作，应用不会读取输入法文本、剪贴板或保存按键顺序。手账在本机保留最近 35 天的敲键次数、每小时计数、活字频次、抚摸时长和睡眠时长等汇总。里程碑只需记录最先相伴的 100 个不同日期。初见时填写的昵称保存在本地，邮简分享图不带昵称或专注目标。OBS 启用后仅监听本机地址。好友联机由用户主动配对，AI 伙伴只向配置的服务发送在专用对话框提交的内容。
 
 ## 从源码构建
+
+发版、官网同域直下、签名校验和回滚参见[多产品发布手册](docs/product-release.md)。改图标时只编辑 `assets/inkpaw-icon-master.svg`，再运行 `./tools/icons.sh` 同步所有派生资源。
 
 - **macOS 通用包。** 安装 Xcode 命令行工具、OpenSSL、rcodesign 和 Rust，用 `rustup target add aarch64-apple-darwin x86_64-apple-darwin` 准备本机接入程序的双架构标准库。在仓库根目录运行 `./build-mac.sh`。首次构建会校验固定版本 Sparkle 和 DMG 排版依赖，输出拖拽安装用的 DMG 及更新用的 ZIP。本机预览运行 `./build-mac.sh --preview`，然后打开 `build/review/墨爪键盘猫.app`。预览和通用包共用签名身份，以便系统在更新后识别原有的输入监控授权。默认本地签名密钥保存在用户目录 `~/Library/Application Support/InkPawBuild/`。
   打包时会静态检查主程序的 arm64 和 x86_64 两种架构，以及包内各个原生组件的 arm64 支持。可用 `python3 tools/check-mac-architectures.py /Applications/墨爪键盘猫.app` 复查已安装的包。在 Apple 芯片上按原生架构运行截图测试，强制用 Intel 架构启动会触发 [Rosetta 兼容性提示](https://support.apple.com/zh-cn/102527)。

@@ -39,6 +39,7 @@
         "headerImage": "installer-art/header.bmp",
         "uninstallerHeaderImage": "installer-art/header.bmp",
         "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
         "installerHooks": "installer-hooks.nsh"
       },
       "allowDowngrades": false

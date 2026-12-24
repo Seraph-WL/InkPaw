@@ -7,19 +7,153 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>墨爪 InkPaw · 陪你敲键的 19 位 3D 桌面伙伴</title>
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="favicon.svg">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 </head>
 <body id="top">
 
 <svg class="defs" aria-hidden="true">
   <defs>
-    <symbol id="i-brand" viewBox="0 0 32 32">
-      <rect width="32" height="32" rx="8" fill="#1B1E28"/>
-      <path fill="#F7CA45" d="m5 22 4-5 8-2 7 3 3 5-11 6z"/>
-      <path fill="#FFEDAE" d="m9 17 8-2 7 3-8 5z"/>
-      <path d="M14 0h11l-3.3 7.2c.9 2.6-1 6.4-3.3 6.5l.2-3.5c-1 5.9-5.7 5-5.1.2-1.2 5.6-5.9 3.9-4.8-.6.4-1.7 1.5-2.8 3.1-4.4Z" fill="#FFF"/>
-      <path fill="#E84C3D" d="m15 12 1.5 3.5 4-1.6-2.8 3.3 2 3.2-4-1.6-3.2 3.3.3-4.1-3.9-1.4 4.5-.7Z"/>
-      <path d="m24 13 3-2m-2 4h3M7 15l-3-2" stroke="#F7CA45" stroke-width="1.5" stroke-linecap="round"/>
+    <symbol id="i-brand" viewBox="0 0 512 512" stroke="none">
+    <defs>
+    <clipPath id="tile">
+      <rect width="512" height="512" rx="116" ry="116"/>
+    </clipPath>
+
+    <!-- Single silky-smooth outer silhouette for the isometric keycap -->
+    <clipPath id="keycapClip">
+      <path d="M 240 228
+               Q 256 220 272 228
+               L 372 274
+               Q 384 280 391 292
+               L 426 352
+               Q 434 366 420 375
+               L 270 458
+               Q 256 466 242 458
+               L 92 375
+               Q 78 366 86 352
+               L 121 292
+               Q 128 280 140 274 Z"/>
+    </clipPath>
+
+    <!-- Smooth plump paw silhouette clip -->
+    <clipPath id="pawClip">
+      <path d="M 224 -16
+               L 408 -16
+               C 390 40, 372 82, 358 112
+               C 374 140, 366 194, 332 220
+               C 314 234, 292 232, 282 218
+               C 272 240, 238 248, 212 234
+               C 198 226, 190 214, 188 202
+               C 172 224, 140 224, 124 200
+               C 106 173, 118 124, 152 92
+               C 172 74, 188 58, 200 32
+               Z"/>
+    </clipPath>
+
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#252A38"/>
+      <stop offset="100%" stop-color="#171A24"/>
+    </linearGradient>
+
+    <linearGradient id="topCap" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#FFF6D1"/>
+      <stop offset="100%" stop-color="#FFE696"/>
+    </linearGradient>
+
+    <linearGradient id="leftSide" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#FCD353"/>
+      <stop offset="100%" stop-color="#F2BA2E"/>
+    </linearGradient>
+
+    <linearGradient id="rightSide" x1="0.2" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E4A820"/>
+      <stop offset="100%" stop-color="#CF8E14"/>
+    </linearGradient>
+
+    <linearGradient id="pawFill" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="72%" stop-color="#FAFBFD"/>
+      <stop offset="100%" stop-color="#E7ECF5"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <!-- Deep ink background -->
+    <rect width="512" height="512" fill="url(#bg)"/>
+
+    <!-- Soft grounded drop shadow under keycap -->
+    <path d="M 94 376 Q 84 385 96 393 L 242 474 Q 256 482 270 474 L 416 393 Q 428 385 418 376 Z"
+          fill="#090B10" opacity="0.55"/>
+
+    <!-- Seamless clipped 3-plane rounded mechanical keycap -->
+    <g clip-path="url(#keycapClip)">
+      <!-- Left sunlit gold face -->
+      <rect x="60" y="200" width="196" height="284" fill="url(#leftSide)"/>
+      <!-- Right honey-amber shaded face -->
+      <rect x="256" y="200" width="200" height="284" fill="url(#rightSide)"/>
+
+      <!-- Cushioned top keycap deck -->
+      <path d="M 240 228
+               Q 256 220 272 228
+               L 372 274
+               Q 386 281 374 292
+               L 272 364
+               Q 256 375 240 364
+               L 138 292
+               Q 126 281 140 274 Z"
+            fill="url(#topCap)"/>
+
+      <!-- Crisp top-edge keycap bevel highlight -->
+      <path d="M 140 284 L 240 358 Q 256 369 272 358 L 372 284"
+            fill="none" stroke="#FFF9E0" stroke-width="5" stroke-linecap="round" opacity="0.65"/>
+      <path d="M 142 278 L 242 231 Q 256 224 270 231 L 370 278"
+            fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.72"/>
+    </g>
+
+    <!-- Vermilion comic impact star bursting out from under the paw press -->
+    <path d="M 250 206
+             L 274 252
+             L 348 238
+             L 297 284
+             L 328 338
+             L 262 312
+             L 196 348
+             L 211 290
+             L 148 268
+             L 220 254 Z"
+          fill="#E84C3D" stroke="#E84C3D" stroke-width="6" stroke-linejoin="round"/>
+
+    <!-- Crisp golden comic motion sparks -->
+    <g stroke="#F7CA45" stroke-width="22" stroke-linecap="round">
+      <line x1="64" y1="212" x2="108" y2="240"/>
+      <line x1="396" y1="204" x2="442" y2="174"/>
+      <line x1="408" y1="246" x2="454" y2="246"/>
+    </g>
+
+    <!-- Plump pure-white cat paw pressing firmly onto the impact point -->
+    <g clip-path="url(#pawClip)">
+      <rect x="90" y="-24" width="330" height="290" fill="url(#pawFill)"/>
+
+      <!-- Soft pink toe pads tucked cleanly along bottom edges -->
+      <ellipse cx="152" cy="212" rx="17" ry="10" transform="rotate(-14 152 212)" fill="#F5A3A8"/>
+      <ellipse cx="238" cy="234" rx="20" ry="10" transform="rotate(4 238 234)" fill="#F5A3A8"/>
+      <ellipse cx="316" cy="222" rx="17" ry="10" transform="rotate(20 316 222)" fill="#F5A3A8"/>
+
+      <!-- Subtle cool-gray underside shading along right outer contour -->
+      <path d="M 358 110 C 374 140, 366 194, 332 220"
+            fill="none" stroke="#DCE2EE" stroke-width="10" stroke-linecap="round" opacity="0.65"/>
+    </g>
+
+    <!-- Smooth ink toe-crease lines with crisp rounded caps -->
+    <path d="M 196 152 C 189 173, 187 189, 189 203"
+          fill="none" stroke="#1B1E28" stroke-width="9.5" stroke-linecap="round"/>
+    <path d="M 292 164 C 289 186, 286 202, 281 218"
+          fill="none" stroke="#1B1E28" stroke-width="9.5" stroke-linecap="round"/>
+
+    <!-- Subtle inner rim for dark-dock crispness -->
+    <rect x="2" y="2" width="508" height="508" rx="114" ry="114"
+          fill="none" stroke="#FFFFFF" stroke-width="3" opacity="0.08"/>
+  </g>
     </symbol>
     <symbol id="i-paw" viewBox="0 0 24 24">
       <path d="M7.6 17.5c0-2.2 1.9-4.1 4.4-4.1s4.4 1.9 4.4 4.1c0 1.6-1.3 2.5-2.8 2.1a5.4 5.4 0 0 0-3.2 0c-1.5.4-2.8-.5-2.8-2.1Z" fill="currentColor" stroke="none"/>
@@ -560,7 +694,7 @@
 </section>
 
 <footer class="wrap">
-    <span data-t="footL">墨爪 InkPaw · 住进桌角的 3D 绘本伙伴</span>
+    <span class="foot-brand"><svg width="23" height="23" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-brand"/></svg><span data-t="footL">墨爪 InkPaw · 住进桌角的 3D 绘本伙伴</span></span>
     <span data-t="footR">支持 简体中文 / 繁體中文 / English / 日本語 / 한국어 · 零广告 · 零遥测</span>
 </footer>
 

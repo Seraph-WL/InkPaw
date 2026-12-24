@@ -13,6 +13,11 @@ const release = structuredClone(require('../site/release.js'));
 // Check the same links in both the public build and the local installer preview.
 const localPackages = fs.existsSync(path.join(root,'downloads/SHA256SUMS'));
 if (localPackages) {
+  const v=require('../companion/win/package.json').version;
+  release.mac.filename=`InkPaw-${v}.dmg`;
+  release.mac.archiveName=`InkPaw-${v}-mac.zip`;
+  release.win.filename=`InkPaw-Setup-${v}-x64.exe`;
+  release.win.archiveName=`InkPaw-Portable-${v}-x64.zip`;
   for (const [pkg,zip] of [[release.mac,'archive'],[release.win,'portable']]) {
     pkg.url='downloads/'+pkg.filename;
     pkg[zip]='downloads/'+pkg.archiveName;
@@ -280,11 +285,11 @@ async function run() {
         if (platform!==detected) await page.click('[data-os='+platform+']');
         assert.equal(await page.getAttribute('.os-picker [aria-pressed=true]','data-os'),platform);
         assert.equal(await page.getAttribute('.os-picker button:has(.os-badge)','data-os'),detected);
-        assert.match(config.url,mac?/\.dmg$/:/-setup\.exe$/);
+        assert.match(config.url,mac?/\.dmg$/:localPackages?/Setup-.*-x64\.exe$/:/-setup\.exe$/);
         assert.equal(await page.getAttribute('#checksums','href'),release.checksums);
         for(const [selector,url,filename,steps] of [
           ['.dl-primary',config.url,config.filename,mac?['macHint','macS2','macS3']:['winHint','winS2','winS3']],
-          ['.archive-link',mac?config.archive:config.portable,mac?'InkPaw-macOS.zip':'InkPaw-Windows-x64.zip',
+          ['.archive-link',mac?config.archive:config.portable,config.archiveName,
             mac?['unpackZip','macS2','macS3']:['unpackZip','runPortable','winTray']]
         ]) {
           const link = page.locator('#install '+selector);

@@ -78,7 +78,7 @@ def write_layout(volume, app_name, store, alias_type):
         root["vSrn"] = ("long", 1)
         root["icvl"] = ("type", b"icnv")
         root["bwsp"] = {
-            "WindowBounds": "{{200, 180}, {620, 380}}",
+            "WindowBounds": "{{200, 180}, {620, 400}}",
             "ContainerShowSidebar": False, "ShowSidebar": False, "SidebarWidth": 0,
             "ShowStatusBar": False, "ShowToolbar": False, "ShowPathbar": False,
             "ShowTabView": False, "PreviewPaneVisibility": False,
@@ -86,10 +86,12 @@ def write_layout(volume, app_name, store, alias_type):
         root["icvp"] = {
             "viewOptionsVersion": 1, "arrangeBy": "none",
             "backgroundType": 2, "backgroundImageAlias": alias.to_bytes(),
+            # Finder 27 discards the icon view (including the image) without these fields.
+            "backgroundColorRed": 1.0, "backgroundColorGreen": 1.0, "backgroundColorBlue": 1.0,
             "gridOffsetX": 0.0, "gridOffsetY": 0.0, "gridSpacing": 80.0,
             "scrollPositionX": 0.0, "scrollPositionY": 0.0,
             "showIconPreview": False, "showItemInfo": False, "labelOnBottom": True,
-            "iconSize": 112.0, "textSize": 14.0,
+            "iconSize": 96.0, "textSize": 14.0,
         }
         entries[app_name]["Iloc"] = (139, 180)
         entries["Applications"]["Iloc"] = (481, 180)

@@ -130,15 +130,15 @@ final class Receiver:NSView {
     let main=app.main
     for state in StatusPaw.allCases {
         let icon = state.image
-        try check(icon.isTemplate && icon.size == NSSize(width:18,height:18), "menu mark is an 18pt template")
+        try check(!icon.isTemplate && icon.size == NSSize(width:18,height:18), "menu mark is the 18pt InkPaw icon")
     }
     app.keyboardAllowed = false
     try check(app.statusPaw == .waiting, "permission dot")
     app.keyboardAllowed = true
     app.manuallyHidden = true
-    try check(app.statusPaw == .resting, "outline while hidden")
+    try check(app.statusPaw == .resting, "dimmed while hidden")
     app.manuallyHidden = false
-    try check(app.statusPaw == .online, "solid paw after wake and show")
+    try check(app.statusPaw == .online, "full color after wake and show")
     let area=NSScreen.main!.visibleFrame
     var rect=CGRect(x:area.midX-180,y:area.midY-184,width:360,height:368)
     let receiver=NSPanel(contentRect:rect,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
@@ -324,10 +324,10 @@ final class Receiver:NSView {
     try check(app.obs==nil,"settings disabled the local OBS listener")
     _=try await js(main.webView,"cat.sleepNow();1")
     try await Task.sleep(nanoseconds:250_000_000)
-    try check(app.statusPaw == .resting, "sleep event switches to an outline")
+    try check(app.statusPaw == .resting, "sleep event dims the status icon")
     app.handleKey(0,down:true)
     try await Task.sleep(nanoseconds:250_000_000)
-    try check(app.statusPaw == .online, "wake event restores the solid paw")
+    try check(app.statusPaw == .online, "wake event restores the status icon")
     app.handleKey(0,down:false)
     _ = try await js(settings,"applyPrefs({agentEnabled:true,focusGoal:'Review',musicEnabled:true});1")
     try await Task.sleep(nanoseconds:400_000_000)

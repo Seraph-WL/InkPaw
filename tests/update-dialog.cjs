@@ -31,7 +31,7 @@ async function test() {
     await page.goto(pathToFileURL(path.join(__dirname,'../companion/web/update-dialog.html')).href);
     const last=()=>page.evaluate(()=>commands.filter(x=>x.action!=='fit').at(-1));
     assert.deepEqual(await last(),{action:'init'});
-    const model={version:'1.0.1',current:'1.0.0',notes,language:'zh',autoUpdate:true,
+    const model={version:require('../companion/win/package.json').version,current:'1.0.1',notes,language:'zh',autoUpdate:true,
       progress:46,received:30292377,total:65852994};
     const draw=async(status,props={})=>{
       await page.evaluate(m=>window.inkUpdateDialog(m),{...model,status,...props});
@@ -98,7 +98,7 @@ async function test() {
       await draw(state);await click('primary','check');
     }
     await draw('current');
-    assert.match(await page.textContent('h1'),/已是最新版本（v1.0.0）/);
+    assert.match(await page.textContent('h1'),/已是最新版本（v1\.0\.1）/);
     await page.keyboard.press('Escape');assert.equal((await last()).action,'close');
     assert.deepEqual(errors,[]);
     console.log('PASS',engine,'· 5 languages × 2 themes × 3 offers, progress, safe Markdown, controls and errors');

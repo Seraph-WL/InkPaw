@@ -14,7 +14,7 @@ for(const code of lang)for(const theme of ['light','dark']){
   verify('tools-'+code+'-'+theme+'.png');
   for(const [id] of stages)verify('permissions/'+id+'-'+code+'-'+theme+'.png');
 }
-for(const key of ['hero-mac','guide-mac','hero-win','guide-win','hero-phone','dmg-layout-preview','sidebar','header','hello-permission'])verify(key+'.png');
+for(const key of ['icon-sizes','hero-mac','guide-mac','hero-win','guide-win','hero-phone','dmg-layout-preview','sidebar','header','hello-permission'])verify(key+'.png');
 const offers=[['available','发现新版本'],['downloading','正在下载'],['ready','已下载待安装']];
 for(const [id] of offers)for(const tone of ['light','dark'])verify('update-dialog-'+id+'-'+tone+'.png');
 const page=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -38,6 +38,7 @@ button,select{font:inherit;font-weight:600;font-size:13px;color:var(--text);back
 <figure><a><img id="app-shot" alt="官网首屏"></a></figure></section>
 <section id="install"><h2><em>02</em>Mac 拖入应用程序，Windows 双击安装</h2>
 <p>Mac 首次安装使用只读 DMG，更新沿用签名 ZIP。Windows 提供当前用户安装向导和完整便携包。</p>
+<figure><a href="icon-sizes.png"><img src="icon-sizes.png" alt="墨爪不同尺寸的应用图标" style="max-width:684px;margin:auto"></a><figcaption>同一矢量母图的应用、托盘与更新图标，按常用显示尺寸排版</figcaption></figure>
 <div class="two"><figure><a href="dmg-layout-preview.png"><img src="dmg-layout-preview.png" alt="Finder 布局示意"></a><figcaption>按磁盘映像中的图标坐标绘制的布局示意</figcaption></figure>
 <figure><div class="os-art"><img src="sidebar.png" alt="安装侧图"><img src="header.png" alt="向导页头"></div><figcaption>Windows 安装向导插图，尚未在 Windows 真机安装</figcaption></figure></div></section>
 <section id="grant"><div class="row"><h2><em>03</em>需要跟敲时再授权</h2><div class="choices">
@@ -71,4 +72,4 @@ function paint(){
 by('day').onclick=()=>{dark=false;paint()};by('night').onclick=()=>{dark=true;paint()};by('locale').onchange=paint;paint();
 </script></html>`;
 fs.writeFileSync(path.join(dir,'index.html'),page);
-console.log('PASS · 65 local review images and an offline index');
+console.log('PASS · 66 local review images and an offline index');

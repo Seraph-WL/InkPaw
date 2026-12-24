@@ -590,7 +590,10 @@ html[data-theme=dark] .dl-primary:active { box-shadow:var(--shadow-key); }
 }
 .btn-soft:hover { border-color: var(--accent); color: var(--accent); background: var(--surface); }
 
+.foot-brand { display:inline-flex; align-items:center; gap:8px }
+.foot-brand svg { flex:none }
 footer {
+  align-items:center;
   padding: 34px 0 54px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--soft);
   display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
 }

@@ -1,0 +1,91 @@
+# 桌面与移动产品发布手册
+
+一次发布绑定一个产品、一个稳定版号、一个提交和一份已校验的安装包集合。官网与应用内更新可以使用不同的域名和文件名，文件内容必须一致。推送 main 本身不会自动发布。只有维护者发起正式发布并完成验收后才向用户开放。
+
+## 职责和发布顺序
+
+| 阶段 | 通过条件 | 失败处理 |
+| --- | --- | --- |
+| 合并 | 工作树中的模型、资源和代码都已提交。在主检出目录取回远端 main，按项目规则完成快进或合并 PR | 有分叉时先解决冲突并重新测试，不强推 |
+| 版本 | 核对应用内显示、平台版本、构建号、锁文件、包标识和更新公钥 | 版本不一致或构建号回退就停止 |
+| 构建 | 从同一提交分别生成各平台正式包，使用受控构建机上的签名材料 | 开发包不能改名冒充正式版，不把签名材料放入站点或仓库 |
+| 验收 | 验证签名、实际安装、数据保留、上版到新版的更新路径、图标和引导，记录未实测的平台 | 发现问题先修复并重打，已公开的版本不覆盖 |
+| 预备 | 生成校验文件、更新清单、发布说明，使用同批字节构建官网。验收本地下载，在服务器独立目录逐文件校验 | 线上仍服务上一版。传输中断可在同一候选目录续传 |
+| 发布 | 推送 main 和带注释的版本标签。上传 GitHub 草稿，核对文件名、SHA-256、标签和说明。确认后才设为 latest | 上传失败只补齐草稿里缺少的文件，不覆盖同名附件 |
+| 切换 | 验证公开更新源后，按产品原子交换站点目录，核对外网首页、资源、下载文件与版本 | 站点回滚只影响本产品。若安装包有误，另发补丁，不降级已安装客户端 |
+| 复核 | 从上一正式版走一次真实升级。核实版本、权限和个人设置。记录提交、标签、附件摘要、访问地址、测试系统和回退位置 | 单独记录官网和更新源状态，不能用一个渠道的成功替代另一个 |
+
+## 各产品需要填的内容
+
+| 项目 | InkPaw | ClassMemo 及后续产品 |
+| --- | --- | --- |
+| 版本来源 | Info.plist、Windows package.json 和 package-lock.json，Mac 构建号递增 | 对照各应用自己的版本来源。ClassMemo 按当次发布平台核对桌面端和 Android 的 versionName、versionCode、签名身份 |
+| 构建 | 见下方命令，Mac 通用 DMG 和 ZIP，Windows x64 安装器和便携 ZIP | ClassMemo 依照自己的构建脚本，分别检查原生 worker、FFmpeg、离线模型和平台架构。移动端核实 APK 签名及覆盖安装 |
+| 应用内更新 | Mac 使用 Sparkle 的 appcast.xml，Windows 使用 Tauri 的 latest.json，均指向 GitHub Releases | 按各产品实际更新协议填写。没有自动更新器的产品只检查下载安装，不使用墨爪的签名或清单 |
+| 官网 | 本仓库 build/site，下载区为同域 downloads/，静态入口为 release.js | ClassMemo 核实对应站点构建目录、downloads.json 和所引用下载域名的实际文件，外部文件另做校验。部署产物禁止包含课堂原始数据 |
+| 真机重点 | 拖入应用程序、输入权限、下载进度、重启、陪伴记录 | ClassMemo 以空白或匿名课堂样本检查录入、离线导出和旧档迁移。新产品填写其真实核心路径 |
+
+每个产品使用独立的发布仓库、签名配置、站点目录和回滚记录。共用脚本不代表共用权限。私有源代码需要单独的公开下载仓库时，在已配置的发行仓库中操作，不能将私有源码直接推至公开仓库。
+
+## InkPaw 操作清单
+
+在功能分支完成测试和提交，进入 main 所在工作树，确保没有未提交的其他改动。可快进时使用下列命令。若使用 PR，以合并后的 main 提交构建。
+
+```sh
+git fetch origin
+git merge --ff-only origin/main
+git merge --ff-only "$FEATURE_BRANCH"
+python3 tools/package-name.py
+python3 tools/release_target.py --check
+python3 tools/i18n.py check
+```
+
+图标原件是 `assets/inkpaw-icon-master.svg`。变更后运行 `./tools/icons.sh`，将生成的网页、图标和安装器资源一同提交。签名环境与工具链见[更新与发布](updates.md)。以下命令使用仓库根目录和已配置的平台工具。首次安装、升级和发布都必须面向批准的具体版本。
+
+```sh
+set -eu
+V=$(node -p "require('./companion/win/package.json').version")
+NOTES="build/InkPaw-$V.md"
+test -s "$NOTES"
+./build-mac.sh
+./build-windows.sh --setup
+python3 tests/check-packages.py
+python3 tools/release_updates.py --release-notes "$NOTES"
+node tools/build-site.cjs --release-packages
+node tests/site-check.cjs
+node tests/site-local-downloads.cjs
+node tests/site-review.cjs build/site-review
+```
+
+在 Finder 双击最终 DMG，检查图标、背景、两行拖拽说明、箭头、链接与标签。只读挂载检查不能替代双击验收。可用 `swift tests/installer-art.swift /Volumes/InkPaw` 生成布局校样。Windows 真机另测安装、卸载及升级。Mac 本地签名、Sparkle 更新签名、Windows 更新签名和系统发行认证是不同的验证项。
+
+### 预部署、发布、切换
+
+以下命令会改变远端状态，分阶段执行。用本机环境提供已授权的 `DEPLOY_HOST` 和 `DEPLOY_BASE`，不要把服务器凭据写入源代码。SSH 使用已有主机信任记录。部署工具面向现有 Linux 网关，要求 Python 3、rsync、同一文件系统上的 sites 和 releases 目录、可用的 renameat2，以及 Web 容器挂载 sites 父目录。
+
+```sh
+release_inkpaw_site() {
+  python3 tools/deploy-site.py "$1" --product inkpaw --version "$V" \
+    --source build/site --origin https://inkpaw.wgpstudio.site \
+    --check companion/web/pet-art/inkpaw-full.glb
+}
+release_inkpaw_github() {
+  python3 tools/publish-release.py "$1" --repo Seraph-WL/InkPaw \
+    --version "$V" --assets "release/v$V" --notes "$NOTES" \
+    --title "InkPaw 墨爪键盘猫 $V"
+}
+release_inkpaw_site stage
+release_inkpaw_github draft
+# 审阅草稿，确认没有误发文件后执行下一步
+release_inkpaw_github publish
+release_inkpaw_github verify
+# 确认 GitHub 最新更新清单、版本化下载链接和附件签名
+release_inkpaw_site activate
+release_inkpaw_site verify
+```
+
+- `stage` 只上传构建目录，逐文件核对并记录新旧站点摘要。中断时将打印的 incoming-… 名称传给 `--resume`。仅当源文件没有改变时续传。
+- `activate` 在锁内核对新旧目录，交换单个产品站点。重复调用或期间出现额外改动会拒绝覆盖。`verify` 重新下载官网文件并核对摘要。
+- 站点出现问题时运行 `release_inkpaw_site rollback`，再验证原版本。上一版在 `releases/产品名/版本号/standby`，不在公开目录内。回滚不能撤回 GitHub 更新，不能自动替用户降级。
+- 仅发布官网静态内容时也应产生可追溯的新部署记录，不得复用已有候选目录。切换后保持下载区只含本版本，历史版本由 GitHub Release 保存。
+- 其他产品可复用两份工具。GitHub 工具适用于源和发行同库、main 分支、vX.Y.Z 标签及平铺的 SHA256SUMS；使用其他策略时按产品配置适配。官网工具只处理明确给出的单个站点，不修改 DNS、证书或网关路由。

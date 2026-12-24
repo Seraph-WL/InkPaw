@@ -43,11 +43,12 @@ def check(app, image):
             root = entries["."]
             assert root["icvl"] == (b"type", b"icnv")
             window = root["bwsp"]
-            assert window["WindowBounds"] == "{{200, 180}, {620, 380}}"
+            assert window["WindowBounds"] == "{{200, 180}, {620, 400}}"
             assert not any(window[k] for k in ("ShowSidebar", "ShowToolbar", "ShowPathbar", "ShowStatusBar"))
             view = root["icvp"]
             assert view["backgroundType"] == 2 and view["arrangeBy"] == "none"
-            assert view["iconSize"] == 112 and view["labelOnBottom"] and not view["showItemInfo"]
+            assert all(view["backgroundColor"+key] == 1.0 for key in ("Red","Green","Blue"))
+            assert view["iconSize"] == 96 and view["labelOnBottom"] and not view["showItemInfo"]
             assert entries[app.name]["Iloc"] == (139, 180)
             assert entries["Applications"]["Iloc"] == (481, 180)
             alias = alias_type.from_bytes(view["backgroundImageAlias"])

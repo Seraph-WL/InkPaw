@@ -61,7 +61,11 @@ func drawSheet() {
         label(glyph, NSFont(name: "Songti SC Bold", size: 28) ?? .boldSystemFont(ofSize: 26),
               i == 0 ? ink : .white, x + 19.5, 48)
     }
-    label("InkPaw", NSFont(name: "Georgia-Bold", size: 32) ?? .boldSystemFont(ofSize: 32), ink, 221, 51)
+    // Keep the instructions above the icons even if Finder shows tabs,
+    // the path bar and the status bar at the same time.
+    label("将墨爪拖入「应用程序」", .systemFont(ofSize: 21, weight: .semibold), ink, 310, 37)
+    label("Drag InkPaw to Applications to install.", .systemFont(ofSize: 14, weight: .medium),
+          color(0x505765), 310, 67)
     ink.setFill()
     NSRect(x: 56, y: 93, width: 508, height: 2).fill()
     cat.draw(in: NSRect(x: 445, y: -1, width: 105, height: 107), from: .zero,
@@ -86,9 +90,7 @@ func drawSheet() {
     rule.setLineDash([5, 5], count: 2, phase: 0)
     color(0xACA89D).setStroke()
     rule.stroke()
-    label("将墨爪拖入「应用程序」", .systemFont(ofSize: 21, weight: .semibold), ink, 310, 313)
-    label("Drag InkPaw to Applications to install.", .systemFont(ofSize: 15, weight: .medium),
-          color(0x505765), 310, 341)
+    label("InkPaw", NSFont(name:"Georgia-Bold",size:22) ?? .boldSystemFont(ofSize:22), ink, 310, 318)
 }
 
 func render(_ scale: Int) -> NSBitmapImageRep {

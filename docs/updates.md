@@ -1,5 +1,7 @@
 # 公测更新与发布
 
+正式发布和同域直下的执行顺序详见[多产品发布手册](product-release.md)。官网安装包按版本命名。下面的固定附件名仅用于 GitHub 和客户端更新协议。
+
 ## 用户会看到什么
 
 登录自启和自动下载默认开启，两个开关相互独立。分发版首次启动时只登记一次当前用户的登录项。Mac 使用系统的 `SMAppService.mainApp`，需要批准时在设置里显示说明。Windows 沿用托盘开关的当前用户登记逻辑。卸载时仅清除指向该安装路径的登录项，更新不会清除它。Mac 可以运行 `"/Applications/墨爪键盘猫.app/Contents/MacOS/InkPaw" --startup-status` 查看系统报告的登录项状态和自动下载开关。
@@ -51,4 +53,4 @@
 | `latest.json` | Windows 更新清单，内嵌签名及版本化下载链接 |
 | `SHA256SUMS` | 以上文件的 SHA-256 值 |
 
-对照 [GitHub 发布验证说明](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity) 检查附件。在 `Seraph-WL/InkPaw` 的 `vx.y.z` Release 草稿中先上传所有文件，核对无误后再标记为最新正式版。只有正式版对外可见时，两个 `releases/latest/download/` 更新入口及官网按钮才会生效。若启用不可变发布，发现问题后发布一个更高版本。Homebrew 和 WinGet 模板分别填写 Mac ZIP 和 Windows 安装程序的哈希。
+对照 [GitHub 发布验证说明](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity) 检查附件。在 `Seraph-WL/InkPaw` 的 `vx.y.z` Release 草稿中先上传所有文件，核对无误后再标记为最新正式版。只有正式版对外可见时，两个 `releases/latest/download/` 更新入口才会生效。官网同域下载还要完成独立站点切换和外网验证。若启用不可变发布，发现问题后发布一个更高版本。Homebrew 和 WinGet 模板分别填写 Mac ZIP 和 Windows 安装程序的哈希。

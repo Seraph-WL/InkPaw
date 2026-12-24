@@ -13,11 +13,16 @@ const version=require('../companion/win/package.json').version;
 const prefix=execFileSync('python3',['tools/package-name.py'],{encoding:'utf8',cwd:root}).trim();
 const content=fs.readFileSync(path.join(root,'build/site/downloads/SHA256SUMS'),'utf8');
 const sha=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const dmg=`InkPaw-${version}.dmg`, macZip=`InkPaw-${version}-mac.zip`;
+const setup=`InkPaw-Setup-${version}-x64.exe`, portable=`InkPaw-Portable-${version}-x64.zip`;
+const originals=new Map([[dmg,'-macOS.dmg'],[macZip,'-macOS.zip'],[setup,'-Windows-x64-setup.exe'],[portable,'-Windows-x64.zip']]);
 const sums=new Map(content.trim().split('\n').map(row=>{
   const [hash,name]=row.split('  ');
   assert.match(hash,/^[0-9a-f]{64}$/);
-  assert.match(name,/^InkPaw-(macOS\.(zip|dmg)|Windows-x64(-setup\.exe|\.zip))$/);
-  assert.equal(hash,sha(path.join(root,prefix+name.slice('InkPaw'.length))));
+  assert(originals.has(name),name);
+  const suffix=originals.get(name);
+  assert.equal(hash,sha(path.join(root,prefix+suffix)));
+  assert(!fs.existsSync(path.join(root,'build/site/downloads/InkPaw'+suffix)));
   return [name,hash];
 }));
 assert.equal(sums.size,4);
@@ -29,8 +34,8 @@ async function check(engine,base){
   const browser=await playwright[engine].launch(opts);
   try {
     const cases=[
-      ['mac','MacIntel',1360,'light','InkPaw-macOS.dmg','InkPaw-macOS.zip'],
-      ['win','Win32',1360,'dark','InkPaw-Windows-x64-setup.exe','InkPaw-Windows-x64.zip'],
+      ['mac','MacIntel',1360,'light',dmg,macZip],
+      ['win','Win32',1360,'dark',setup,portable],
       ['phone','iPhone',390,'light']
     ];
     for(const [os,platform,width,colorScheme,primary,zip] of cases){
@@ -65,9 +70,9 @@ async function check(engine,base){
         assert.equal(await main.getAttribute('download'),null);
         assert(await page.locator('.os-badge').isHidden());
         await page.click('#hero-other');
-        assert.equal(await installer.getAttribute('download'),'InkPaw-Windows-x64-setup.exe');
+        assert.equal(await installer.getAttribute('download'),setup);
         await page.click('[data-os=mac]');
-        assert.equal(await installer.getAttribute('download'),'InkPaw-macOS.dmg');
+        assert.equal(await installer.getAttribute('download'),dmg);
       }else{
         assert(await page.isVisible('[data-os='+os+'] .os-badge'));
         const pos=await main.boundingBox();

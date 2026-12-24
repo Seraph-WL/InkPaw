@@ -11,7 +11,7 @@ python3 -m http.server 8731 --bind 127.0.0.1 --directory build/site
 
 ### 试装本机包
 
-正常构建使用公开发布地址。在 Mac 和 Windows 两端都打包并通过 `python3 tests/check-packages.py` 后，运行 `node tools/build-site.cjs --local-packages` 可生成专用的试装站。页底的「下载与安装」会标出版本号，四个附件和配套的 `SHA256SUMS` 只从本机站点下载。继续使用上面的回环地址。发布前运行不带参数的构建命令，可移除本机包并恢复正式地址。
+正常构建使用公开发布地址。在 Mac 和 Windows 两端都打包并通过 `python3 tests/check-packages.py` 后，运行 `node tools/build-site.cjs --local-packages` 可生成专用的试装站。页底的「下载与安装」会标出版本号，四个附件和配套的 `SHA256SUMS` 只从本机站点下载。继续使用上面的回环地址。不带参数时只构建 GitHub 直链站。生产官网请使用下方正式镜像命令。
 
 运行 `node tests/site-local-downloads.cjs` 可在临时本机端口逐个下载附件并校验实际文件。已安装对应 Playwright 浏览器时可指定 `INKPAW_BROWSERS=chromium,webkit,firefox`。要复验正在提供服务的试装站，设置 `INKPAW_INSTALL_URL=http://127.0.0.1:8731/`。工具只接受本机回环地址。
 
@@ -59,6 +59,10 @@ node tests/site-gallery.cjs
 
 ## 部署
 
+[生产官网](https://inkpaw.wgpstudio.site/) 使用 `node tools/build-site.cjs --release-packages` 从已签名的 `release/vX.Y.Z/` 制作同域下载站。命令核对每个原始附件的 SHA-256，按版本命名，输出当前版本的四个安装文件及配套下载清单。首页、备用链接、无脚本入口都从同一个目录取文件。官网不再保留旧直链。旧版和应用内更新使用 GitHub Releases 的固定附件名。每次发布按[发布手册](product-release.md)在独立目录验收，再整站切换。
+
+### 其他托管方式
+
 - GitHub Pages 选择 GitHub Actions 作为来源后，手动运行 Publish InkPaw website 工作流。Cloudflare Pages 使用构建命令 `node tools/build-site.cjs`，输出目录为 `build/site`。站内地址均为相对路径。
-- 首屏使用最新公开正式版的固定附件名。macOS 主推通用拖拽安装 DMG，备用 ZIP 也供 Sparkle 更新使用。Windows 主按钮对应当前用户安装向导，同时提供便携 ZIP。检查更新、校验清单和包管理器模板的约定见[版本发布说明](updates.md)。在公开发布之前，GitHub 下载源可能返回 404。
+- 不带参数构建时，首屏使用 GitHub 最新公开正式版的固定附件名。macOS 主推通用拖拽安装 DMG，备用 ZIP 也供 Sparkle 更新使用。Windows 主按钮对应当前用户安装向导，同时提供便携 ZIP。检查更新、校验清单和包管理器模板的约定见[版本发布说明](updates.md)。在公开发布之前，GitHub 下载源可能返回 404。
 - 在 `site/release.js` 中按平台填入已验证的镜像 HTTPS 地址和正式生效的安装命令。未配置的入口保持隐藏。可直接替换各平台的 `url`，跨域下载需返回 `Content-Disposition: attachment`。更换域名后重新构建以更新内容安全策略。

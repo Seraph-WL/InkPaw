@@ -4,6 +4,7 @@ import json
 import os
 import plistlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,38 @@ import release_updates as release
 
 def files(folder):
     return {str(p.relative_to(folder)): release.digest(p) for p in folder.rglob('*') if p.is_file()}
+
+
+def check_brand(directory, contents, binary, setup):
+    # Compare the actual embedded app and installer resources, not just source filenames.
+    master = (ROOT/'assets/inkpaw-icon-master.svg').read_bytes()
+    assert (ROOT/'site/favicon.svg').read_bytes()==master
+    logo = master.decode().split('>',1)[1].split('</svg>')[0].strip()
+    for file, symbol in [('site/index.html','i-brand'),('companion/web/settings.html','i-brand-inkpaw')]:
+        body = (ROOT/file).read_text().split(f'<symbol id="{symbol}"',1)[1].split('>',1)[1].split('</symbol>')[0]
+        assert body.strip()==logo, file
+    native=contents/'Resources/InkPaw.icns'
+    assert native.read_bytes()==(ROOT/'assets/InkPaw.icns').read_bytes()
+    iconset=directory/'packaged.iconset'
+    subprocess.run(['iconutil','-c','iconset',native,'-o',iconset],check=True)
+    # The Dock variant uses a 100px optical inset on a 1024px canvas.
+    assert (iconset/'icon_512x512@2x.png').read_bytes()==(ROOT/'assets/inkpaw-icon-master.png').read_bytes()
+    assert (contents/'Resources/web/update-icon.png').read_bytes()==(ROOT/'companion/web/update-icon.png').read_bytes()
+    ico=(ROOT/'companion/win/icons/icon.ico').read_bytes()
+    installer=setup.read_bytes()
+    count=struct.unpack_from('<H',ico,4)[0]
+    assert count==7
+    for i in range(count):
+        offset=6+16*i
+        length,start=struct.unpack_from('<II',ico,offset+8)
+        frame=ico[start:start+length]
+        assert len(frame)==length and frame in binary and frame in installer
+        if ico[offset]==32: assert frame==(ROOT/'companion/win/icons/tray.png').read_bytes()
+        if ico[offset]==128: assert frame==(ROOT/'companion/web/update-icon.png').read_bytes()
+    config=json.loads((ROOT/'companion/win/tauri.conf.json').read_text())['bundle']['windows']['nsis']
+    assert config['installerIcon']==config['uninstallerIcon']=='icons/icon.ico'
+    assert config['headerImage']==config['uninstallerHeaderImage']=='installer-art/header.bmp'
+    print('PASS site, settings, packaged ICNS, update dialog, tray and seven Windows EXE/NSIS icon sizes')
 
 
 def check(directory):
@@ -62,6 +95,7 @@ def check(directory):
             pe = int.from_bytes(data[60:64],'little')
             assert data[:2]==b'MZ' and data[pe:pe+6]==b'PE\0\0d\x86'
     assert any(expected==files(p) for p in stage.glob('build/inkpaw-*/out/web'))
+    check_brand(directory, contents, binary, Path(str(base)+'-Windows-x64-setup.exe'))
     print('PASS Windows x64 ZIP, loader, local CLI and shared renderer')
     target = directory/'fixture'
     target.mkdir()

@@ -5,8 +5,10 @@ const path = require('node:path');
 const {read} = require('./validate-plaza.cjs');
 const root = path.join(__dirname,'..');
 const destination = path.join(root,'build/site');
-const local = process.argv.includes('--local-packages');
-if (process.argv.slice(2).some(v=>v!=='--local-packages')) throw Error('Usage: node tools/build-site.cjs [--local-packages]');
+const mode=process.argv[2];
+const published=mode==='--release-packages';
+const local=published || mode==='--local-packages';
+if ((mode && !local) || process.argv.length>3) throw Error('Usage: node tools/build-site.cjs [--local-packages | --release-packages]');
 // Validate before replacing a working build. This command never sends copy to a model.
 require('node:child_process').execFileSync('python3',['tools/i18n.py','check'],{cwd:root,stdio:'inherit'});
 const web = 'companion/web';
@@ -27,23 +29,36 @@ copy(web+'/inkdesk.js');
 const release = require('../site/release.js');
 const {mac,win}=release;
 if (local) {
-  // Explicit loopback QA build only. Public builds never copy development artifacts.
+  // Production mirrors only the signed set. The local mode also allows development builds.
   const prefix = require('node:child_process').execFileSync('python3',['tools/package-name.py'],{cwd:root,encoding:'utf8'}).trim();
   const version = JSON.parse(readText('companion/win/package.json')).version;
   if (!/^\d+\.\d+\.\d+(?:-dev\.\d+)?$/.test(version)) throw Error('Unexpected local package version');
+  const signed=path.join(root,'release','v'+version);
+  if(published && version.includes('-')) throw Error('Cannot deploy a development release');
+  const digest=file=>require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  const verified=published ? fs.readFileSync(path.join(signed,'SHA256SUMS'),'utf8').split('\n') : [];
   const sums=[];
   fs.mkdirSync(path.join(out,'downloads'));
-  for(const [pkg,field] of [[mac,'url'],[mac,'archive'],[win,'url'],[win,'portable']]){
+  for(const [pkg,field,filename] of [
+    [mac,'url',`InkPaw-${version}.dmg`],
+    [mac,'archive',`InkPaw-${version}-mac.zip`],
+    [win,'url',`InkPaw-Setup-${version}-x64.exe`],
+    [win,'portable',`InkPaw-Portable-${version}-x64.zip`]
+  ]){
     const name=path.basename(pkg[field]);
     if(!/^InkPaw-(?:macOS\.(?:dmg|zip)|Windows-x64(?:-setup\.exe|\.zip))$/.test(name)) throw Error('Unexpected package name');
-    const file=path.join(root,prefix+name.slice('InkPaw'.length));
-    const relative='downloads/'+name;
+    const file=published ? path.join(signed,name) : path.join(root,prefix+name.slice('InkPaw'.length));
+    const relative='downloads/'+filename;
     const target=path.join(out,relative);
     fs.copyFileSync(file,target);
-    sums.push(require('node:crypto').createHash('sha256').update(fs.readFileSync(target)).digest('hex')+'  '+name);
+    const hash=digest(target);
+    if(published && !verified.includes(hash+'  '+name)) throw Error('Release digest mismatch: '+name);
+    sums.push(hash+'  '+filename);
+    pkg[field==='url'?'filename':'archiveName']=filename;
     html=html.replaceAll(pkg[field],relative);
     pkg[field]=relative;
   }
+  html=html.replace('src="release.js"',`src="release.js?v=${version}"`);
   release.version=version;
   mac.mirror=win.mirror=mac.command=win.command='';
   release.checksums='downloads/SHA256SUMS';
