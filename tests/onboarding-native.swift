@@ -177,7 +177,10 @@ private enum FirstRun {
             try await click(app, "save")
         }
         try await wait("name completion persists") { app.defaults.bool(forKey: "onboarded") }
-        try await page(pet, "document.querySelector('#welcome').hidden && K.life.mem.petName==='nia' && K.life.today().keys===3")
+        try await page(pet, "document.querySelector('#welcome').hidden")
+        try await page(pet, "K.life.mem.petName==='nia'")
+        let recorded = try await pet.webView.evaluateJavaScript("K.life.today().keys") as? Int
+        try expect(recorded == 3, "expected three welcome keystrokes, got \(recorded ?? -1)")
         try expect(bridge.namingChanges == [true,false] && eventCount == app.input.eventCount, "name must never feed global activity")
         try expect(!app.onboarding && !app.naming && !pet.panel.canBecomeKey && !pet.panel.isKeyWindow, "editor returns focus")
         print("PASS three key transitions, gift, pet, heart, name, \(finish) and focus return")

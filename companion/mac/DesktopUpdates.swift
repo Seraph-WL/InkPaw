@@ -56,7 +56,18 @@ final class DesktopUpdates: NSObject {
         defaults.set(enabled, forKey: "autoUpdate")
         state["autoUpdate"] = enabled
         send(state)
-        if !enabled && background && status == "downloading" { cancelDownload() }
+        if !enabled && background {
+            if status == "downloading" { cancelDownload() }
+            // A package retry checks the fallback feed before downloading.
+            // Turning off automatic downloads must cancel that handoff too.
+            if status == "checking", retryBuild != nil {
+                cancelled = true
+                let stop = cancel
+                cancel = nil
+                stop?()
+                report("cancelled")
+            }
+        }
         schedule()
     }
 
@@ -184,7 +195,8 @@ final class DesktopUpdates: NSObject {
         #if INKPAW_UPDATES
         self.background = background
         useBackup = false
-        retryVersion = nil
+        retryBuild = nil
+        offeredBuild = nil
         cancelled = false
         version = nil
         notes = ""
@@ -236,7 +248,8 @@ final class DesktopUpdates: NSObject {
     #if INKPAW_UPDATES
     private var started = false
     private var useBackup = false
-    private var retryVersion: String?
+    private var offeredBuild: String?
+    private var retryBuild: String?
     private var retryPending = false
     private lazy var updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: self)
     private var cancel: (() -> Void)?
@@ -309,7 +322,7 @@ extension DesktopUpdates: SPUUserDriver, SPUUpdaterDelegate {
         guard !useBackup, !cancelled, !verifying, ["checking","downloading"].contains(status),
               ["offline","timeout","unpublished"].contains(Self.message(for:error, checkingFeed: status == "checking")),
               Bundle.main.infoDictionary?["InkPawFallbackFeedURL"] != nil else { return false }
-        retryVersion = status == "downloading" ? version : nil
+        retryBuild = status == "downloading" ? offeredBuild : nil
         retryPending = true
         useBackup = true
         return true
@@ -327,6 +340,11 @@ extension DesktopUpdates: SPUUserDriver, SPUUpdaterDelegate {
                          reply: @escaping (SPUUserUpdateChoice) -> Void) {
         cancel = nil
         if cancelled { reply(.dismiss); return }
+        if let retryBuild, item.displayVersionString != version || item.versionString != retryBuild {
+            report("invalid")
+            reply(.dismiss)
+            return
+        }
         guard !item.isInformationOnlyUpdate,
               Self.accepts(version: item.displayVersionString, build: item.versionString, url: item.fileURL) else {
             report("invalid")
@@ -346,6 +364,7 @@ extension DesktopUpdates: SPUUserDriver, SPUUpdaterDelegate {
             report("idle")
             return
         }
+        offeredBuild = item.versionString
         version = item.displayVersionString
         notes = String((item.itemDescription ?? "").prefix(32768))
         loadNotes(item.displayVersionString)
@@ -357,7 +376,7 @@ extension DesktopUpdates: SPUUserDriver, SPUUpdaterDelegate {
         expected = item.contentLength
         received = 0
         offer = reply
-        if (background && automatic) || retryVersion == version {
+        if (background && automatic) || (!background && retryBuild != nil) {
             report("downloading",0)
             offer = nil
             reply(.install)

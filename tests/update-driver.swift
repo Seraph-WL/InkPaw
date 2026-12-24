@@ -39,7 +39,11 @@ struct DriverCheck {
                 return
             }
             if previous != state { print(state); fflush(stdout) }
+            let retrying = previous == "downloading" && state == "checking"
             previous = state
+            if command == "disable-on-retry" && retrying {
+                DispatchQueue.main.async { controller.setAutomatic(false) }
+            }
             if ["ready", "downloading"].contains(state) {
                 precondition(result["version"] as? String == "1.0.0")
                 precondition(result["notes"] as? String == "## Test\n- **Safe** & signed")
@@ -78,7 +82,8 @@ struct DriverCheck {
         precondition(!DesktopUpdates.accepts(version:"0.8.0",build:"61",url:URL(string:"http://127.0.0.1/a")))
         precondition(!DesktopUpdates.accepts(version:"1.0.0-rc.1",build:"61",url:URL(string:"http://127.0.0.1/a")))
         precondition(!DesktopUpdates.accepts(version:"1.0.0",build:"57",url:URL(string:"https://example.com/a")))
-        precondition(DesktopUpdates.accepts(version:"1.0.0",build:"57",url:URL(string:"https://inkpaw.wgpstudio.site/downloads/InkPaw-1.0.0-mac.zip")))
+        let reset = bundle.infoDictionary?["CFBundleShortVersionString"] as? String == "1.0.4"
+        precondition(DesktopUpdates.accepts(version:"1.0.0",build:"64",url:URL(string:"https://inkpaw.wgpstudio.site/downloads/InkPaw-1.0.0-mac.zip")) == !reset)
         precondition(!DesktopUpdates.accepts(version:"1.0.0",build:"57",url:URL(string:"https://inkpaw.wgpstudio.site/downloads/InkPaw-1.0.1-mac.zip")))
         precondition(DesktopUpdates.message(for: URLError(.timedOut)) == "timeout")
         precondition(DesktopUpdates.message(for: URLError(.notConnectedToInternet)) == "offline")

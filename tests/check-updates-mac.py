@@ -28,7 +28,7 @@ class Endpoint(SimpleHTTPRequestHandler):
         if (self.server.current == 'missing' or
             (self.server.current == 'no-archive' and self.path.endswith('.zip')) or
             (self.server.current == 'retry-feed' and self.path == '/appcast.xml') or
-            (self.server.current == 'retry-package' and self.path == '/' + MAC)):
+            (self.server.current in ('retry-package','changed-build','disable-on-retry') and self.path == '/' + MAC)):
             self.send_error(404)
         else:
             try:
@@ -78,8 +78,11 @@ def check(tmp, sdk, server):
         for test, expected in [('missing','unpublished'), ('current','current'),('no-archive','offline'),
                                ('bad-feed','invalid'), ('other-app','invalid'),
                                ('bad-archive','invalid'), ('cancel','cancelled'), ('skip','skipped'),
-                               ('skipped','skipped'), ('manualSkipped','skipped'), ('retry-feed','ready'), ('retry-package','ready'), ('install','ready'), ('quit','ready')]:
-            if test == 'quit' or test.startswith('retry-'):
+                               ('skipped','skipped'), ('manualSkipped','skipped'), ('version-reset','invalid'), ('changed-build','invalid'), ('disable-on-retry','cancelled'),
+                               ('retry-feed','ready'), ('retry-package','ready'), ('install','ready'), ('quit','ready')]:
+            if test == 'version-reset':
+                current = app(tmp/test, dict(info, CFBundleVersion='63', CFBundleShortVersionString='1.0.4', InkPawDisplayVersion='1.0.4'))
+            elif test == 'quit' or test.startswith('retry-'):
                 current = app(tmp/test, info)
             else:
                 current = tmp/'sandbox'/name/'Contents/MacOS/InkPaw'
@@ -87,29 +90,34 @@ def check(tmp, sdk, server):
             server.requests = []
             archive.write_bytes(verified)
             manifest = info if test == 'current' else target
+            if test == 'version-reset':
+                manifest = dict(target, CFBundleVersion='64')
             if test == 'other-app':
                 manifest = dict(target, CFBundleIdentifier='local.inkpaw.other-app')
             make_appcast(sdk, site, manifest, key, prefix, '## Test\n- **Safe** & signed')
             shutil.copyfile(archive, backup/MAC)
-            make_appcast(sdk, backup, manifest, key, prefix+'/backup', '## Test\n- **Safe** & signed')
+            fallback = dict(manifest, CFBundleVersion='58') if test == 'changed-build' else manifest
+            make_appcast(sdk, backup, fallback, key, prefix+'/backup', '## Test\n- **Safe** & signed')
             if test == 'bad-feed':
                 feed.write_bytes(feed.read_bytes().replace(b'InkPaw 1.0.0', b'InkPaw 1.0.2'))
             if test == 'bad-archive':
                 archive.write_bytes(verified[:30]+bytes([verified[30]^1])+verified[31:])
-            cmd = test if test in ('install','cancel','quit','skip','skipped','manualSkipped') else 'manual'
+            cmd = test if test in ('install','cancel','quit','skip','skipped','manualSkipped','disable-on-retry') else 'manual'
             result = subprocess.run([current,cmd], cwd=tmp, text=True, capture_output=True, timeout=60)
             states = result.stdout.splitlines()
             print(test, states, server.requests,flush=True)
             if result.returncode or expected not in states or server.requests.count('/appcast.xml') != 1:
                 raise AssertionError((test, result.returncode, result.stderr[-1800:]))
             assert server.requests[0] == '/appcast.xml'
-            assert server.requests.count('/backup/appcast.xml') == int(test in ('missing','no-archive','retry-feed','retry-package'))
+            assert server.requests.count('/backup/appcast.xml') == int(test in ('missing','no-archive','retry-feed','retry-package','changed-build','disable-on-retry'))
+            if test in ('changed-build','disable-on-retry'):
+                assert '/backup/' + MAC not in server.requests
             if test.startswith('retry-'):
                 assert server.requests[-1] == '/backup/' + MAC
                 assert states.count('available') == 1
             if expected == 'skipped':
                 assert ('available' in states) == (test != 'skipped')
-            if test in ('missing','bad-feed','other-app','current') or expected == 'skipped':
+            if test in ('missing','bad-feed','other-app','current','version-reset') or expected == 'skipped':
                 assert not any(s.endswith('.zip') for s in server.requests)
             if test == 'quit':
                 assert states.index('downloading') < states.index('ready')
@@ -126,7 +134,7 @@ def check(tmp, sdk, server):
             elif test != 'install':
                 assert ('ready' in states) == test.startswith('retry-')
                 assert 'installing' not in states
-                assert plistlib.loads((current.parents[1]/'Info.plist').read_bytes())['CFBundleVersion']=='56'
+                assert plistlib.loads((current.parents[1]/'Info.plist').read_bytes())['CFBundleVersion']==('63' if test == 'version-reset' else '56')
             else:
                 assert states.index('downloading') < states.index('ready') < states.index('installing')
                 for _ in range(120):
