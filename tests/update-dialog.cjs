@@ -5,16 +5,16 @@ const fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const pw=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
 const output=process.argv[2];
-const notes=[
-  '## 安装更简单了',
-  '- 在悬浮条点 **一键移入应用程序**，安装后自动打开墨爪。',
-  '- 输入监控列表里没有墨爪时，仍可拖入左侧的应用图标。',
-  '',
-  '## 更新由你安排',
-  '- 下载时可以查看进度，随时取消。',
-  '- 忙的时候，选 **退出应用时安装**，下次打开就是新版本。',
-  '- 菜单里的「检查更新」也能找回跳过的版本。'
-].join('\n');
+const notes=`## 更新更稳了
+
+- 从这个版本起，墨爪会优先从官网下载更新。官网暂时连不上时，会自动尝试 GitHub。
+- 两个来源使用同一份安装包，验证通过后才能安装。
+
+## 什么时候重启，由你决定
+
+- 想马上使用新版，下载完成后点 **安装并重启应用**。
+- 正在忙，可以选 **退出应用时安装**，下次打开就是新版。
+- 你的设置、装扮和陪伴记录都会保留。`;
 async function test() {
   const engine=process.env.DIALOG_ENGINE||'chromium';
   const browser=await pw[engine].launch({executablePath:engine==='chromium'?process.env.CHROME_PATH:process.env.WEBKIT_PATH});
@@ -31,7 +31,7 @@ async function test() {
     await page.goto(pathToFileURL(path.join(__dirname,'../companion/web/update-dialog.html')).href);
     const last=()=>page.evaluate(()=>commands.filter(x=>x.action!=='fit').at(-1));
     assert.deepEqual(await last(),{action:'init'});
-    const model={version:require('../companion/win/package.json').version,current:'1.0.2',notes,language:'zh',autoUpdate:true,
+    const model={version:require('../companion/win/package.json').version,current:'1.0.3',notes,language:'zh',autoUpdate:true,
       progress:46,received:30292377,total:65852994};
     const draw=async(status,props={})=>{
       await page.evaluate(m=>window.inkUpdateDialog(m),{...model,status,...props});
@@ -98,7 +98,7 @@ async function test() {
       await draw(state);await click('primary','check');
     }
     await draw('current');
-    assert.match(await page.textContent('h1'),/已是最新版本（v1\.0\.2）/);
+    assert.equal(await page.textContent('h1'),`墨爪已是最新版本（v${model.current}）`);
     await page.keyboard.press('Escape');assert.equal((await last()).action,'close');
     assert.deepEqual(errors,[]);
     console.log('PASS',engine,'· 5 languages × 2 themes × 3 offers, progress, safe Markdown, controls and errors');

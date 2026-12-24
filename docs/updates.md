@@ -10,9 +10,11 @@
 
 从菜单或「关于墨爪」手动检查时会显示当前进度、最新版本或具体错误，并允许重试。「跳过这个版本」只影响相同版本的后台提醒，手动检查仍能找回它。「稍后提醒」保留下一次定期提醒。
 
-发布时可传入 `--release-notes RELEASE.md`，将 GitHub Release 使用的同一份 Markdown 放入两端清单。没有附带正文时，客户端会按正式版本标签向对应公开仓库查询发布说明。正文仅用于显示，图片和链接都不会加载。
+从 1.0.4 起，Mac 先检查 `https://inkpaw.wgpstudio.site/updates/appcast.xml`，Windows 先检查同目录的 `latest.json`，文件由官网 `/downloads/` 提供。传输失败时可转到 GitHub 备用源。签名或版本不符时停止。1.0.3 及更早版本仍经 GitHub 升级。
 
-「下载独立安装包」仅在已验证的更新准备好时出现。用户点击后，由系统打开对应版本的 GitHub 附件直链。Mac 取 DMG，Windows 取当前用户的安装程序。网址和版本由原生宿主确定，设置页不能传入外部网址。这是可选的独立下载，不会消耗或替换已下载的自动更新。
+发布时传入 `--release-notes`，将专供应用内阅读的 Markdown 放入两端清单。没有附带正文时，客户端会按正式版本标签向对应公开仓库查询发布说明。正文仅用于显示，图片和链接都不会加载。
+
+「下载独立安装包」仅在已验证的更新准备好时出现。用户点击后，由系统打开对应版本的官网或 GitHub 安装包直链。Mac 取 DMG，Windows 取当前用户的安装程序。网址和版本由原生宿主确定，设置页不能传入外部网址。这是可选的独立下载，不会消耗或替换已下载的自动更新。
 
 - Mac 使用 [Sparkle](https://sparkle-project.org/documentation/)。应用先验证绑定包标识的签名清单，再检查安装包签名。准备完成后，选择「退出应用时安装」或「安装并重启应用」。只读目录或不支持的位置需要先把应用移入可写的「应用程序」目录。
 - Windows x64 使用 [Tauri Updater](https://v2.tauri.app/plugin/updater/)。清单只允许官方仓库中版本号对应的固定文件名。下载安装程序后核对签名和签名内版本，重启取缓存、开始安装时再次验证。原便携包的首次升级会安装到当前用户目录，保留原便携目录。
@@ -41,7 +43,7 @@
 - `python3 tests/check-updates-mac.py` 在临时应用和回环服务中完成签名、下载、校验、替换、重启，检查错误签名、错误包标识、未发布和下载取消。使用临时标识与测试密钥。
 - 在 `companion/win` 运行 `cargo test --locked`。真实安装程序验签单独随打包运行，也可设置 `INKPAW_NSIS` 为安装程序绝对路径后运行 `cargo test --locked -- --include-ignored`。Windows 安装、重启、便携版迁移和 SmartScreen 交互仍需在 Windows 真机复核。
 - 在安装包齐备后运行 `python3 tests/check-packages.py` 验证实际生成的安装附件、资源一致性及客户端公钥，离线演练生成清单。演练只写临时目录。
-- 正式版运行 `python3 tools/release_updates.py`，仅在本地生成 `release/vx.y.z/`，拒绝开发版本与重写同名目录。此命令不创建标签、不访问用户会话、不上传文件。
+- 正式版运行 `python3 tools/release_updates.py`，在本地生成 GitHub 附件目录 `release/vx.y.z/` 和官网更新清单目录 `release/site-vx.y.z/`，拒绝开发版本与重写同名目录。此命令不创建标签、不访问用户会话、不上传文件。
 
 | 固定附件名 | 用途 |
 | --- | --- |

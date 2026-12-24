@@ -2,6 +2,10 @@
 
 一次发布绑定一个产品、一个稳定版号、一个提交和一份已校验的安装包集合。官网与应用内更新可以使用不同的域名和文件名，文件内容必须一致。推送 main 本身不会自动发布。只有维护者发起正式发布并完成验收后才向用户开放。
 
+## 先攒一批，再发一次
+
+日常修复先在开发分支实现、验证，记录同一批待发布改动。图标、提示文字、交互细节等小调整随下一批统一上线。需要发版时集中回归，合并到 main，统一升一次版本，构建并发布一次。单独的紧急修复先写明影响范围与原因。官网静态改动可独立部署，保留原有下载文件和已签名的更新清单。
+
 ## 职责和发布顺序
 
 | 阶段 | 通过条件 | 失败处理 |
@@ -21,7 +25,7 @@
 | --- | --- | --- |
 | 版本来源 | Info.plist、Windows package.json 和 package-lock.json，Mac 构建号递增 | 对照各应用自己的版本来源。ClassMemo 按当次发布平台核对桌面端和 Android 的 versionName、versionCode、签名身份 |
 | 构建 | 见下方命令，Mac 通用 DMG 和 ZIP，Windows x64 安装器和便携 ZIP | ClassMemo 依照自己的构建脚本，分别检查原生 worker、FFmpeg、离线模型和平台架构。移动端核实 APK 签名及覆盖安装 |
-| 应用内更新 | Mac 使用 Sparkle 的 appcast.xml，Windows 使用 Tauri 的 latest.json，均指向 GitHub Releases | 按各产品实际更新协议填写。没有自动更新器的产品只检查下载安装，不使用墨爪的签名或清单 |
+| 应用内更新 | Mac 使用 Sparkle 的 appcast.xml，Windows 使用 Tauri 的 latest.json，自 1.0.4 起优先请求官网 /updates/，GitHub Releases 供旧版与网络故障时使用 | 按各产品实际更新协议填写。没有自动更新器的产品只检查下载安装，不使用墨爪的签名或清单 |
 | 官网 | 本仓库 build/site，下载区为同域 downloads/，静态入口为 release.js | ClassMemo 核实对应站点构建目录、downloads.json 和所引用下载域名的实际文件，外部文件另做校验。部署产物禁止包含课堂原始数据 |
 | 真机重点 | 拖入应用程序、输入权限、下载进度、重启、陪伴记录 | ClassMemo 以空白或匿名课堂样本检查录入、离线导出和旧档迁移。新产品填写其真实核心路径 |
 
@@ -46,16 +50,20 @@ python3 tools/i18n.py check
 set -eu
 V=$(node -p "require('./companion/win/package.json').version")
 NOTES="build/InkPaw-$V.md"
+APP_NOTES="build/InkPaw-$V-app.md"
 test -s "$NOTES"
+test -s "$APP_NOTES"
 ./build-mac.sh
 ./build-windows.sh --setup
 python3 tests/check-packages.py
-python3 tools/release_updates.py --release-notes "$NOTES"
+python3 tools/release_updates.py --release-notes "$APP_NOTES"
 node tools/build-site.cjs --release-packages
 node tests/site-check.cjs
 node tests/site-local-downloads.cjs
 node tests/site-review.cjs build/site-review
 ```
+
+应用内说明只写用户能感受到的变化和操作。首次安装、下载文件名、系统发行认证与校验清单留给官网和 GitHub。预部署时核对官网清单中的版本、下载网址与签名。发布后观察上一版实际升级，再用新客户端通过官网检查一次。
 
 在 Finder 双击最终 DMG，检查图标、背景、两行拖拽说明、箭头、链接与标签。只读挂载检查不能替代双击验收。可用 `swift tests/installer-art.swift /Volumes/InkPaw` 生成布局校样。Windows 真机另测安装、卸载及升级。Mac 本地签名、Sparkle 更新签名、Windows 更新签名和系统发行认证是不同的验证项。
 

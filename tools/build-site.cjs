@@ -59,6 +59,26 @@ if (local) {
     pkg[field]=relative;
   }
   html=html.replace('src="release.js"',`src="release.js?v=${version}"`);
+  if (published) {
+    const feeds=path.join(root,'release','site-v'+version);
+    const hashes=fs.readFileSync(path.join(feeds,'SHA256SUMS'),'utf8').split('\n');
+    const dir=path.join(out,'updates');
+    fs.mkdirSync(dir);
+    for (const name of ['appcast.xml','latest.json']) {
+      const target=path.join(dir,name);
+      fs.copyFileSync(path.join(feeds,name),target);
+      if (!hashes.includes(digest(target)+'  '+name)) throw Error('Update metadata mismatch: '+name);
+    }
+    const base='https://inkpaw.wgpstudio.site/';
+    const xml=fs.readFileSync(path.join(dir,'appcast.xml'),'utf8');
+    const manifest=JSON.parse(fs.readFileSync(path.join(dir,'latest.json'),'utf8'));
+    const windows=manifest.platforms['windows-x86_64'];
+    if (!xml.includes('url="'+base+mac.archive+'"') ||
+        !xml.includes('<sparkle:shortVersionString>'+version+'</sparkle:shortVersionString>') ||
+        manifest.version!==version || windows.url!==base+win.url ||
+        windows.signature!==fs.readFileSync(path.join(signed,'InkPaw-Windows-x64-setup.exe.sig'),'utf8').trim())
+      throw Error('Updater URLs or versions inconsistent with site downloads');
+  }
   release.version=version;
   mac.mirror=win.mirror=mac.command=win.command='';
   release.checksums='downloads/SHA256SUMS';

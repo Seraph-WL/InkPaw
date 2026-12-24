@@ -76,7 +76,7 @@ final class DesktopUpdates: NSObject {
     #if INKPAW_UPDATES
     private func loadNotes(_ tag: String) {
         guard notes.isEmpty,
-              let feed = Bundle.main.infoDictionary?["SUFeedURL"] as? String,
+              let feed = Bundle.main.infoDictionary?["InkPawFallbackFeedURL"] as? String,
               let source = URL(string:feed), source.host == "github.com" else { return }
         let path = source.pathComponents.dropFirst().prefix(2).joined(separator:"/")
         guard let url = URL(string:"https://api.github.com/repos/\(path)/releases/tags/v\(tag)") else { return }
@@ -183,6 +183,8 @@ final class DesktopUpdates: NSObject {
         }
         #if INKPAW_UPDATES
         self.background = background
+        useBackup = false
+        retryVersion = nil
         cancelled = false
         version = nil
         notes = ""
@@ -212,7 +214,8 @@ final class DesktopUpdates: NSObject {
     var installerURL: URL? {
         #if INKPAW_UPDATES
         guard status == "ready", finish != nil, let version else { return nil }
-        return Self.archiveURL(for: version)?.deletingPathExtension().appendingPathExtension("dmg")
+        if useBackup { return Self.archiveURL(for: version)?.deletingPathExtension().appendingPathExtension("dmg") }
+        return URL(string:"https://inkpaw.wgpstudio.site/downloads/InkPaw-\(version).dmg")
         #else
         return nil
         #endif
@@ -232,6 +235,9 @@ final class DesktopUpdates: NSObject {
 
     #if INKPAW_UPDATES
     private var started = false
+    private var useBackup = false
+    private var retryVersion: String?
+    private var retryPending = false
     private lazy var updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: self)
     private var cancel: (() -> Void)?
     private var finish: ((SPUUserUpdateChoice) -> Void)?
@@ -257,7 +263,8 @@ final class DesktopUpdates: NSObject {
         #if INKPAW_UPDATE_TESTS
         if url.scheme == "http" && url.host == "127.0.0.1" { return true }
         #endif
-        return url.absoluteString == archiveURL(for: version)?.absoluteString
+        return url.absoluteString == archiveURL(for: version)?.absoluteString ||
+            url.absoluteString == "https://inkpaw.wgpstudio.site/downloads/InkPaw-\(version)-mac.zip"
     }
 
     static func message(for error: Error, checkingFeed: Bool = false) -> String {
@@ -292,6 +299,22 @@ final class DesktopUpdates: NSObject {
 
 #if INKPAW_UPDATES
 extension DesktopUpdates: SPUUserDriver, SPUUpdaterDelegate {
+    func feedURLString(for updater: SPUUpdater) -> String? {
+        Bundle.main.infoDictionary?[useBackup ? "InkPawFallbackFeedURL" : "SUFeedURL"] as? String
+    }
+
+    // Retry a transport failure once. Sparkle must validate the second feed
+    // independently. Never carry a download decision over to a different version.
+    private func prepareRetry(_ error: Error) -> Bool {
+        guard !useBackup, !cancelled, !verifying, ["checking","downloading"].contains(status),
+              ["offline","timeout","unpublished"].contains(Self.message(for:error, checkingFeed: status == "checking")),
+              Bundle.main.infoDictionary?["InkPawFallbackFeedURL"] != nil else { return false }
+        retryVersion = status == "downloading" ? version : nil
+        retryPending = true
+        useBackup = true
+        return true
+    }
+
     func show(_ request: SPUUpdatePermissionRequest, reply: @escaping (SUUpdatePermissionResponse) -> Void) {
         reply(SUUpdatePermissionResponse(automaticUpdateChecks: false, sendSystemProfile: false))
     }
@@ -334,7 +357,7 @@ extension DesktopUpdates: SPUUserDriver, SPUUpdaterDelegate {
         expected = item.contentLength
         received = 0
         offer = reply
-        if background && automatic {
+        if (background && automatic) || retryVersion == version {
             report("downloading",0)
             offer = nil
             reply(.install)
@@ -358,7 +381,7 @@ extension DesktopUpdates: SPUUserDriver, SPUUpdaterDelegate {
     func showUpdaterError(_ error: Error, acknowledgement: @escaping () -> Void) {
         finish = nil
         offer = nil
-        if !cancelled { report(Self.message(for: error, checkingFeed: status == "checking")) }
+        if !cancelled && !prepareRetry(error) { report(Self.message(for: error, checkingFeed: status == "checking")) }
         acknowledgement()
     }
 
@@ -406,6 +429,18 @@ extension DesktopUpdates: SPUUserDriver, SPUUpdaterDelegate {
 
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
         cancel = nil
+        if retryPending || (error.map(prepareRetry) ?? false) {
+            retryPending = false
+            guard !cancelled else { return }
+            // Finish the old Sparkle cycle before launching the fallback check.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.cancelled else { return }
+                guard self.updater.canCheckForUpdates else { self.report("offline"); return }
+                self.report("checking")
+                self.updater.checkForUpdates()
+            }
+            return
+        }
         if ["checking","downloading"].contains(status) {
             report(cancelled ? "idle" : error.map { Self.message(for: $0, checkingFeed: status == "checking") } ?? "error")
         }

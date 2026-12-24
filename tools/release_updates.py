@@ -37,7 +37,7 @@ def checksum_list(directory):
     (directory / 'SHA256SUMS').write_text(''.join(f'{digest(p)}  {p.name}\n' for p in assets))
 
 
-def make_appcast(sdk, directory, info, key, prefix, notes=""):
+def make_appcast(sdk, directory, info, key, prefix, notes="", *, filename=MAC, output=None):
     """Generate a single stable, bundle-bound, signed Sparkle 2.11 feed."""
     version = info['CFBundleShortVersionString']
     archive = directory / MAC
@@ -60,9 +60,9 @@ def make_appcast(sdk, directory, info, key, prefix, notes=""):
     ElementTree.SubElement(item, 'sparkle:shortVersionString').text = version
     ElementTree.SubElement(item, 'sparkle:minimumSystemVersion').text = info['LSMinimumSystemVersion']
     ElementTree.SubElement(item, 'enclosure', {
-        'url': prefix + '/' + MAC, 'type': 'application/octet-stream',
+        'url': prefix + '/' + filename, 'type': 'application/octet-stream',
         'length': str(archive.stat().st_size), 'sparkle:edSignature': signature})
-    dest = directory / 'appcast.xml'
+    dest = (output or directory) / 'appcast.xml'
     ElementTree.indent(rss)
     ElementTree.ElementTree(rss).write(dest, encoding='utf-8', xml_declaration=True)
     sign('-p', dest)
@@ -88,6 +88,22 @@ def windows_feed(directory, version, prefix, notes=""):
         'pub_date': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'platforms': {'windows-x86_64': {'signature': signature, 'url': prefix + '/' + WINDOWS}}}
     (directory / 'latest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+
+
+def site_feeds(sdk, signed, output, info, key, notes):
+    # Two independently signed Sparkle feeds reference byte-identical packages.
+    # Reuse the already verified Windows package signature and signed version.
+    version = info['InkPawDisplayVersion']
+    prefix = 'https://inkpaw.wgpstudio.site/downloads'
+    output.mkdir()
+    make_appcast(sdk, signed, info, key, prefix, notes,
+                 filename=f'InkPaw-{version}-mac.zip', output=output)
+    win = json.loads((signed/'latest.json').read_text())
+    if win['version'] != version or win['notes'] != notes:
+        raise ValueError('Inconsistent update metadata')
+    win['platforms']['windows-x86_64']['url'] = f'{prefix}/InkPaw-Setup-{version}-x64.exe'
+    (output/'latest.json').write_text(json.dumps(win, indent=2) + '\n')
+    checksum_list(output)
 
 
 def assemble(folder, key, notes=""):
@@ -121,6 +137,9 @@ def assemble(folder, key, notes=""):
         make_appcast(sdk, staging, info, key, prefix, notes)
         windows_feed(staging, version, prefix, notes)
         checksum_list(staging)
+        web = Path(temp) / 'updates'
+        site_feeds(sdk, staging, web, info, key, notes)
+        web.rename(folder / ('site-v' + version))
         staging.rename(out)
     return out
 
@@ -129,7 +148,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=ROOT / 'release')
     parser.add_argument('--mac-key', type=Path, default=Path(os.environ.get('INKPAW_SPARKLE_KEY', KEYS / 'sparkle.key')))
-    parser.add_argument('--release-notes', type=Path, help='Markdown file used for the GitHub Release body')
+    parser.add_argument('--release-notes', type=Path, help='Short in-app Markdown notes shared by both update channels')
     args = parser.parse_args()
     notes = args.release_notes.read_text(encoding='utf-8') if args.release_notes else ''
     if len(notes)>32768:

@@ -109,6 +109,15 @@ def check(directory):
     release.windows_feed(target,version,prefix)
     win=json.loads((target/'latest.json').read_text())
     assert win['platforms']['windows-x86_64']['url']==prefix+'/'+release.WINDOWS
+    site = directory/'updates'
+    release.site_feeds(sdk,target,site,info,key,'')
+    hosted = ElementTree.parse(site/'appcast.xml').find('./channel/item/enclosure')
+    original = xml.find('./channel/item/enclosure')
+    assert hosted.attrib['url'] == f'https://inkpaw.wgpstudio.site/downloads/InkPaw-{version}-mac.zip'
+    assert {k:v for k,v in hosted.attrib.items() if k!='url'} == {k:v for k,v in original.attrib.items() if k!='url'}
+    local=json.loads((site/'latest.json').read_text())
+    win['platforms']['windows-x86_64']['url']=f'https://inkpaw.wgpstudio.site/downloads/InkPaw-Setup-{version}-x64.exe'
+    assert win == local
     release.checksum_list(target)
     assert len((target/'SHA256SUMS').read_text().splitlines())==7
     subprocess.run(['shasum','-a','256','-c','SHA256SUMS'],cwd=target,check=True)

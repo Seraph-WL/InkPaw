@@ -89,14 +89,14 @@ def verify(origin, files, extra):
     parts = urlsplit(origin)
     if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
         raise ValueError("Expected an HTTPS site URL")
-    paths = set(extra) | {"index.html"} | {n for n in files if n.startswith("downloads/")}
+    paths = set(extra) | {"index.html"} | {n for n in files if n.startswith(("downloads/", "updates/"))}
     for name in ("release.js", "downloads.json", "favicon.svg", "main.js", "style.css"):
         if name in files:
             paths.add(name)
     def fetch(name):
         url = origin.rstrip("/") + "/" + ("" if name == "index.html" else quote(name))
         with tempfile.NamedTemporaryFile() as f:
-            subprocess.run(["curl", "-fsS", "--max-time", "180", "--retry", "2",
+            subprocess.run(["curl", "-fsS", "--max-time", "480", "--retry", "2",
                             "--connect-timeout", "10", "-o", f.name, url], check=True)
             if digest(Path(f.name)) != files[name]:
                 raise ValueError("Live SHA-256 mismatch: "+name)

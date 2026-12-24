@@ -50,6 +50,7 @@
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNGMzZBQjBCRTg1QjM1RjUKUldUMU5Wdm9DNnMyUDc3eVJDVXhKN2VMZjhpWXR4WDh4b2JiZ2NXOUxRNlhGV2svMEIwRlNpb1UK",
       "requireSignedVersion": true,
       "endpoints": [
+        "https://inkpaw.wgpstudio.site/updates/latest.json",
         "https://github.com/Seraph-WL/InkPaw/releases/latest/download/latest.json"
       ],
       "windows": {

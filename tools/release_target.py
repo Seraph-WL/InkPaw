@@ -34,7 +34,7 @@ def valid(name):
     return name
 
 def check(files):
-    url=plistlib.loads(files['Info.plist'].encode())['SUFeedURL']
+    url=plistlib.loads(files['Info.plist'].encode())['InkPawFallbackFeedURL']
     suffix=LATEST+'appcast.xml'
     if not (url.startswith('https://github.com/') and url.endswith(suffix)):
         raise ValueError('Unexpected Sparkle URL')

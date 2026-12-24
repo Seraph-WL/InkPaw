@@ -13,7 +13,8 @@ use std::{
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 use tokio::sync::oneshot;
 
-const FEED: &str = "https://github.com/Seraph-WL/InkPaw/releases/latest/download/latest.json";
+const FEED: &str = "https://inkpaw.wgpstudio.site/updates/latest.json";
+const BACKUP: &str = "https://github.com/Seraph-WL/InkPaw/releases/latest/download/latest.json";
 const RELEASES: &str = "https://github.com/Seraph-WL/InkPaw/releases/download/";
 const INSTALLER: &str = "InkPaw-Windows-x64-setup.exe";
 const TARGET: &str = "windows-x86_64";
@@ -115,23 +116,39 @@ fn updater<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Updater> {
 // Read the small static manifest separately to bound its size and distinguish
 // an unpublished feed (404) from a server failure. The Tauri updater interprets
 // it, enforces the signed version and owns the download and installation.
-async fn manifest() -> Result<Value> {
+fn site_installer(version: &str) -> String {
+    format!("https://inkpaw.wgpstudio.site/downloads/InkPaw-Setup-{version}-x64.exe")
+}
+
+fn retryable(reason: &str) -> bool {
+    matches!(reason, "offline" | "timeout" | "unpublished" | "error")
+}
+
+async fn manifest_at(feed: &str) -> Result<Value> {
     let response = client(reqwest::Client::builder())
         .user_agent("InkPaw")
         .timeout(Duration::from_secs(15))
         .build()
         .map_err(network)?
-        .get(FEED)
+        .get(feed)
         .send()
         .await
         .map_err(network)?;
     read_manifest(response).await
 }
 
+async fn manifest() -> Result<Value> {
+    match manifest_at(FEED).await {
+        Err(e) if retryable(e) => manifest_at(BACKUP).await,
+        result => result,
+    }
+}
+
 async fn read_manifest(mut response: reqwest::Response) -> Result<Value> {
     match response.status().as_u16() {
         404 => return Err("unpublished"),
         200 if response.content_length().is_none_or(|n| n <= MAX_FEED) => {}
+        200 => return Err("invalid"),
         _ => return Err("error"),
     }
     let mut bytes = Vec::new();
@@ -160,8 +177,8 @@ fn candidate(updater: &Updater, raw: Value) -> Result<Option<Update>> {
         return Ok(None);
     };
     let expected = format!("{RELEASES}v{}/{INSTALLER}", update.version);
-    if update.download_url.as_str() != expected
-        || update.raw_json["platforms"][TARGET]["url"] != expected
+    if (update.download_url.as_str() != expected && update.download_url.as_str() != site_installer(&update.version))
+        || update.raw_json["platforms"][TARGET]["url"] != update.download_url.as_str()
         || update.signature.is_empty()
         || update.signature.len() > 8192
     {
@@ -640,7 +657,7 @@ async fn fetch(app: &AppHandle, generation: u64, kind: Request) -> Result<Outcom
         candidate
     };
     update.timeout = Some(Duration::from_secs(300));
-    let bytes = download(&update, |percent,received,total| {
+    let mut report = |percent: Option<u64>,received: u64,total: Option<u64>| {
         {
             let mut h = host(app);
             if h.updates.generation != generation { return; }
@@ -648,7 +665,20 @@ async fn fetch(app: &AppHandle, generation: u64, kind: Request) -> Result<Outcom
                 "received":received, "total":total});
         }
         publish(app);
-    }).await?;
+    };
+    let bytes = match download(&update, &mut report).await {
+        Err(e) if retryable(e) && update.download_url.as_str() == site_installer(&update.version) => {
+            if host(app).updates.generation != generation {
+                return Ok(Outcome::Quiet);
+            }
+            // Keep the original signed version and signature on transport failure.
+            let url = format!("{RELEASES}v{}/{INSTALLER}", update.version);
+            update.download_url = Url::parse(&url).map_err(|_| "invalid")?;
+            update.raw_json["platforms"][TARGET]["url"] = json!(url);
+            download(&update, report).await?
+        }
+        result => result?,
+    };
     if host(app).updates.generation != generation {
         return Ok(Outcome::Quiet);
     }
@@ -851,7 +881,7 @@ fn installer_url(state: &State) -> Option<&str> {
     let pending = state.pending.as_ref()?;
     let url = pending.download_url.as_str();
     (state.report["status"] == "ready"
-        && url == format!("{RELEASES}v{}/{INSTALLER}", pending.version))
+        && (url == format!("{RELEASES}v{}/{INSTALLER}", pending.version) || url == site_installer(&pending.version)))
     .then_some(url)
 }
 
@@ -928,7 +958,7 @@ mod tests {
         context.package_info_mut().version = Version::parse("1.0.0-dev.56").unwrap();
         let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let updater_config = config["plugins"]["updater"].clone();
-        assert_eq!(updater_config["endpoints"], json!([FEED]));
+        assert_eq!(updater_config["endpoints"], json!([FEED, BACKUP]));
         assert_eq!(updater_config["requireSignedVersion"], true);
         assert_ne!(updater_config["pubkey"], PUBLIC);
         assert_eq!(config["bundle"]["createUpdaterArtifacts"], true);
@@ -999,6 +1029,23 @@ mod tests {
         json!({"version":version, "platforms":{"windows-x86_64":{
             "url":format!("{RELEASES}v{version}/{INSTALLER}"), "signature":SIGNATURE
         }}})
+    }
+
+    #[test]
+    fn website_first_and_fail_closed() {
+        let service = testing_updater();
+        let mut raw = fixture("1.0.0");
+        let site = site_installer("1.0.0");
+        raw["platforms"][TARGET]["url"] = json!(site);
+        let u = candidate(&service, raw.clone()).unwrap().unwrap();
+        assert_eq!(u.download_url.as_str(), site);
+        assert_eq!(u.signature, SIGNATURE);
+        for url in [site_installer("1.0.1"), site + "?other", site_installer("1.0.0").replace(".site/",".site.invalid/")] {
+            raw["platforms"][TARGET]["url"] = json!(url);
+            assert!(candidate(&service, raw.clone()).is_err());
+        }
+        assert!(retryable("offline") && retryable("timeout") && retryable("unpublished"));
+        assert!(!retryable("invalid") && !retryable("cancelled"));
     }
 
     #[test]
